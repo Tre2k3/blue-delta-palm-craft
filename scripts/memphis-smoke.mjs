@@ -5274,7 +5274,21 @@ try {
             url: location.href,
           }))
           .catch((err) => ({ unreadable: String(err) }));
-        console.log(`account still not ready (try ${go + 1})`, seen);
+        // Ask the server the same question from outside the browser: does it answer at all?
+        const asked = Date.now();
+        const server = await fetch(new URL("api/auth/get-session", base), { signal: AbortSignal.timeout(15000) })
+          .then(async (r) => `${r.status} ${(await r.text()).slice(0, 80)} in ${Date.now() - asked}ms`)
+          .catch((err) => `no answer in ${Date.now() - asked}ms: ${err}`);
+        const waiting = await p
+          .evaluate(() =>
+            performance
+              .getEntriesByType("resource")
+              .filter((e) => /\/api\//.test(e.name))
+              .slice(-6)
+              .map((e) => `${e.name.replace(location.origin, "")} ${Math.round(e.duration)}ms`),
+          )
+          .catch(() => []);
+        console.log(`account still not ready (try ${go + 1})`, { ...seen, server, waiting });
         if (!fresh || go >= 2) throw e;
         await p.reload({ waitUntil: "domcontentloaded" });
       }

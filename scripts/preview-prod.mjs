@@ -68,7 +68,28 @@ function fileFromUrl(urlPath) {
   return full;
 }
 
+// Requests the server is still answering. One that takes far too long is written to the log, so a
+// check that times out waiting on the server says which request it was waiting on.
+const open = new Map();
+let opened = 0;
+setInterval(() => {
+  const now = Date.now();
+  for (const r of open.values())
+    if (!r.told && now - r.t > 15000) {
+      r.told = true;
+      console.log(`still answering after ${Math.round((now - r.t) / 1000)}s: ${r.what} (${open.size} open)`);
+    }
+}, 5000).unref();
+
 const server = createServer(async (req, res) => {
+  const id = ++opened;
+  const began = Date.now();
+  const what = `${req.method} ${(req.url || "/").slice(0, 120)}`;
+  res.on("close", () => {
+    const r = open.get(id);
+    open.delete(id);
+    if (r?.told || Date.now() - began > 5000) console.log(`answered after ${Math.round((Date.now() - began) / 1000)}s: ${what}`);
+  });
   try {
     // The stand-in relay: takes a request as the real one does, and answers the way the real one
     // answers. A name with "Unconfirmed" in it gets the answer an owner who has not confirmed
@@ -114,6 +135,7 @@ const server = createServer(async (req, res) => {
       }
     }
 
+    open.set(id, { t: began, what, told: false });
     const hostHdr = req.headers.host || `127.0.0.1:${port}`;
     const headers = new Headers();
     for (const [key, value] of Object.entries(req.headers)) {
