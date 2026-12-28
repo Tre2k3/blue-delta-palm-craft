@@ -92,13 +92,35 @@ export function buildFunExterior(ctx: BuildCtx) {
     if (Math.abs(i - (n - 1) / 2) < 1) continue;
     f.box(pw - 0.14, H - 0.5, 0.3, -W / 2 + pw * (i + 0.5), Y0 + (H - 0.5) / 2, 0.1, std(cols[i % 4]!, 0.7));
   }
+  // Neon between the stripes and a shape on every panel, so the front reads as a midway up close.
+  const tube = [hot(2.4, 0.5, 1.9), hot(0.3, 2.2, 2.0), hot(2.4, 1.9, 0.4)];
+  const pip = [std(0xffd23a, 0.6), std(0xf4efe4, 0.6)];
+  for (let i = 0; i <= n; i++) if (Math.abs(i - n / 2) > 1.2) f.box(0.07, H - 1, 0.07, -W / 2 + pw * i, Y0 + H / 2 - 0.2, 0.3, tube[i % 3]!, ctx.flat);
+  for (let i = 0; i < n; i++) {
+    if (Math.abs(i - (n - 1) / 2) < 1) continue;
+    const x = -W / 2 + pw * (i + 0.5);
+    for (let k = 0; k < 4; k++) {
+      const y = Y0 + 1.5 + k * 2;
+      const kind = (i + k) % 3;
+      const g = kind === 0 ? new THREE.CircleGeometry(0.52, 28) : kind === 1 ? new THREE.CircleGeometry(0.66, 4) : new THREE.RingGeometry(0.32, 0.56, 28);
+      f.add(g, pip[(i + k) % 2]!, x, y, 0.262);
+      if (kind === 0) f.add(new THREE.CircleGeometry(0.28, 24), std(0xc2307a, 0.6), x, y, 0.272);
+    }
+    f.box(pw - 0.14, 0.7, 0.4, x, Y0 + 0.35, 0.12, std(0x12081e, 0.5));
+  }
   const bulb = emissiveMat(ctx, 0xffe08a, 0.9, 3.4);
   for (let x = -W / 2 + 0.6; x < W / 2; x += 1.2) f.box(0.2, 0.2, 0.2, x, Y0 + H + 0.1, 0.3, bulb, ctx.flat);
 
   // The way in: gold columns, a pink arch, warm glass.
   f.box(pw * 2 + 0.2, 5.2, 0.24, 0, Y0 + 2.6, 0.08, std(0x140a20, 0.6));
-  f.box(3.4, 3.3, 0.12, 0, Y0 + 1.65, 0.24, emissiveMat(ctx, 0xffc27a, 0.7, 2.2));
-  f.box(0.1, 3.3, 0.16, 0, Y0 + 1.65, 0.28, MAT.gold());
+  f.box(3.4, 3.3, 0.12, 0, Y0 + 1.65, 0.24, emissiveMat(ctx, 0xffa850, 0.4, 0.85));
+  // Four panes to a leaf, gold frames and long pulls.
+  for (const x of [-1.68, -0.06, 0.06, 1.68]) f.box(0.09, 3.3, 0.16, x, Y0 + 1.65, 0.3, MAT.gold());
+  for (const y of [0.1, 1.2, 3.26]) f.box(3.4, 0.09, 0.14, 0, Y0 + y, 0.3, MAT.gold());
+  for (const s of [-1, 1]) {
+    f.box(0.04, 3.2, 0.1, s * 0.87, Y0 + 1.65, 0.3, MAT.gold());
+    f.box(0.05, 0.9, 0.05, s * 0.2, Y0 + 1.6, 0.44, MAT.chrome());
+  }
   for (const s of [-1, 1]) {
     f.add(new THREE.CylinderGeometry(0.36, 0.42, 5, 12), std(0xe8a81e, 0.45, 0.3), s * 2.5, Y0 + 2.5, 0.8);
     f.solid(s * 2.5 - 0.4, s * 2.5 + 0.4, 0.4, 1.2);

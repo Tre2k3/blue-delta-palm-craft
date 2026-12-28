@@ -162,7 +162,7 @@ export const MAT = {
       return glow.wetSurface(m);
     }),
   curb: () => std(0x77736c, 0.85),
-  grass: () => once("grass", () => groundPatch(new THREE.MeshStandardMaterial({ map: photo("lawn", { fill: "#3f6a2a" }), normalMap: relief("lawn"), roughness: 1, color: 0xc2c8a8 }), { wet: 0, macro: 0.5, puddles: 0 })),
+  grass: () => once("grass", () => groundPatch(new THREE.MeshStandardMaterial({ map: photo("lawn", { fill: "#3f6a2a" }), normalMap: relief("lawn"), normalScale: new THREE.Vector2(0.4, 0.4), roughness: 1, color: 0xf0f2d2 }), { wet: 0, macro: 0.3, puddles: 0 })),
   dirt: () => std(0x4a3a2a, 1),
   concrete: () => std(0x8c8983, 0.9),
   /** Yards, courts and service lots: poured concrete, damp in places. */

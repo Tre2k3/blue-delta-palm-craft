@@ -4,7 +4,7 @@ import { tex } from "../gfx/tex";
 import { addGround } from "./ground";
 import { MAT, Frame, YAW, addSolid, bush, crownMat, emissiveMat, facade, globeLamp, hedge, myrtle, neon, painted, poolMat, sign, std, storefront, tiledBox, tree, type BuildCtx } from "./kit";
 import { leafMat, plume } from "../gfx/foliage";
-import { CURB, type Rect } from "./map";
+import { CURB, inRect, type Rect } from "./map";
 
 const Y0 = CURB;
 
@@ -536,13 +536,60 @@ export function mural(ctx: BuildCtx, x: number, z: number, yaw: number, w: numbe
 }
 
 /** Flat lot surface inside the sidewalks. */
-export function lotSurface(ctx: BuildCtx, r: Rect, kind: "parking" | "grass" | "plaza" | "concrete" | "pavers") {
-  const mat = lotMat(ctx, kind);
-  ctx.ground.flat(r.maxX - r.minX, r.maxZ - r.minZ, (r.minX + r.maxX) / 2, Y0 + 0.004, (r.minZ + r.maxZ) / 2, mat, 0, kind === "grass" ? 4 : kind === "plaza" ? 6 : kind === "pavers" ? 3 : 8);
+export function lotSurface(ctx: BuildCtx, r: Rect, kind: LotKind) {
+  lotMat(ctx, kind);
+  if (kind === "grass") lawns.push(r);
+  laid.push({ r, kind });
 }
 
+type LotKind = "parking" | "grass" | "plaza" | "concrete" | "pavers";
+const laid: { r: Rect; kind: LotKind }[] = [];
+const LOT_TILE: Record<LotKind, number> = { grass: 4, plaza: 6, pavers: 3, concrete: 8, parking: 8 };
+
+/**
+ * Lay every lot down once all of them are known. Where two overlap, the later one wins and the
+ * earlier is cut away under it: two surfaces at one height would shimmer against each other.
+ */
+export function pourLots(ctx: BuildCtx) {
+  laid.forEach(({ r, kind }, i) => {
+    let pieces: Rect[] = [r];
+    for (let j = i + 1; j < laid.length; j++) {
+      const c = laid[j]!.r;
+      pieces = pieces.flatMap((p) => {
+        const x0 = Math.max(p.minX, c.minX);
+        const x1 = Math.min(p.maxX, c.maxX);
+        const z0 = Math.max(p.minZ, c.minZ);
+        const z1 = Math.min(p.maxZ, c.maxZ);
+        if (x1 - x0 < 0.01 || z1 - z0 < 0.01) return [p];
+        return [
+          { minX: p.minX, maxX: x0, minZ: p.minZ, maxZ: p.maxZ },
+          { minX: x1, maxX: p.maxX, minZ: p.minZ, maxZ: p.maxZ },
+          { minX: x0, maxX: x1, minZ: p.minZ, maxZ: z0 },
+          { minX: x0, maxX: x1, minZ: z1, maxZ: p.maxZ },
+        ].filter((q) => q.maxX - q.minX > 0.01 && q.maxZ - q.minZ > 0.01);
+      });
+    }
+    const t = LOT_TILE[kind];
+    for (const p of pieces) {
+      const w = p.maxX - p.minX;
+      const d = p.maxZ - p.minZ;
+      const g = new THREE.PlaneGeometry(w, d);
+      const uv = g.attributes.uv!;
+      // Counted from the lot's own corner, so a cut lot keeps one unbroken pattern.
+      for (let k = 0; k < uv.count; k++) uv.setXY(k, (uv.getX(k) * w + p.minX - r.minX) / t, (uv.getY(k) * d + r.maxZ - p.maxZ) / t);
+      g.rotateX(-Math.PI / 2);
+      ctx.ground.add(g, lotMat(ctx, kind), (p.minX + p.maxX) / 2, Y0 + 0.004, (p.minZ + p.maxZ) / 2);
+    }
+  });
+  laid.length = 0;
+}
+
+/** Every lawn laid so far: grass holds no reflections. */
+const lawns: Rect[] = [];
+export const onLawn = (x: number, z: number) => lawns.some((r) => inRect(r, x, z));
+
 const lotMats = new Map<string, THREE.Material>();
-function lotMat(ctx: BuildCtx, kind: "parking" | "grass" | "plaza" | "concrete" | "pavers") {
+function lotMat(ctx: BuildCtx, kind: LotKind) {
   let m = lotMats.get(kind);
   if (!m) {
     const src = kind === "parking" ? MAT.asphalt(ctx.glow) : kind === "grass" ? MAT.grass() : kind === "plaza" ? MAT.plaza(ctx.glow) : kind === "pavers" ? MAT.pavers(ctx.glow) : MAT.lotConcrete(ctx.glow);
@@ -560,6 +607,8 @@ function lotMat(ctx: BuildCtx, kind: "parking" | "grass" | "plaza" | "concrete" 
 
 export function resetLots() {
   lotMats.clear();
+  lawns.length = 0;
+  laid.length = 0;
 }
 
 export { globeLamp, sign };

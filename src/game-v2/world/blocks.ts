@@ -88,7 +88,7 @@ function bealeSouth(ctx: BuildCtx) {
   tf.wall(15.6, 1.7, 0, Y0 + 5, 3.42, marquee, ctx.flat);
   tf.wall(3.3, 1.7, 8.02, Y0 + 5, 1.7, neon(ctx, "TONIGHT", "#ff3b3b", { w: 256, h: 128 }), ctx.flat, Math.PI / 2);
   tf.wall(3.3, 1.7, -8.02, Y0 + 5, 1.7, neon(ctx, "TONIGHT", "#ff3b3b", { w: 256, h: 128 }), ctx.flat, -Math.PI / 2);
-  tf.box(15, 0.12, 3.2, 0, Y0 + 4.05, 1.7, emissiveMat(ctx, 0xffd9a0, 0.5, 3));
+  tf.box(15, 0.12, 3.2, 0, Y0 + 4.05, 1.7, emissiveMat(ctx, 0xffd090, 0.4, 1.5));
   tf.wall(12, 3.8, 0, Y0 + 1.9, 0.06, storefront(ctx, 5, "#17110e", true), ctx.solid, 0, 2, 1);
   tf.flat(16, 9, 0, Y0 + 0.02, 4, poolMat(ctx, 0xffb46a, 0.5), ctx.flat);
   tf.flat(14, 9, 0, 0.03, 10, poolMat(ctx, 0xffb400, 0.3), ctx.flat);
@@ -131,7 +131,7 @@ function orpheum(ctx: BuildCtx) {
   const f = new Frame(ctx, (r.minX + r.maxX) / 2, r.maxZ, YAW.south);
   f.box(18, 2, 3.2, 0, Y0 + 5.4, 1.6, MAT.black());
   f.wall(17.6, 1.8, 0, Y0 + 5.4, 3.22, neon(ctx, "ORPHEUM", "#ffd23a", { sub: "BROADWAY · MEMPHIS", w: 768, h: 192 }), ctx.flat);
-  f.box(17, 0.12, 3, 0, Y0 + 4.35, 1.6, emissiveMat(ctx, 0xffe2b0, 0.5, 3));
+  f.box(17, 0.12, 3, 0, Y0 + 4.35, 1.6, emissiveMat(ctx, 0xffd090, 0.4, 1.5));
   f.wall(14, 3.8, 0, Y0 + 1.9, 0.06, storefront(ctx, 4, "#3a1a10", true), ctx.solid, 0, 2, 1);
   f.flat(18, 9, 0, Y0 + 0.02, 4, poolMat(ctx, 0xffc46a, 0.5), ctx.flat);
   f.lamp(0, Y0 + 3.8, 3, 0xffd08a);

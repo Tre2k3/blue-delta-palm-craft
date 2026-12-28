@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import type { Hoop } from "../core/types";
 import { groundPatch } from "../gfx/mirror";
 import { photo } from "../gfx/photo";
@@ -13,6 +14,7 @@ import {
   addSolid,
   bench,
   bush,
+  crownMat,
   emissiveMat,
   globeLamp,
   mural,
@@ -571,6 +573,45 @@ function buildCourt(ctx: BuildCtx) {
   };
 }
 
+/** A folding camp chair in green cloth on a crossed black frame. */
+function campChair(ctx: BuildCtx, x: number, z: number, yaw: number) {
+  const f = new Frame(ctx, x, z, yaw);
+  const cloth = new THREE.MeshStandardMaterial({ color: 0x1f6a3c, roughness: 0.95, side: THREE.DoubleSide });
+  const pole = MAT.black();
+  f.add(new THREE.BoxGeometry(0.56, 0.03, 0.5), cloth, 0, Y0 + 0.44, 0, ctx.solid, 0, 0.08);
+  f.add(new THREE.BoxGeometry(0.56, 0.62, 0.03), cloth, 0, Y0 + 0.76, -0.28, ctx.solid, 0, -0.2);
+  f.wall(0.24, 0.15, 0, Y0 + 0.84, -0.25, crownMat(ctx), ctx.flat);
+  for (const s of [-1, 1]) {
+    f.add(new THREE.BoxGeometry(0.09, 0.03, 0.5), cloth, s * 0.34, Y0 + 0.66, 0.02);
+    f.add(new THREE.CylinderGeometry(0.012, 0.012, 0.8, 5), pole, s * 0.32, Y0 + 0.36, 0, ctx.solid, 0, 0.62);
+    f.add(new THREE.CylinderGeometry(0.012, 0.012, 0.8, 5), pole, s * 0.32, Y0 + 0.36, 0, ctx.solid, 0, -0.62);
+    f.add(new THREE.CylinderGeometry(0.012, 0.012, 0.82, 5), pole, 0, Y0 + 0.24, 0.22, ctx.solid, 0, 0, s * 1);
+    f.add(new THREE.CylinderGeometry(0.012, 0.012, 1.1, 5), pole, s * 0.29, Y0 + 0.56, -0.28, ctx.solid, 0, -0.2);
+  }
+}
+
+/** An ice chest with a white lid, latches, a handle and the crown on its front. */
+function cooler(ctx: BuildCtx, x: number, z: number, color: number, yaw: number) {
+  const f = new Frame(ctx, x, z, yaw);
+  const c = std(color, 0.45);
+  f.box(0.86, 0.42, 0.5, 0, Y0 + 0.23, 0, c);
+  f.box(0.9, 0.09, 0.54, 0, Y0 + 0.48, 0, MAT.white());
+  f.box(0.84, 0.03, 0.48, 0, Y0 + 0.54, 0, MAT.white());
+  for (const s of [-0.22, 0.22]) f.box(0.06, 0.1, 0.03, s, Y0 + 0.42, 0.26, MAT.chrome());
+  for (const s of [-1, 1]) f.box(0.05, 0.05, 0.28, s * 0.46, Y0 + 0.34, 0, MAT.white());
+  f.wall(0.3, 0.19, 0, Y0 + 0.23, 0.256, crownMat(ctx), ctx.flat);
+}
+
+/** A tackle box standing open, lures laid out in its trays. */
+function tackle(ctx: BuildCtx, x: number, z: number) {
+  const f = new Frame(ctx, x, z, 0.3);
+  const c = std(0x1f5a3c, 0.6);
+  f.box(0.56, 0.2, 0.3, 0, Y0 + 0.1, 0, c);
+  f.add(new THREE.BoxGeometry(0.56, 0.03, 0.3), c, 0, Y0 + 0.32, -0.2, ctx.solid, 0, 1.25);
+  for (let i = 0; i < 12; i++)
+    f.add(new THREE.CapsuleGeometry(0.012, 0.045, 2, 5), std([0xff5a1e, 0xffd23a, 0x39c8ff, 0xf0ece2][i % 4]!, 0.3), -0.22 + (i % 6) * 0.088, Y0 + 0.215, -0.06 + Math.floor(i / 6) * 0.12, ctx.solid, i, Math.PI / 2);
+}
+
 function buildPier(ctx: BuildCtx) {
   const { x, half, z0, z1 } = PIER;
   const wood = MAT.wood();
@@ -601,6 +642,23 @@ function buildPier(ctx: BuildCtx) {
   ctx.solid.box(0.7, 0.45, 0.45, x + 1.2, Y0 + 0.23, z1 + 3, std(0xc8402c, 0.6));
   ctx.solid.box(0.72, 0.08, 0.47, x + 1.2, Y0 + 0.49, z1 + 3, MAT.white());
   ctx.solid.box(0.4, 0.22, 0.24, x - 1.3, Y0 + 0.11, z1 + 5, std(0x2a4a3a, 0.6));
+
+  // The spot off the board: two camp chairs, coolers with the crown on, an open tackle box, rods in a rail.
+  for (const [cx, cz, turn] of [
+    [x - 5.2, RIVER_Z + 3.4, 2.7],
+    [x - 7, RIVER_Z + 3.7, 3.5],
+    [x + 5.4, RIVER_Z + 3.4, 3.3],
+  ] as const) campChair(ctx, cx, cz, turn);
+  cooler(ctx, x - 6.1, RIVER_Z + 2.7, 0x1d3f9a, 0.2);
+  cooler(ctx, x + 6.6, RIVER_Z + 3, 0xa3261c, -0.4);
+  tackle(ctx, x - 4.3, RIVER_Z + 2.5);
+  addSolid(ctx, x - 7.6, x - 4, RIVER_Z + 2.2, RIVER_Z + 4.2);
+  addSolid(ctx, x + 4.9, x + 7.1, RIVER_Z + 2.5, RIVER_Z + 4);
+  for (let i = 0; i < 4; i++) {
+    const rx = x - 4.6 - i * 0.7;
+    ctx.solid.add(new THREE.CylinderGeometry(0.006, 0.016, 2.7, 5), MAT.black(), rx, Y0 + 1.95, RIVER_Z + 0.1, 0, -0.62);
+    ctx.solid.add(new THREE.CylinderGeometry(0.05, 0.05, 0.06, 10), std(0xb9bcc2, 0.3, 0.8), rx, Y0 + 1.16, RIVER_Z + 0.72, 0, 0, Math.PI / 2);
+  }
 
   // Bait shack.
   const bx = BAIT_SHOP.x;
@@ -819,6 +877,75 @@ function menuBoard(truck: Truck) {
   });
 }
 
+/**
+ * A step van the way they are really built: rounded corners, a raked nose with a grille and
+ * lamps, wheel arches, a two-tone skirt, back doors, vents and a propane cage. Nose along +X.
+ */
+function truckBody(f: Frame, body: THREE.Material, trim: THREE.Material) {
+  const { ctx } = f;
+  const black = MAT.black();
+  const chrome = MAT.chrome();
+  f.add(new RoundedBoxGeometry(6.6, 2.7, 2.5, 3, 0.16), body, 0, Y0 + 1.98, 0);
+  // The cab: a side profile pulled across, so the windscreen leans back.
+  const cab = new THREE.Shape();
+  cab.moveTo(3, 0.62);
+  cab.lineTo(5, 0.62);
+  cab.quadraticCurveTo(5.16, 0.66, 5.16, 0.85);
+  cab.lineTo(5.12, 1.5);
+  cab.quadraticCurveTo(5.1, 1.66, 4.94, 1.7);
+  cab.lineTo(4.5, 2.62);
+  cab.quadraticCurveTo(4.42, 2.78, 4.24, 2.78);
+  cab.lineTo(3, 2.78);
+  const cg = new THREE.ExtrudeGeometry(cab, { depth: 2.2, bevelEnabled: true, bevelSize: 0.06, bevelThickness: 0.08, bevelSegments: 2 });
+  cg.translate(0, 0, -1.1);
+  f.add(cg, body, 0, Y0, 0);
+  const lean = Math.atan2(0.44, 0.92);
+  f.add(new THREE.BoxGeometry(0.03, 0.9, 1.96), MAT.glassDark(), 4.8, Y0 + 2.17, 0, ctx.solid, 0, 0, lean);
+  for (const s of [-1, 1]) {
+    f.box(0.95, 0.72, 0.03, 3.82, Y0 + 2.18, s * 1.185, MAT.glassDark());
+    f.box(0.03, 1.8, 0.02, 3.3, Y0 + 1.66, s * 1.19, black);
+    f.box(0.16, 0.04, 0.03, 3.5, Y0 + 1.6, s * 1.2, chrome);
+    f.box(0.06, 0.34, 0.16, 4.72, Y0 + 2.1, s * 1.36, black);
+    // Lamps, front and back.
+    f.add(new THREE.CylinderGeometry(0.15, 0.15, 0.06, 18), chrome, 5.2, Y0 + 1.14, s * 0.84, ctx.solid, 0, 0, Math.PI / 2);
+    f.add(new THREE.CylinderGeometry(0.12, 0.12, 0.08, 18), emissiveMat(ctx, 0xfff0cc, 0.8, 1.8), 5.21, Y0 + 1.14, s * 0.84, ctx.flat, 0, 0, Math.PI / 2);
+    f.box(0.04, 0.32, 0.12, -3.31, Y0 + 1.1, s * 1.02, emissiveMat(ctx, 0xff2a1e, 0.6, 1.5), ctx.flat);
+    // Skirt, waist stripe, roof line.
+    f.box(6.3, 0.5, 0.03, 0, Y0 + 0.92, s * 1.255, trim);
+    f.box(6.3, 0.05, 0.035, 0, Y0 + 1.22, s * 1.255, chrome);
+    f.box(6.3, 0.09, 0.035, 0, Y0 + 3.12, s * 1.255, trim);
+    // Rivet lines down the panels.
+    for (let x = -2.6; x <= 2.7; x += 1.3) f.box(0.012, 1.84, 0.006, x, Y0 + 2.16, s * 1.252, std(0x000000, 0.9));
+  }
+  f.box(0.05, 0.42, 1.2, 5.17, Y0 + 1.12, 0, black);
+  for (let i = 0; i < 4; i++) f.box(0.03, 0.03, 1.2, 5.2, Y0 + 0.98 + i * 0.1, 0, chrome);
+  f.add(new RoundedBoxGeometry(0.2, 0.22, 2.36, 2, 0.06), chrome, 5.22, Y0 + 0.66, 0);
+  f.add(new RoundedBoxGeometry(0.2, 0.18, 2.4, 2, 0.06), chrome, -3.38, Y0 + 0.66, 0);
+  f.wall(0.46, 0.16, 5.33, Y0 + 0.68, 0, sign("MEMPHIS", "#1d3f7a", "#f2efe6", { w: 128, h: 44 }), ctx.flat, Math.PI / 2);
+  // Back doors.
+  f.box(0.03, 2.1, 2, -3.31, Y0 + 2, 0, trim);
+  f.box(0.04, 2.06, 0.03, -3.325, Y0 + 2, 0, black);
+  for (const s of [-0.14, 0.14]) f.box(0.05, 0.4, 0.05, -3.34, Y0 + 1.7, s, chrome);
+  // Wheels: tyre, gold rim, dark hub, an arch over each.
+  for (const wx of [-2.1, 4.1])
+    for (const s of [-1, 1]) {
+      const z = s * 1.14;
+      f.add(new THREE.CylinderGeometry(0.45, 0.45, 0.3, 26), std(0x131316, 0.85), wx, Y0 + 0.45, z, ctx.solid, 0, Math.PI / 2);
+      f.add(new THREE.CylinderGeometry(0.29, 0.29, 0.32, 22), MAT.gold(), wx, Y0 + 0.45, z, ctx.solid, 0, Math.PI / 2);
+      f.add(new THREE.CylinderGeometry(0.09, 0.09, 0.35, 12), black, wx, Y0 + 0.45, z, ctx.solid, 0, Math.PI / 2);
+      f.add(new THREE.RingGeometry(0.46, 0.6, 24, 1, 0, Math.PI), black, wx, Y0 + 0.47, s * 1.285, ctx.solid, s > 0 ? 0 : Math.PI);
+    }
+  // On the roof: hood vent, fan, a string of lamps along each edge.
+  f.add(new THREE.CylinderGeometry(0.2, 0.2, 0.5, 14), MAT.steel(), -1.8, Y0 + 3.55, 0);
+  f.add(new THREE.ConeGeometry(0.32, 0.2, 14), MAT.steel(), -1.8, Y0 + 3.9, 0);
+  f.add(new RoundedBoxGeometry(1, 0.34, 1, 2, 0.08), MAT.white(), 1.4, Y0 + 3.48, 0);
+  const bulb = emissiveMat(ctx, 0xffd9a0, 0.7, 2.6);
+  for (let x = -3; x <= 3.01; x += 0.5) for (const s of [-1, 1]) f.add(new THREE.SphereGeometry(0.045, 8, 6), bulb, x, Y0 + 3.34, s * 1.27, ctx.flat);
+  // Bottles on the back step.
+  for (const z of [-0.45, 0.45]) f.add(new THREE.CapsuleGeometry(0.15, 0.36, 4, 12), MAT.white(), -3.62, Y0 + 0.98, z);
+  f.box(0.5, 0.05, 1.5, -3.62, Y0 + 0.62, 0, MAT.steel());
+}
+
 export type TruckLot = {
   /** Where to stand to order, by truck. */
   windows: Record<TruckId, { x: number; z: number }>;
@@ -840,24 +967,7 @@ function buildTrucks(ctx: BuildCtx): TruckLot {
       toneMapped: false,
       color: 0xe6e2da,
     });
-    f.box(6.4, 2.7, 2.5, 0, Y0 + 1.95, 0, body);
-    f.box(1.9, 2, 2.4, 4, Y0 + 1.5, 0, body);
-    f.box(1.7, 0.8, 2.2, 4.1, Y0 + 2.05, 0, MAT.glassDark());
-    f.box(6.44, 0.12, 2.54, 0, Y0 + 0.72, 0, trim);
-    f.box(6.44, 0.1, 2.54, 0, Y0 + 3.26, 0, trim);
-    for (const wx of [-2.1, 3.7])
-      for (const wz of [-1.15, 1.15])
-        f.add(
-          new THREE.CylinderGeometry(0.42, 0.42, 0.3, 12),
-          MAT.black(),
-          wx,
-          Y0 + 0.42,
-          wz,
-          ctx.solid,
-          0,
-          0,
-          Math.PI / 2,
-        );
+    truckBody(f, body, trim);
     // Serving window on the park side, awning, counter, and the truck's own art beside it.
     f.box(3.2, 1.1, 0.08, -1.2, Y0 + 2.35, 1.27, emissiveMat(ctx, 0xffd9a0, 0.4, 1.2));
     f.add(
@@ -876,7 +986,8 @@ function buildTrucks(ctx: BuildCtx): TruckLot {
     for (const sx of [-2.9, 0.5]) f.box(0.08, 1.14, 0.66, sx, Y0 + 1.13, 1.6, body);
     f.box(2.36, 1.62, 0.06, 1.85, Y0 + 2.12, 1.27, MAT.black());
     f.wall(2.24, 1.5, 1.85, Y0 + 2.12, 1.31, logo, ctx.flat);
-    f.wall(2.24, 1.5, 0, Y0 + 2.05, -1.27, logo, ctx.flat, Math.PI);
+    f.box(2.36, 1.62, 0.05, 0.6, Y0 + 2.12, -1.27, MAT.black());
+    f.wall(2.24, 1.5, 0.6, Y0 + 2.12, -1.3, logo, ctx.flat, Math.PI);
     f.wall(
       5.8,
       1,

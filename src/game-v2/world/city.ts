@@ -5,7 +5,7 @@ import { Streaks } from "../gfx/streaks";
 import { makeWater, type Water } from "../gfx/water";
 import { buildBlocks, resetBlocks, type BlockAnchors } from "./blocks";
 import { buildSkyline, dressBeale } from "./boards";
-import { resetBuildings, resetLots } from "./buildings";
+import { onLawn, pourLots, resetBuildings, resetLots } from "./buildings";
 import { BRIDGE, buildBridgeLights, type BridgeShow } from "./bridgelights";
 import { clearGround } from "./ground";
 import { Glow, makeCtx, resetKit, type Lamp } from "./kit";
@@ -87,6 +87,7 @@ export function buildCity(): City {
     for (const m of list) if (m.userData.reach) small.push(m);
     return list;
   };
+  pourLots(ctx);
   ctx.ground.build(exterior, { cast: false, receive: true, name: "ground", chunk: 180 });
   keepSmall(ctx.solid.build(exterior, { cast: true, receive: true, name: "city", chunk: 130 }));
   for (const mesh of keepSmall(ctx.flat.build(exterior, { cast: false, receive: false, name: "flat", chunk: 170 })))
@@ -119,7 +120,7 @@ export function buildCity(): City {
   const carSolids = solids.filter((s) => s.maxX - s.minX > 0.9 && s.maxZ - s.minZ > 0.9);
   carSolids.push({ minX: -FAR, maxX: FAR, minZ: -FAR, maxZ: RIVER_Z + 1.2 });
 
-  const streaks = new Streaks(ctx.lamps);
+  const streaks = new Streaks(ctx.lamps.filter((l) => !onLawn(l.x, l.z)));
   exterior.add(streaks.mesh);
 
   let culledAt = -1;
