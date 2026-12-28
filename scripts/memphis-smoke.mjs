@@ -5257,57 +5257,57 @@ try {
   // ---- an account: made on one device, signed in to on another, and the progress is there
   const mail = `smoke${Date.now().toString(36)}@example.com`;
   const pass = "river-bridge-901";
-  // A window that has only just opened may be given a second go: it has nothing of its own to lose.
-  const settled = async (p, fresh = false) => {
-    for (let go = 0; ; go++) {
-      try {
-        return await p.waitForFunction(() => !!window.__GAME__ && window.__GAME__.account.ready, undefined, {
-          timeout: fresh ? 45000 : 120000,
-          polling: 100,
-        });
-      } catch (e) {
-        const seen = await p
-          .evaluate(() => ({
-            game: !!window.__GAME__,
-            account: window.__GAME__?.account?.hud?.().status ?? null,
-            step: window.__GAME__?.account?.step ?? null,
-            files: performance
-              .getEntriesByType("resource")
-              .slice(-8)
-              .map((e) => `${e.name.replace(location.origin, "")} ${Math.round(e.duration)}ms`),
-            shown: document.visibilityState,
-            url: location.href,
-          }))
-          .catch((err) => ({ unreadable: String(err) }));
-        // Ask the server the same question from outside the browser: does it answer at all?
-        const asked = Date.now();
-        const server = await fetch(new URL("api/auth/get-session", base), { signal: AbortSignal.timeout(15000) })
-          .then(async (r) => `${r.status} ${(await r.text()).slice(0, 80)} in ${Date.now() - asked}ms`)
-          .catch((err) => `no answer in ${Date.now() - asked}ms: ${err}`);
-        const waiting = await p
-          .evaluate(() =>
-            performance
-              .getEntriesByType("resource")
-              .filter((e) => /\/api\//.test(e.name))
-              .slice(-6)
-              .map((e) => `${e.name.replace(location.origin, "")} ${Math.round(e.duration)}ms`),
-          )
-          .catch(() => []);
-        console.log(`account still not ready (try ${go + 1})`, { ...seen, server, waiting });
-        if (!fresh || go >= 2) throw e;
-        await p.reload({ waitUntil: "domcontentloaded" });
+  // A window that has only just opened loads every picture in the city before its question about
+  // the account gets through, and on a busy runner that takes minutes. Wait while it is still
+  // loading; only a window that has stopped loading and still has no answer is a failure.
+  const settled = async (p) => {
+    const began = Date.now();
+    let files = -1;
+    let moved = Date.now();
+    for (;;) {
+      const now = await p
+        .evaluate(() => ({
+          ready: !!window.__GAME__ && window.__GAME__.account.ready,
+          files: performance.getEntriesByType("resource").length,
+        }))
+        .catch(() => ({ ready: false, files }));
+      if (now.ready) return;
+      if (now.files !== files) {
+        files = now.files;
+        moved = Date.now();
       }
+      if (Date.now() - moved > 60000 || Date.now() - began > 420000) break;
+      await p.waitForTimeout(500);
     }
+    const seen = await p
+      .evaluate(() => ({
+        game: !!window.__GAME__,
+        account: window.__GAME__?.account?.hud?.().status ?? null,
+        step: window.__GAME__?.account?.step ?? null,
+        loaded: performance.getEntriesByType("resource").length,
+        last: performance
+          .getEntriesByType("resource")
+          .slice(-6)
+          .map((e) => `${e.name.replace(location.origin, "")} ${Math.round(e.duration)}ms`),
+        shown: document.visibilityState,
+      }))
+      .catch((err) => ({ unreadable: String(err) }));
+    // Ask the server the same question from outside the browser: does it answer at all?
+    const asked = Date.now();
+    const server = await fetch(new URL("api/auth/get-session", base), { signal: AbortSignal.timeout(15000) })
+      .then(async (r) => `${r.status} ${(await r.text()).slice(0, 80)} in ${Date.now() - asked}ms`)
+      .catch((err) => `no answer in ${Date.now() - asked}ms: ${err}`);
+    throw new Error(
+      `the account never settled after ${Math.round((Date.now() - began) / 1000)}s: ${JSON.stringify({ ...seen, server })}`,
+    );
   };
   // A page that takes the account's progress starts itself again: wait for the page that comes after.
   const restarted = async (p, act) => {
     await p.evaluate(() => (window.__old = true));
     await act();
     for (let i = 0; i < 600; i++) {
-      const fresh = await p
-        .evaluate(() => !window.__old && !!window.__GAME__ && window.__GAME__.account.ready)
-        .catch(() => false);
-      if (fresh) return;
+      const fresh = await p.evaluate(() => !window.__old && !!window.__GAME__).catch(() => false);
+      if (fresh) return settled(p);
       await p.waitForTimeout(200);
     }
     throw new Error("the page never came back after signing in or out");
@@ -5382,7 +5382,7 @@ try {
   phone.on("pageerror", (e) => errors.push(`other device: ${e.message}`));
   await phone.bringToFront();
   await phone.goto(`${base}?q=low&calm=1&intro=0`, { waitUntil: "domcontentloaded" });
-  await settled(phone, true);
+  await settled(phone);
   // Nobody without a session can write to (or read) an account: the same request, sent from a device that is not signed in.
   const stranger = await phone.evaluate(
     async (req) => {
