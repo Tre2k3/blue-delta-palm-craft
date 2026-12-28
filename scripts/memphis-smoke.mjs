@@ -5074,6 +5074,8 @@ try {
     { alone, titled, linkIn },
   );
   await friend.close();
+  // The window left behind has to be the one in front again, or it stops drawing and its checks wait forever.
+  await page.bringToFront();
   await page.evaluate(() => {
     const g = window.__GAME__;
     g.crew.leave();
@@ -5341,6 +5343,7 @@ try {
 
   const phone = await browser.newPage({ viewport: { width: 1280, height: 720 } });
   phone.on("pageerror", (e) => errors.push(`other device: ${e.message}`));
+  await phone.bringToFront();
   await phone.goto(`${base}?q=low&calm=1&intro=0`, { waitUntil: "domcontentloaded" });
   await settled(phone);
   // Nobody without a session can write to (or read) an account: the same request, sent from a device that is not signed in.
@@ -5410,12 +5413,14 @@ try {
     saved: window.__GAME__.account.hud().saved,
     error: window.__GAME__.account.hud().error,
   }));
+  await page.bringToFront();
   await restarted(page, () => page.reload({ waitUntil: "domcontentloaded" }));
   const home = await page.evaluate(() => ({
     status: window.__GAME__.account.hud().status,
     dollars: window.__GAME__.save.dollars,
     choice: !!window.__GAME__.account.hud().choice,
   }));
+  await phone.bringToFront();
   await restarted(phone, () => phone.evaluate(() => void window.__GAME__.account.signOut()));
   const gone = await phone.evaluate(() => ({
     status: window.__GAME__.account.hud().status,
