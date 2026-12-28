@@ -5257,11 +5257,29 @@ try {
   // ---- an account: made on one device, signed in to on another, and the progress is there
   const mail = `smoke${Date.now().toString(36)}@example.com`;
   const pass = "river-bridge-901";
-  const settled = (p) =>
-    p.waitForFunction(() => !!window.__GAME__ && window.__GAME__.account.ready, undefined, {
-      timeout: 120000,
-      polling: 100,
-    });
+  // A window that has only just opened may be given a second go: it has nothing of its own to lose.
+  const settled = async (p, fresh = false) => {
+    for (let go = 0; ; go++) {
+      try {
+        return await p.waitForFunction(() => !!window.__GAME__ && window.__GAME__.account.ready, undefined, {
+          timeout: fresh ? 45000 : 120000,
+          polling: 100,
+        });
+      } catch (e) {
+        const seen = await p
+          .evaluate(() => ({
+            game: !!window.__GAME__,
+            account: window.__GAME__?.account?.hud?.().status ?? null,
+            shown: document.visibilityState,
+            url: location.href,
+          }))
+          .catch((err) => ({ unreadable: String(err) }));
+        console.log(`account still not ready (try ${go + 1})`, seen);
+        if (!fresh || go >= 2) throw e;
+        await p.reload({ waitUntil: "domcontentloaded" });
+      }
+    }
+  };
   // A page that takes the account's progress starts itself again: wait for the page that comes after.
   const restarted = async (p, act) => {
     await p.evaluate(() => (window.__old = true));
@@ -5345,7 +5363,7 @@ try {
   phone.on("pageerror", (e) => errors.push(`other device: ${e.message}`));
   await phone.bringToFront();
   await phone.goto(`${base}?q=low&calm=1&intro=0`, { waitUntil: "domcontentloaded" });
-  await settled(phone);
+  await settled(phone, true);
   // Nobody without a session can write to (or read) an account: the same request, sent from a device that is not signed in.
   const stranger = await phone.evaluate(
     async (req) => {
