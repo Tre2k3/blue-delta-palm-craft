@@ -2159,7 +2159,11 @@ try {
     g.dialogue.length = 0;
     run(3);
     const quiet = og.pose;
-    // The crowd throws its hands up when it jumps.
+    // The crowd throws its hands up when it jumps. The city stands still behind a screen, so
+    // note any screen the moves above left up (a rank-up after the win, say) and close it.
+    const screen = g.overlay;
+    if (screen) g.close();
+    run(2);
     const still = [...g.street.members, ...(g.people.members ?? [])].filter(
       (m) =>
         !m.going &&
@@ -2239,6 +2243,7 @@ try {
       hands,
       still: still.length,
       after,
+      screen,
       drive,
     };
   });
@@ -2297,7 +2302,7 @@ try {
   check(
     pics.still > 0 && pics.hands > 5 && pics.after,
     "people in the crowd throw their hands up when they jump, and put them down again",
-    { standing: pics.still, frames: pics.hands, after: pics.after },
+    { standing: pics.still, frames: pics.hands, after: pics.after, screen: pics.screen },
   );
   check(
     pics.drive.started.on &&
