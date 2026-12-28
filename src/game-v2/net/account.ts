@@ -81,9 +81,14 @@ export class Account {
     return this.lib.GROK_PROVIDERS.map((p) => ({ id: p.providerId, label: p.label }));
   }
 
+  /** How far the start-up check has got, for the checks to report when it stalls. */
+  step = "start";
+
   private async begin() {
     try {
+      this.step = "loading the sign-in code";
       this.lib = await import("@/lib/auth/client");
+      this.step = "loaded";
       if (!this.lib.authEnabled) {
         this.status = "off";
         return this.push();
@@ -96,7 +101,9 @@ export class Account {
         await this.reconcile(pre.stored, false);
         return this.push();
       }
+      this.step = "asking for the session";
       const res = await this.lib.authClient.getSession();
+      this.step = "answered";
       const user = res.data?.user;
       if (!user) {
         this.status = "out";

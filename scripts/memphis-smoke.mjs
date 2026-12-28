@@ -5270,6 +5270,11 @@ try {
           .evaluate(() => ({
             game: !!window.__GAME__,
             account: window.__GAME__?.account?.hud?.().status ?? null,
+            step: window.__GAME__?.account?.step ?? null,
+            files: performance
+              .getEntriesByType("resource")
+              .slice(-8)
+              .map((e) => `${e.name.replace(location.origin, "")} ${Math.round(e.duration)}ms`),
             shown: document.visibilityState,
             url: location.href,
           }))
