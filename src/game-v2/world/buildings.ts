@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { groundPatch, type GroundLook } from "../gfx/mirror";
 import { tex } from "../gfx/tex";
 import { addGround } from "./ground";
 import { MAT, Frame, YAW, addSolid, bush, emissiveMat, facade, globeLamp, neon, poolMat, sign, std, storefront, tree, type BuildCtx } from "./kit";
@@ -381,21 +382,23 @@ export function mural(ctx: BuildCtx, x: number, z: number, yaw: number, w: numbe
 }
 
 /** Flat lot surface inside the sidewalks. */
-export function lotSurface(ctx: BuildCtx, r: Rect, kind: "parking" | "grass" | "plaza" | "concrete") {
+export function lotSurface(ctx: BuildCtx, r: Rect, kind: "parking" | "grass" | "plaza" | "concrete" | "pavers") {
   const mat = lotMat(ctx, kind);
-  ctx.ground.flat(r.maxX - r.minX, r.maxZ - r.minZ, (r.minX + r.maxX) / 2, Y0 + 0.004, (r.minZ + r.maxZ) / 2, mat, 0, kind === "grass" ? 5 : kind === "plaza" ? 6 : 8);
+  ctx.ground.flat(r.maxX - r.minX, r.maxZ - r.minZ, (r.minX + r.maxX) / 2, Y0 + 0.004, (r.minZ + r.maxZ) / 2, mat, 0, kind === "grass" ? 4 : kind === "plaza" ? 6 : kind === "pavers" ? 3 : 8);
 }
 
 const lotMats = new Map<string, THREE.Material>();
-function lotMat(ctx: BuildCtx, kind: "parking" | "grass" | "plaza" | "concrete") {
+function lotMat(ctx: BuildCtx, kind: "parking" | "grass" | "plaza" | "concrete" | "pavers") {
   let m = lotMats.get(kind);
   if (!m) {
-    const src = kind === "parking" ? MAT.asphalt(ctx.glow) : kind === "grass" ? MAT.grass() : kind === "plaza" ? MAT.plaza(ctx.glow) : MAT.concrete();
+    const src = kind === "parking" ? MAT.asphalt(ctx.glow) : kind === "grass" ? MAT.grass() : kind === "plaza" ? MAT.plaza(ctx.glow) : kind === "pavers" ? MAT.pavers(ctx.glow) : MAT.lotConcrete(ctx.glow);
     m = src.clone();
+    // A copy of a material leaves its ground work behind: give it back.
+    if (src.userData.ground) groundPatch(m, src.userData.ground as GroundLook);
     m.polygonOffset = true;
     m.polygonOffsetFactor = -1;
     m.polygonOffsetUnits = -1;
-    if (kind === "parking" || kind === "plaza") ctx.glow.wetSurface(m as THREE.MeshStandardMaterial);
+    if (kind !== "grass") ctx.glow.wetSurface(m as THREE.MeshStandardMaterial);
     lotMats.set(kind, m);
   }
   return m;

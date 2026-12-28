@@ -440,6 +440,7 @@ export function Pause({ game, hud }: { game: Game; hud: HudState }) {
           options={[
             ["auto", "Cycle"],
             ["golden", "Sunset"],
+            ["dusk", "Dusk"],
             ["night", "Night"],
             ["day", "Day"],
           ]}

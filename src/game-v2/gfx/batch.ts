@@ -14,10 +14,11 @@ const _s = new THREE.Vector3(1, 1, 1);
 export class Batch {
   private buckets = new Map<THREE.Material, THREE.BufferGeometry[]>();
 
-  add(geo: THREE.BufferGeometry, mat: THREE.Material, x = 0, y = 0, z = 0, yaw = 0, pitch = 0, roll = 0) {
+  add(geo: THREE.BufferGeometry, mat: THREE.Material, x = 0, y = 0, z = 0, yaw = 0, pitch = 0, roll = 0, scale = 1) {
     const g = geo.index ? geo.toNonIndexed() : geo.clone();
+    const tinted = (mat as THREE.MeshLambertMaterial).vertexColors === true;
     for (const name of Object.keys(g.attributes)) {
-      if (name !== "position" && name !== "normal" && name !== "uv") g.deleteAttribute(name);
+      if (name !== "position" && name !== "normal" && name !== "uv" && !(tinted && name === "color")) g.deleteAttribute(name);
     }
     if (!g.attributes.uv) {
       const count = g.attributes.position!.count;
@@ -27,7 +28,7 @@ export class Batch {
     _e.set(pitch, yaw, roll, "YXZ");
     _q.setFromEuler(_e);
     _p.set(x, y, z);
-    _m.compose(_p, _q, _s);
+    _m.compose(_p, _q, _s.setScalar(scale));
     g.applyMatrix4(_m);
     let list = this.buckets.get(mat);
     if (!list) {
@@ -81,13 +82,20 @@ export class Batch {
     return this;
   }
 
-  build(parent: THREE.Object3D, opts: { cast?: boolean; receive?: boolean; name?: string } = {}) {
+  /**
+   * `chunk` cuts a big bucket into squares of ground that many metres across, so what is behind
+   * the lens, or outside the patch the sun's shadows cover, is not drawn at all. Small buckets
+   * stay whole: for those the extra draw costs more than it saves.
+   */
+  build(
+    parent: THREE.Object3D,
+    opts: { cast?: boolean; receive?: boolean; name?: string; chunk?: number } = {},
+  ) {
     const out: THREE.Mesh[] = [];
-    for (const [mat, list] of this.buckets) {
-      if (!list.length) continue;
+    const emit = (mat: THREE.Material, list: THREE.BufferGeometry[]) => {
       const merged = mergeGeometries(list, false);
       for (const g of list) g.dispose();
-      if (!merged) continue;
+      if (!merged) return;
       const mesh = new THREE.Mesh(merged, mat);
       mesh.castShadow = opts.cast ?? false;
       mesh.receiveShadow = opts.receive ?? true;
@@ -95,6 +103,28 @@ export class Batch {
       if (opts.name) mesh.name = opts.name;
       parent.add(mesh);
       out.push(mesh);
+    };
+    for (const [mat, list] of this.buckets) {
+      if (!list.length) continue;
+      let verts = 0;
+      for (const g of list) verts += g.attributes.position!.count;
+      if (!opts.chunk || verts < 2400 || list.length < 2) {
+        emit(mat, list);
+        continue;
+      }
+      const cells = new Map<string, THREE.BufferGeometry[]>();
+      for (const g of list) {
+        g.computeBoundingBox();
+        const b = g.boundingBox!;
+        const wide = Math.max(b.max.x - b.min.x, b.max.z - b.min.z) > opts.chunk * 1.4;
+        const key = wide
+          ? "wide"
+          : `${Math.floor((b.min.x + b.max.x) / 2 / opts.chunk)},${Math.floor((b.min.z + b.max.z) / 2 / opts.chunk)}`;
+        const cell = cells.get(key);
+        if (cell) cell.push(g);
+        else cells.set(key, [g]);
+      }
+      for (const cell of cells.values()) emit(mat, cell);
     }
     this.buckets.clear();
     return out;

@@ -1,6 +1,9 @@
 import * as THREE from "three";
 import type { Hoop } from "../core/types";
-import { cropTex, glyphCells, paintMat, tex } from "../gfx/tex";
+import { groundPatch } from "../gfx/mirror";
+import { photo, relief } from "../gfx/photo";
+import { cropTex, glyphCells, paintMat, tex, wetRoughTex } from "../gfx/tex";
+import { bleachers, buildHq, dressPlaza, floodlight, scoreboard } from "./boards";
 import { addGround } from "./ground";
 import { lotSurface } from "./buildings";
 import {
@@ -12,10 +15,13 @@ import {
   bush,
   emissiveMat,
   globeLamp,
+  mural,
   neon,
+  painted,
   poolMat,
   sign,
   std,
+  tiledBox,
   tree,
   type BuildCtx,
 } from "./kit";
@@ -37,7 +43,6 @@ import {
 import { FOOD, FOOD_TRUCKS, type Truck, type TruckId } from "../play/goods";
 
 const Y0 = CURB;
-const OPENING = "/game/opening-title.webp";
 
 export type Riverfront = {
   hoops: Hoop[];
@@ -92,7 +97,7 @@ export function buildRiverfront(ctx: BuildCtx): Riverfront {
   // The walk runs the whole riverfront, from Tom Lee Park in the south to the Pyramid in the north.
   const W0 = WORLD.minX - 30;
   const W1 = WORLD.maxX + 14;
-  lotSurface(ctx, rect(W0, W1, RIVER_Z, RIVER_Z + 6), "plaza");
+  lotSurface(ctx, rect(W0, W1, RIVER_Z, RIVER_Z + 6), "pavers");
   lotSurface(ctx, rect(PLAZA.minX, PLAZA.maxX, RIVER_Z + 6, north), "plaza");
   lotSurface(ctx, rect(W0, -112, RIVER_Z + 6, inner), "grass");
   lotSurface(ctx, rect(-112, -70, RIVER_Z + 6, inner), "concrete");
@@ -126,7 +131,7 @@ export function buildRiverfront(ctx: BuildCtx): Riverfront {
   span(PIER.x + PIER.half, WORLD.maxX + 2);
   for (let x = WORLD.minX + 4; x <= WORLD.maxX - 4; x += 18) {
     if (Math.abs(x - PIER.x) < 6) continue;
-    globeLamp(ctx, x, RIVER_Z + 1.5, Y0, 0xffd9a0);
+    globeLamp(ctx, x, RIVER_Z + 1.5, Y0, 0xffd9a0, true);
     ctx.solid.cyl(0.24, 0.3, 0.9, x + 9, Y0 + 0.45, RIVER_Z + 1.2, MAT.black(), 8);
   }
   for (let x = -138; x <= 138; x += 36) {
@@ -167,239 +172,16 @@ export function buildRiverfront(ctx: BuildCtx): Riverfront {
   };
 }
 
-/**
- * The boutique from the concept art: black brick, the green script sign, a lit window full of
- * clothes, wet stone out front. The sign and the window are lifted from the artwork itself.
- */
+/** The boutique, and the plaza in front of it. */
 function buildHqExterior(ctx: BuildCtx) {
-  const w = HQ.maxX - HQ.minX;
-  const d = HQ.maxZ - HQ.minZ;
-  const cx = (HQ.minX + HQ.maxX) / 2;
-  const cz = (HQ.minZ + HQ.maxZ) / 2;
-  const h = HQ.height;
-  const brick = MAT.brick("#1c1816", 7);
-  ctx.solid.walls(w, h, d, cx, Y0, cz, brick, 4, 4);
-  ctx.solid.flat(w, d, cx, Y0 + h, cz, MAT.roof());
-  ctx.solid.box(w + 0.5, 0.5, d + 0.5, cx, Y0 + h - 0.05, cz, MAT.black());
-  addSolid(ctx, HQ.minX, HQ.maxX, HQ.minZ, HQ.maxZ);
-
-  const f = new Frame(ctx, cx, HQ.frontZ, YAW.south);
-  const lx = (worldX: number) => worldX - cx;
-  const green = new THREE.MeshBasicMaterial({
-    color: new THREE.Color(0.25, 2.6, 0.18),
-    toneMapped: false,
-  });
-  ctx.glow.basic(green, 0.55, 1.15);
-
-  // Script sign, straight from the artwork. Black in the crop adds nothing, so only the tubes show.
-  const signMat = new THREE.MeshBasicMaterial({
-    map: cropTex(OPENING, 0.272, 0.05, 0.536, 0.232, 1024, 512),
-    blending: THREE.AdditiveBlending,
-    transparent: true,
-    depthWrite: false,
-    toneMapped: false,
-  });
-  ctx.glow.basic(signMat, 1.25, 2.3);
-  f.wall(11.2, 5.4, lx(-14.2), Y0 + 6.72, 0.12, signMat, ctx.flat);
-
-  // Display window with the green tube frame.
-  const winX0 = -18.6;
-  const winX1 = -8.4;
-  const winY0 = 0.55;
-  const winH = 3.55;
-  const winTex = cropTex(OPENING, 0.386, 0.232, 0.507, 0.468, 512, 512);
-  winTex.wrapS = THREE.RepeatWrapping;
-  const winMat = new THREE.MeshBasicMaterial({ map: winTex, toneMapped: false });
-  ctx.glow.basic(winMat, 0.85, 1.55);
-  f.wall(
-    winX1 - winX0,
-    winH,
-    lx((winX0 + winX1) / 2),
-    Y0 + winY0 + winH / 2,
-    0.05,
-    winMat,
-    ctx.flat,
-    0,
-    3,
-    1,
-  );
-  // The new drop, postered on the brick beside the door.
-  const loader = new THREE.TextureLoader();
-  ["/game/products/sr-black-gold-tee.webp", "/game/products/sr-moneybag-hoodie.webp"].forEach(
-    (src, i) => {
-      const map = loader.load(src);
-      map.colorSpace = THREE.SRGBColorSpace;
-      const poster = new THREE.MeshBasicMaterial({ map, toneMapped: false });
-      ctx.glow.basic(poster, 0.5, 1.05);
-      const px = lx(-28.2 + i * 3.1);
-      f.box(2.3, 3.3, 0.1, px, Y0 + 2.5, 0.06, MAT.black());
-      f.wall(2.1, 3.1, px, Y0 + 2.5, 0.13, poster, ctx.flat);
-      f.box(1.2, 0.08, 0.3, px, Y0 + 4.35, 0.2, MAT.gold());
-    },
-  );
-  const tube = 0.09;
-  const mid = lx((winX0 + winX1) / 2);
-  f.box(winX1 - winX0 + tube, tube, tube, mid, Y0 + winY0 + winH, 0.14, green, ctx.flat);
-  f.box(winX1 - winX0 + tube, tube, tube, mid, Y0 + winY0, 0.14, green, ctx.flat);
-  for (const x of [winX0, winX1, winX0 + (winX1 - winX0) / 3, winX0 + ((winX1 - winX0) * 2) / 3])
-    f.box(tube, winH, tube, lx(x), Y0 + winY0 + winH / 2, 0.14, green, ctx.flat);
-  f.box(winX1 - winX0 + 0.5, winY0, 0.5, mid, Y0 + winY0 / 2, 0.1, brick);
-
-  // Glass door.
-  const doorMat = new THREE.MeshBasicMaterial({
-    map: cropTex(OPENING, 0.316, 0.262, 0.378, 0.498, 256, 512),
-    toneMapped: false,
-  });
-  ctx.glow.basic(doorMat, 0.8, 1.45);
-  f.wall(2.3, 3.5, lx(HQ.doorX), Y0 + 1.75, 0.05, doorMat, ctx.flat);
-  f.box(2.5, 0.12, 0.3, lx(HQ.doorX), Y0 + 3.56, 0.1, MAT.black());
-  for (const s of [-1, 1])
-    f.box(0.12, 3.6, 0.3, lx(HQ.doorX) + s * 1.2, Y0 + 1.8, 0.1, MAT.black());
-  f.box(0.06, 1.2, 0.1, lx(HQ.doorX) + 0.8, Y0 + 1.4, 0.22, MAT.gold());
-
-  // Planters either side of the door, as in the artwork.
-  for (const px of [HQ.doorX - 2.2, winX1 + 1.1]) {
-    f.add(
-      new THREE.CylinderGeometry(0.48, 0.38, 0.9, 10),
-      std(0x4a4640, 0.9),
-      lx(px),
-      Y0 + 0.45,
-      0.9,
-    );
-    for (let i = 0; i < 5; i++) {
-      f.add(
-        new THREE.ConeGeometry(0.2, 1.5 + (i % 3) * 0.3, 5),
-        MAT.leaf(i),
-        lx(px) + Math.cos(i * 1.3) * 0.2,
-        Y0 + 1.6,
-        0.9 + Math.sin(i * 1.3) * 0.2,
-        ctx.solid,
-        0,
-        Math.cos(i) * 0.35,
-        Math.sin(i * 2) * 0.35,
-      );
-    }
-  }
-  // Sconces.
-  for (const sx of [HQ.minX + 0.9, HQ.maxX - 0.9]) {
-    f.box(0.2, 0.5, 0.2, lx(sx), Y0 + 3.2, 0.14, MAT.black());
-    f.add(
-      new THREE.SphereGeometry(0.13, 8, 6),
-      emissiveMat(ctx, 0xffc27a, 0.4, 3.4),
-      lx(sx),
-      Y0 + 2.95,
-      0.18,
-    );
-  }
-
-  // What the art is really about: green and warm light lying on wet stone.
-  const pool = (color: number, k: number) => poolMat(ctx, color, k);
-  f.flat(17, 14, lx(-14), Y0 + 0.02, 6.6, pool(0x39ff14, 0.5), ctx.flat);
-  f.flat(12, 8, lx(-14), Y0 + 0.025, 4.2, pool(0xffb46a, 0.3), ctx.flat);
-  const streak = new THREE.MeshBasicMaterial({
-    map: tex(64, 256, (g, tw, th) => {
-      const grd = g.createLinearGradient(0, 0, 0, th);
-      grd.addColorStop(0, "rgba(57,255,20,0.95)");
-      grd.addColorStop(0.5, "rgba(57,255,20,0.3)");
-      grd.addColorStop(1, "rgba(57,255,20,0)");
-      g.fillStyle = grd;
-      g.fillRect(0, 0, tw, th);
-      const side = g.createLinearGradient(0, 0, tw, 0);
-      side.addColorStop(0, "rgba(0,0,0,1)");
-      side.addColorStop(0.5, "rgba(0,0,0,0)");
-      side.addColorStop(1, "rgba(0,0,0,1)");
-      g.globalCompositeOperation = "destination-out";
-      g.fillStyle = side;
-      g.fillRect(0, 0, tw, th);
-    }),
-    transparent: true,
-    opacity: 0,
-    blending: THREE.AdditiveBlending,
-    depthWrite: false,
-    toneMapped: false,
-    polygonOffset: true,
-    polygonOffsetFactor: -4,
-    polygonOffsetUnits: -4,
-  });
-  ctx.glow.fade(streak, 0.12, 0.62);
-  for (const x of [winX0, winX0 + (winX1 - winX0) / 3, winX0 + ((winX1 - winX0) * 2) / 3, winX1]) {
-    const g = new THREE.PlaneGeometry(1.5, 11);
-    g.rotateX(-Math.PI / 2);
-    ctx.flat.add(g, streak, x, Y0 + 0.03, HQ.frontZ + 5.9);
-  }
-  ctx.lamps.push({ x: -13.5, y: Y0 + 3, z: HQ.frontZ + 3, color: 0x39ff14 });
-  ctx.lamps.push({ x: HQ.doorX, y: Y0 + 2.6, z: HQ.frontZ + 2, color: 0xffc27a });
-
-  // East wall faces the open plaza and the river view.
-  const east = new Frame(ctx, HQ.maxX, cz, YAW.east);
-  east.wall(
-    9,
-    3.4,
-    0,
-    Y0 + 4,
-    0.08,
-    neon(ctx, "MEMPHIS", "#39ff14", {
-      sub: "EST. 901 · KLOTHING",
-      w: 768,
-      h: 288,
-      board: "#0c0b0a",
-    }),
-    ctx.flat,
-  );
-  east.flat(9, 9, 0, Y0 + 0.02, 5, pool(0x39ff14, 0.3), ctx.flat);
+  const door = buildHq(ctx);
   // Bollards along the plaza edge by the road.
-  for (let x = PLAZA.minX + 3; x <= PLAZA.maxX - 3; x += 5.2)
-    ctx.solid.cyl(0.16, 0.2, 0.85, x, Y0 + 0.42, STREETS_Z[0] - ROAD_HALF - 0.8, MAT.black(), 8);
-  for (const [x, z] of [
-    [8, -160],
-    [22, -176],
-    [8, -190],
-    [-36, -160],
-  ] as const)
-    globeLamp(ctx, x, z, Y0);
-  bench(ctx, 16, -168, YAW.west, Y0);
-  bench(ctx, 16, -184, YAW.west, Y0);
-  return { x: HQ.doorX, z: HQ.frontZ + 1.1 };
-}
-
-/** Quarter turn that lays the court art along the court. */
-const COURT_TURN = -Math.PI / 2;
-
-/** Size on the ground of the court art, which keeps the proportions it was made with. */
-const COURT_ART = { w: 18.4, l: 18.4 * (1378 / 988) };
-
-/**
- * The floor of the 901 Court is the Sackrow Ballers court art: black boards, gold lines, the
- * ball-faced mascot at centre court. The picture is drawn lying on its side, because the court
- * runs north-south and the art was made long side across.
- */
-function courtTexture() {
-  const W = 1024;
-  const H = Math.round(W * (1378 / 988));
-  let ctx2: CanvasRenderingContext2D | null = null;
-  const t = tex(
-    W,
-    H,
-    (g, w, h) => {
-      ctx2 = g;
-      g.fillStyle = "#15120f";
-      g.fillRect(0, 0, w, h);
-    },
-    { aniso: 8 },
-  );
-  const img = new Image();
-  img.onload = () => {
-    const g = ctx2;
-    if (!g) return;
-    g.save();
-    g.translate(W / 2, H / 2);
-    g.rotate(COURT_TURN);
-    g.drawImage(img, -H / 2, -W / 2, H, W);
-    g.restore();
-    t.needsUpdate = true;
-  };
-  img.src = "/game/facades/court-floor.webp";
-  return t;
+  for (let x = PLAZA.minX + 3; x <= PLAZA.maxX - 3; x += 5.2) {
+    ctx.solid.cyl(0.13, 0.16, 0.9, x, Y0 + 0.45, STREETS_Z[0] - ROAD_HALF - 0.8, MAT.black(), 10);
+    ctx.solid.cyl(0.14, 0.14, 0.05, x, Y0 + 0.78, STREETS_Z[0] - ROAD_HALF - 0.8, emissiveMat(ctx, 0xffc27a, 0.5, 2.4), 10);
+  }
+  dressPlaza(ctx, (x, z, yaw) => bench(ctx, x, z, yaw, Y0));
+  return door;
 }
 
 export function graffitiMat(
@@ -609,17 +391,22 @@ export function buildHoops(
 
 function buildCourt(ctx: BuildCtx) {
   const { cx, cz, halfW, halfL, rimY, rimIn } = COURT;
-  // Matte, so the art reads as painted boards at any hour and is never washed out by glare.
-  const surface = new THREE.MeshStandardMaterial({
-    map: courtTexture(),
-    roughness: 0.9,
-    polygonOffset: true,
-    polygonOffsetFactor: -2,
-    polygonOffsetUnits: -2,
-  });
-  // Dark boards to the fence on every side, the art laid over them.
-  ctx.ground.flat((halfW + 1.6) * 2, (halfL + 1.6) * 2, cx, Y0 + 0.004, cz, std(0x15120f, 0.7));
-  ctx.ground.flat(COURT_ART.w, COURT_ART.l, cx, Y0 + 0.008, cz, surface);
+  // The floor off the board: blue and gold paint on worn tar, the crown at centre, a film of damp on it.
+  const surface = groundPatch(
+    new THREE.MeshStandardMaterial({
+      map: photo("court-901", { repeat: false, fill: "#1f4aa0", aniso: 16 }),
+      normalMap: relief("asphalt"),
+      roughnessMap: wetRoughTex(17),
+      roughness: 0.62,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
+    }),
+    { wet: 1, macro: 0.16, puddles: 0.55 },
+  );
+  surface.normalScale.setScalar(0.5);
+  ctx.glow.wetSurface(surface);
+  ctx.ground.flat((halfW + 1.6) * 2, (halfL + 1.6) * 2, cx, Y0 + 0.008, cz, surface);
 
   const { hoops, nets, rims } = buildHoops(ctx, COURT, "901 COURT", "$ackReligious");
 
@@ -679,47 +466,29 @@ function buildCourt(ctx: BuildCtx) {
   fence(fx0, fz1, cx - 2.2, fz1);
   fence(cx + 2.2, fz1, fx1, fz1);
 
-  // Painted boards on the long sides, like the walls round every Memphis court.
-  ctx.solid.box(0.08, 3.1, 12.2, fx1 - 0.14, Y0 + 1.75, cz - 6.6, MAT.wood());
-  ctx.solid.wall(
-    12,
-    3,
-    fx1 - 0.2,
-    Y0 + 1.75,
-    cz - 6.6,
-    graffitiMat(ctx, ["SACK", "RELIGIOUS"], ["#7dff3a", "#1e8a2a"], "#e0261c"),
-    YAW.west,
-  );
-  ctx.solid.box(0.08, 3.1, 12.2, fx0 + 0.14, Y0 + 1.75, cz - 6.6, MAT.wood());
-  ctx.solid.wall(
-    12,
-    3,
-    fx0 + 0.2,
-    Y0 + 1.75,
-    cz - 6.6,
-    graffitiMat(ctx, ["901 MEMPHIS"], ["#ff7ad8", "#b3267a"], "#35e0d0"),
-    YAW.east,
-  );
-  ctx.solid.box(0.08, 3.1, 9.2, fx1 - 0.14, Y0 + 1.75, cz + 7.4, MAT.wood());
-  ctx.solid.wall(
-    9,
-    3,
-    fx1 - 0.2,
-    Y0 + 1.75,
-    cz + 7.4,
-    graffitiMat(ctx, ["$ACKROW"], ["#ffe07a", "#c9962a"], "#101010"),
-    YAW.west,
-  );
+  // West side: a long block wall under the 901 mural. It is what every shot at this court is seen against.
+  const block = painted("block", 0xcfc8bf, 0.85, 1.2);
+  const wallX = fx0 - 0.5;
+  const wallH = 5;
+  ctx.solid.add(tiledBox(0.5, wallH, halfL * 2 + 3.6, 2.2), block, wallX, Y0 + wallH / 2, cz);
+  ctx.solid.box(0.66, 0.16, halfL * 2 + 3.7, wallX, Y0 + wallH, cz, MAT.darkConcrete());
+  ctx.flat.wall(11.4, 4.88, wallX + 0.27, Y0 + 2.5, cz - 7.6, mural(ctx, "mural-901", 0.7), YAW.east);
+  ctx.flat.wall(11.4, 4.88, wallX + 0.27, Y0 + 2.5, cz + 5, mural(ctx, "mural-memphis", 0.6), YAW.east);
+  ctx.flat.wall(11.4, 4.88, wallX - 0.27, Y0 + 2.5, cz + 4, mural(ctx, "mural-901", 0.6), YAW.west);
+  addSolid(ctx, wallX - 0.4, fx0, cz - halfL - 1.8, cz + halfL + 1.8);
+  // Banners along the east fence and behind the river hoop.
+  for (const z of [-9.6, 0, 9.6]) ctx.flat.wall(5.2, 1.7, fx1 - 0.12, Y0 + 1.15, cz + z, mural(ctx, "court-banner", 0.5), YAW.west);
+  for (const x of [-5.4, 5.4]) ctx.flat.wall(4.6, 1.5, cx + x, Y0 + 1.05, fz0 + 0.12, mural(ctx, "court-banner", 0.5), YAW.south);
+  scoreboard(new Frame(ctx, cx, fz0 - 0.6, YAW.south), -6.6, 0, 5.4);
 
   // Floodlights on the four corners.
   for (const [lx, lz] of [
-    [fx0, fz0],
+    [fx0 + 0.3, fz0],
     [fx1, fz0],
-    [fx0, fz1],
+    [fx0 + 0.3, fz1],
     [fx1, fz1],
   ] as const) {
-    ctx.solid.cyl(0.1, 0.14, 8.6, lx, Y0 + 4.3, lz, MAT.black(), 8);
-    ctx.solid.box(1.5, 0.5, 0.4, lx, Y0 + 8.7, lz, emissiveMat(ctx, 0xfff0d0, 0.2, 4));
+    floodlight(ctx, lx, lz, Math.atan2(cx - lx, cz - lz));
     ctx.lamps.push({
       x: lx + (cx - lx) * 0.4,
       y: Y0 + 7.5,
@@ -727,29 +496,28 @@ function buildCourt(ctx: BuildCtx) {
       color: 0xfff0d0,
     });
   }
-  ctx.flat.flat(22, 34, cx, Y0 + 0.03, cz, poolMat(ctx, 0xffe0b0, 0.36));
+  ctx.flat.flat(24, 36, cx, Y0 + 0.03, cz, poolMat(ctx, 0xffdcae, 0.13));
 
   // Bleachers on the east side, outside the fence.
-  for (let i = 0; i < 4; i++)
-    ctx.solid.box(
-      1,
-      0.4 + i * 0.4,
-      16,
-      fx1 + 1.2 + i,
-      Y0 + (0.4 + i * 0.4) / 2,
-      cz,
-      std(0x3a3d42, 0.7, 0.4),
-    );
-  addSolid(ctx, fx1 + 0.6, fx1 + 4.8, cz - 8, cz + 8);
-  ctx.solid.wall(
-    7,
-    1.5,
+  bleachers(new Frame(ctx, fx1 + 0.9, cz, YAW.west), 0, 0, 18);
+  addSolid(ctx, fx1 + 0.6, fx1 + 4.8, cz - 9, cz + 9);
+  // The way in: two brick posts and an iron arch with the crown on it.
+  for (const s of [-1, 1]) {
+    ctx.solid.add(tiledBox(0.7, 3.2, 0.7, 1.2), painted("promenade", 0xb88a70, 0.85), cx + s * 2.5, Y0 + 1.6, fz1);
+    ctx.solid.box(0.86, 0.14, 0.86, cx + s * 2.5, Y0 + 3.24, fz1, MAT.darkConcrete());
+    ctx.solid.add(new THREE.SphereGeometry(0.2, 12, 10), emissiveMat(ctx, 0xffd9a0, 0.5, 2.4), cx + s * 2.5, Y0 + 3.5, fz1);
+  }
+  ctx.solid.box(4.4, 1.2, 0.12, cx, Y0 + 4.1, fz1, MAT.black());
+  ctx.flat.wall(
+    4.3,
+    1.1,
     cx,
-    Y0 + 4.4,
-    fz1 + 0.05,
-    neon(ctx, "901 COURT", "#ff8a1e", { sub: "RIVERFRONT" }),
+    Y0 + 4.1,
+    fz1 + 0.08,
+    neon(ctx, "901 COURT", "#ffb43a", { sub: "RIVERFRONT" }),
     YAW.south,
   );
+  ctx.flat.wall(4.3, 1.1, cx, Y0 + 4.1, fz1 - 0.08, neon(ctx, "901 COURT", "#ffb43a", { sub: "RIVERFRONT" }), YAW.north);
   addGround({ minX: fx0, maxX: fx1, minZ: fz0, maxZ: fz1, y: Y0 });
   // The sign-up table by the gate, against the fence. Court OG runs the court from the end of it.
   const ox = cx + 4.6;
@@ -794,19 +562,7 @@ function buildPier(ctx: BuildCtx) {
   const wood = MAT.wood();
   const dark = MAT.darkWood();
   const len = z0 - z1;
-  const plank = new THREE.MeshStandardMaterial({
-    map: tex(128, 128, (g, w, h) => {
-      g.fillStyle = "#6b4a2e";
-      g.fillRect(0, 0, w, h);
-      for (let i = 0; i < 4; i++) {
-        g.fillStyle = `rgba(${40 + i * 12},${26 + i * 6},14,0.5)`;
-        g.fillRect(0, i * 32, w, 30);
-        g.fillStyle = "rgba(0,0,0,0.6)";
-        g.fillRect(0, i * 32 + 30, w, 2);
-      }
-    }),
-    roughness: 0.85,
-  });
+  const plank = painted("planks", 0xd8c4ac, 0.8);
   ctx.solid.box(half * 2, 0.3, len, x, Y0 - 0.15, (z0 + z1) / 2, dark);
   ctx.ground.flat(half * 2, len, x, Y0 + 0.004, (z0 + z1) / 2, plank, 0, 2);
   for (let z = z0 - 2; z > z1; z -= 5) {

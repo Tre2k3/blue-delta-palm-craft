@@ -1,7 +1,10 @@
 import * as THREE from "three";
 import type { Solid } from "../core/types";
 import { Batch } from "../gfx/batch";
-import { asphaltTex, blobTex, brickTex, facadeTex, grassTex, neonTex, plazaTex, sidewalkTex, signTex, storefrontTex, wetRoughTex, type FacadeStyle } from "../gfx/tex";
+import { crown, hedge as hedgeGeo, leafMat, plume, shrub, trunk, TREE_KINDS, type Species } from "../gfx/foliage";
+import { photo, relief } from "../gfx/photo";
+import { groundPatch } from "../gfx/mirror";
+import { blobTex, brickTex, crownTex, facadeTex, neonTex, plazaTex, sidewalkTex, signTex, storefrontTex, wetRoughTex, type FacadeStyle } from "../gfx/tex";
 import { rng } from "../core/util";
 
 /**
@@ -84,7 +87,7 @@ export class Glow {
     if (Math.abs(wet - this.lastWet) > 0.004) {
       this.lastWet = wet;
       for (const m of this.wet) {
-        m.color.setScalar(1 - 0.24 * wet);
+        m.color.setScalar(((m.userData.tone as number | undefined) ?? 1) * (1 - 0.24 * wet));
         m.envMapIntensity = 1 + 0.9 * wet;
       }
     }
@@ -131,25 +134,46 @@ export function lambert(color: number) {
 export const MAT = {
   asphalt: (glow: Glow) =>
     once("asphalt", () => {
-      const m = new THREE.MeshStandardMaterial({ map: asphaltTex(), roughnessMap: wetRoughTex(3), roughness: 0.5, metalness: 0, color: 0xffffff });
+      const m = new THREE.MeshStandardMaterial({ map: photo("asphalt", { fill: "#34363b" }), normalMap: relief("asphalt"), roughnessMap: wetRoughTex(3), roughness: 0.5, metalness: 0, color: 0xffffff });
+      m.userData.tone = 0.82;
+      groundPatch(m, { wet: 1, macro: 0.34, puddles: 0.75 });
       return glow.wetSurface(m);
     }),
   plaza: (glow: Glow) =>
     once("plaza", () => {
       const m = new THREE.MeshStandardMaterial({ map: plazaTex(), roughnessMap: wetRoughTex(9), roughness: 0.4, metalness: 0.05, color: 0xffffff });
       m.userData.roughScale = 0.85;
+      groundPatch(m, { wet: 1.15, macro: 0.22, puddles: 0.35 });
       return glow.wetSurface(m);
     }),
   sidewalk: (glow: Glow) =>
     once("sidewalk", () => {
       const m = new THREE.MeshStandardMaterial({ map: sidewalkTex(), roughnessMap: wetRoughTex(14), roughness: 0.7, color: 0xffffff });
       m.userData.roughScale = 1.2;
+      groundPatch(m, { wet: 0.6, macro: 0.3, puddles: 0.8 });
+      return glow.wetSurface(m);
+    }),
+  /** Warm riverfront pavers: Beale's walks and the promenade. */
+  pavers: (glow: Glow) =>
+    once("pavers", () => {
+      const m = new THREE.MeshStandardMaterial({ map: photo("promenade", { fill: "#a08a72" }), normalMap: relief("promenade"), roughnessMap: wetRoughTex(21), roughness: 0.6, color: 0xffffff });
+      m.userData.tone = 0.86;
+      groundPatch(m, { wet: 0.8, macro: 0.28, puddles: 0.6 });
       return glow.wetSurface(m);
     }),
   curb: () => std(0x77736c, 0.85),
-  grass: () => once("grass", () => new THREE.MeshStandardMaterial({ map: grassTex(), roughness: 1 })),
+  grass: () => once("grass", () => groundPatch(new THREE.MeshStandardMaterial({ map: photo("lawn", { fill: "#3f6a2a" }), normalMap: relief("lawn"), roughness: 1, color: 0xc2c8a8 }), { wet: 0, macro: 0.5, puddles: 0 })),
   dirt: () => std(0x4a3a2a, 1),
   concrete: () => std(0x8c8983, 0.9),
+  /** Yards, courts and service lots: poured concrete, damp in places. */
+  lotConcrete: (glow: Glow) =>
+    once("lotconcrete", () => {
+      const m = new THREE.MeshStandardMaterial({ map: sidewalkTex(), roughnessMap: wetRoughTex(33), roughness: 0.8, color: 0xffffff });
+      m.userData.tone = 0.8;
+      m.userData.roughScale = 1.3;
+      groundPatch(m, { wet: 0.5, macro: 0.4, puddles: 0.9 });
+      return glow.wetSurface(m);
+    }),
   darkConcrete: () => std(0x3c3b3a, 0.9),
   steel: () => std(0x2a2d31, 0.45, 0.7),
   chrome: () => std(0xc9ccd2, 0.2, 0.9),
@@ -203,7 +227,7 @@ export function storefront(ctx: BuildCtx, seed: number, accent: string, dark = f
   return once(`store:${seed}:${accent}:${dark}`, () => {
     const { map, glow } = storefrontTex(seed, accent, dark);
     const mat = new THREE.MeshStandardMaterial({ map, emissiveMap: glow, emissive: 0xffffff, emissiveIntensity: 0.1, roughness: 0.35, metalness: 0.1 });
-    ctx.glow.emissive(mat, 0.12, 0.95);
+    ctx.glow.emissive(mat, 0.34, 0.78);
     return mat;
   });
 }
@@ -211,7 +235,7 @@ export function storefront(ctx: BuildCtx, seed: number, accent: string, dark = f
 export function neon(ctx: BuildCtx, text: string, color: string, opts: Parameters<typeof neonTex>[2] = {}) {
   return once(`neon:${text}:${color}:${JSON.stringify(opts)}`, () => {
     const mat = new THREE.MeshBasicMaterial({ map: neonTex(text, color, opts), toneMapped: false });
-    ctx.glow.basic(mat, 0.7, 2.1);
+    ctx.glow.basic(mat, 0.8, 1.7);
     return mat;
   });
 }
@@ -238,6 +262,49 @@ export function poolMat(ctx: BuildCtx, color: number, strength = 0.5) {
     ctx.glow.fade(mat, 0, strength);
     return mat;
   });
+}
+
+/** Neon from a picture painted on black: the black adds nothing, so only the tubes show. */
+export function neonPic(ctx: BuildCtx, name: string, lo = 0.8, hi = 1.6) {
+  return once(`pic:${name}:${lo}:${hi}`, () => {
+    const mat = new THREE.MeshBasicMaterial({ map: photo(name, { repeat: false, fill: "#000000" }), blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, toneMapped: false, side: THREE.DoubleSide });
+    ctx.glow.basic(mat, lo, hi);
+    return mat;
+  });
+}
+
+/** A painted picture hung in the world: a mural, a banner. Lit by the hour, with a little spill after dark. */
+export function mural(ctx: BuildCtx, name: string, night = 0.34) {
+  return once(`mural:${name}`, () => {
+    const map = photo(name, { repeat: false, fill: "#2a2622" });
+    const mat = new THREE.MeshStandardMaterial({ map, roughness: 0.85, emissive: 0xffffff, emissiveMap: map, emissiveIntensity: 0.05, side: THREE.DoubleSide });
+    ctx.glow.emissive(mat, 0.05, night);
+    return mat;
+  });
+}
+
+/** A repeating painted wall material, with its relief. */
+export function painted(name: string, color = 0xffffff, roughness = 0.85, bump = 1) {
+  return once(`painted:${name}:${color}:${roughness}`, () => {
+    const mat = new THREE.MeshStandardMaterial({ map: photo(name), normalMap: relief(name), color, roughness });
+    mat.normalScale.setScalar(bump);
+    return mat;
+  });
+}
+
+/** A box whose skin is tiled in metres, so boards and bricks are the same size on every wall. */
+export function tiledBox(w: number, h: number, d: number, tile: number, turn = false) {
+  const g = new THREE.BoxGeometry(w, h, d);
+  const uv = g.attributes.uv as THREE.BufferAttribute;
+  const dims: [number, number][] = [[d, h], [d, h], [w, d], [w, d], [w, h], [w, h]];
+  for (let i = 0; i < uv.count; i++) {
+    const [a, b] = dims[Math.floor(i / 4)]!;
+    const u = (uv.getX(i) * a) / tile;
+    const v = (uv.getY(i) * b) / tile;
+    if (turn) uv.setXY(i, v, u);
+    else uv.setXY(i, u, v);
+  }
+  return g;
 }
 
 export function emissiveMat(ctx: BuildCtx, color: number, lo = 0.2, hi = 2.4) {
@@ -314,42 +381,136 @@ export function streetLamp(ctx: BuildCtx, x: number, z: number, yaw: number, y0 
   f.lamp(0, y0 + 5.6, 1.7, 0xffc98a);
 }
 
-/** Old-town globe lamp for Beale, the plaza and the river walk. */
-export function globeLamp(ctx: BuildCtx, x: number, z: number, y0 = 0.14, color = 0xffd9a0) {
-  ctx.solid.cyl(0.06, 0.1, 3.4, x, y0 + 1.7, z, MAT.black(), 6);
-  ctx.solid.cyl(0.16, 0.12, 0.16, x, y0 + 3.42, z, MAT.black(), 6);
-  ctx.solid.add(new THREE.SphereGeometry(0.24, 8, 6), emissiveMat(ctx, color, 0.3, 2.1), x, y0 + 3.72, z);
-  ctx.flat.flat(7, 7, x, y0 + 0.03, z, poolMat(ctx, color, 0.38));
+/** Old-town lantern for Beale, the plaza and the river walk: fluted base, long post, a lit glass lantern under a cap. */
+export function globeLamp(ctx: BuildCtx, x: number, z: number, y0 = 0.14, color = 0xffd9a0, banner = false) {
+  const iron = MAT.black();
+  const lit = emissiveMat(ctx, color, 0.55, 2);
+  ctx.solid.cyl(0.24, 0.3, 0.2, x, y0 + 0.1, z, iron, 8);
+  ctx.solid.cyl(0.13, 0.2, 0.62, x, y0 + 0.5, z, iron, 8);
+  ctx.solid.cyl(0.15, 0.15, 0.07, x, y0 + 0.86, z, iron, 8);
+  ctx.solid.cyl(0.055, 0.085, 2.7, x, y0 + 2.2, z, iron, 8);
+  ctx.solid.cyl(0.13, 0.07, 0.12, x, y0 + 3.58, z, iron, 8);
+  ctx.solid.add(new THREE.CylinderGeometry(0.21, 0.12, 0.46, 6), lit, x, y0 + 3.88, z);
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2;
+    ctx.solid.box(0.022, 0.48, 0.022, x + Math.sin(a) * 0.18, y0 + 3.88, z + Math.cos(a) * 0.18, iron, a);
+  }
+  ctx.solid.add(new THREE.ConeGeometry(0.29, 0.24, 6), iron, x, y0 + 4.23, z);
+  ctx.solid.add(new THREE.SphereGeometry(0.045, 6, 5), iron, x, y0 + 4.38, z);
+  if (banner) lampBanner(ctx, x, z, y0 + 2.72, Math.PI / 2);
+  ctx.flat.flat(7, 7, x, y0 + 0.03, z, poolMat(ctx, color, 0.3));
   ctx.lamps.push({ x, y: y0 + 3.6, z, color });
 }
 
-export function tree(ctx: BuildCtx, x: number, z: number, scale = 1, y0 = 0, autumn = false) {
-  const r = ctx.rand;
-  const h = (3.2 + r() * 1.4) * scale;
-  ctx.solid.cyl(0.14 * scale, 0.22 * scale, h, x, y0 + h / 2, z, MAT.bark(), 6);
-  const blobs = 3 + Math.floor(r() * 2);
-  for (let i = 0; i < blobs; i++) {
-    const rad = (1.5 + r() * 0.9) * scale;
-    const mat = autumn ? MAT.autumn(Math.floor(r() * 3)) : MAT.leaf(Math.floor(r() * 4));
-    ctx.solid.add(new THREE.IcosahedronGeometry(rad, 1), mat, x + (r() - 0.5) * 1.6 * scale, y0 + h + rad * 0.45 + (r() - 0.3) * 0.9 * scale, z + (r() - 0.5) * 1.6 * scale, r() * 3);
-  }
+/** The crown banner that hangs off a lamp post. `yaw` is the way its face looks. */
+export function lampBanner(ctx: BuildCtx, x: number, z: number, y: number, yaw: number) {
+  const f = new Frame(ctx, x, z, yaw);
+  f.box(0.74, 0.035, 0.035, 0.4, y + 0.66, 0, MAT.black());
+  f.box(0.74, 0.035, 0.035, 0.4, y - 0.66, 0, MAT.black());
+  f.wall(0.66, 1.24, 0.44, y, 0, mural(ctx, "crown-banner", 0.6), ctx.flat);
 }
 
-export function bush(ctx: BuildCtx, x: number, z: number, scale = 1, y0 = 0) {
+/** Rolls the dice a tree always rolled, so the rest of the street is laid out exactly as it was. */
+function oldTreeRolls(r: () => number) {
+  const h = r();
+  const blobs = 3 + Math.floor(r() * 2);
+  for (let i = 0; i < blobs; i++) for (let k = 0; k < 6; k++) r();
+  return h;
+}
+
+export function tree(ctx: BuildCtx, x: number, z: number, scale = 1, y0 = 0, autumn = false, kind?: Species) {
+  const roll = oldTreeRolls(ctx.rand);
+  const n = Math.abs(Math.round(x * 7.3 + z * 3.1));
+  const s = scale * (0.86 + roll * 0.3);
+  const yaw = roll * 6.28 + n;
+  const what: Species = kind ?? (autumn ? "autumn" : n % 5 === 0 ? "elm" : n % 11 === 3 ? "autumn" : "oak");
+  ctx.solid.add(trunk(n % TREE_KINDS), MAT.bark(), x, y0, z, yaw, 0, 0, s);
+  ctx.solid.add(crown(n % TREE_KINDS), leafMat(what), x, y0, z, yaw, 0, 0, s);
+}
+
+/** A small flowering tree, the crape myrtles that line Memphis yards. */
+export function myrtle(ctx: BuildCtx, x: number, z: number, scale = 0.55, y0 = 0) {
+  const n = Math.abs(Math.round(x * 5.1 + z * 9.7));
+  ctx.solid.add(trunk(n), MAT.bark(), x, y0, z, n, 0, 0, scale);
+  ctx.solid.add(crown(n), leafMat("myrtle"), x, y0, z, n, 0, 0, scale);
+}
+
+export function bush(ctx: BuildCtx, x: number, z: number, scale = 1, y0 = 0, kind: Species = "hedge") {
   const r = ctx.rand;
-  ctx.solid.add(new THREE.IcosahedronGeometry(0.55 * scale, 1), MAT.leaf(Math.floor(r() * 4)), x, y0 + 0.36 * scale, z, r() * 3);
+  const n = Math.floor(r() * 4);
+  ctx.solid.add(shrub(n), leafMat(kind), x, y0, z, r() * 3, 0, 0, scale * 1.15);
+}
+
+/** Clipped hedge along local X of `yaw`, `len` metres of it. */
+export function hedge(ctx: BuildCtx, x: number, z: number, len: number, yaw = 0, y0 = 0.14, kind: Species = "hedge", h = 0.7) {
+  ctx.solid.add(hedgeGeo(len, h), leafMat(kind), x, y0, z, yaw);
+}
+
+/** A square planter with a clipped plant in it. */
+export function planter(ctx: BuildCtx, x: number, z: number, y0 = 0.14, opts: { kind?: Species; w?: number; h?: number; mat?: THREE.Material; tall?: number } = {}) {
+  const w = opts.w ?? 0.9;
+  const h = opts.h ?? 0.7;
+  const mat = opts.mat ?? MAT.black();
+  ctx.solid.box(w, h, w, x, y0 + h / 2, z, mat);
+  ctx.solid.box(w + 0.08, 0.07, w + 0.08, x, y0 + h - 0.02, z, mat);
+  ctx.solid.box(w - 0.1, 0.03, w - 0.1, x, y0 + h + 0.02, z, MAT.dirt());
+  ctx.solid.add(plume(Math.abs(Math.round(x + z)), opts.tall ?? 1), leafMat(opts.kind ?? "hedge"), x, y0 + h - 0.04, z, x, 0, 0, w * 1.05);
 }
 
 export function bench(ctx: BuildCtx, x: number, z: number, yaw: number, y0 = 0.14) {
   const f = new Frame(ctx, x, z, yaw);
-  f.box(1.7, 0.07, 0.5, 0, y0 + 0.46, 0, MAT.wood());
-  f.box(1.7, 0.5, 0.07, 0, y0 + 0.78, -0.24, MAT.wood());
-  f.box(0.07, 0.46, 0.5, -0.76, y0 + 0.23, 0, MAT.black());
-  f.box(0.07, 0.46, 0.5, 0.76, y0 + 0.23, 0, MAT.black());
+  for (let i = 0; i < 4; i++) f.box(1.7, 0.045, 0.1, 0, y0 + 0.46, -0.18 + i * 0.125, MAT.wood());
+  for (let i = 0; i < 3; i++) f.box(1.7, 0.1, 0.04, 0, y0 + 0.62 + i * 0.14, -0.25 - i * 0.025, MAT.wood());
+  for (const s of [-0.76, 0.76]) {
+    f.box(0.06, 0.46, 0.06, s, y0 + 0.23, 0.18, MAT.black());
+    f.box(0.06, 0.98, 0.06, s, y0 + 0.49, -0.28, MAT.black());
+    f.box(0.06, 0.05, 0.5, s, y0 + 0.66, -0.04, MAT.black());
+    f.box(0.06, 0.2, 0.06, s, y0 + 0.56, 0.18, MAT.black());
+  }
 }
 
+/** Crown cut from plate, for bins, gates and mailboxes. Drawn on a gold tile the size it is needed. */
+export function crownMat(ctx: BuildCtx) {
+  return once("crownplate", () => {
+    const mat = new THREE.MeshStandardMaterial({ map: crownTex(), transparent: true, alphaTest: 0.4, roughness: 0.35, metalness: 0.5, emissive: 0xd8a93a, emissiveIntensity: 0.1 });
+    ctx.glow.emissive(mat, 0.08, 0.5);
+    return mat;
+  });
+}
+
+/** Slatted iron litter bin with the crown on it. */
 export function trashCan(ctx: BuildCtx, x: number, z: number, y0 = 0.14) {
-  ctx.solid.cyl(0.3, 0.26, 0.9, x, y0 + 0.45, z, std(0x23352a, 0.7, 0.3), 8);
+  const iron = std(0x141416, 0.5, 0.45);
+  ctx.solid.cyl(0.26, 0.24, 0.86, x, y0 + 0.46, z, std(0x0a0a0b, 0.9), 10);
+  for (let i = 0; i < 14; i++) {
+    const a = (i / 14) * Math.PI * 2;
+    ctx.solid.box(0.05, 0.84, 0.022, x + Math.sin(a) * 0.3, y0 + 0.48, z + Math.cos(a) * 0.3, iron, a);
+  }
+  for (const [y, r] of [
+    [0.06, 0.31],
+    [0.86, 0.33],
+    [0.95, 0.3],
+  ] as const)
+    ctx.solid.cyl(r, r, 0.07, x, y0 + y, z, iron, 14);
+  for (const yaw of [0, Math.PI / 2, Math.PI, -Math.PI / 2])
+    ctx.flat.wall(0.32, 0.2, x + Math.sin(yaw) * 0.33, y0 + 0.5, z + Math.cos(yaw) * 0.33, crownMat(ctx), yaw);
+}
+
+/** A cord of warm bulbs hung between two points, sagging in the middle. */
+export function stringLights(ctx: BuildCtx, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, sag = 0.9, every = 0.95) {
+  const len = Math.hypot(x1 - x0, z1 - z0);
+  const n = Math.max(3, Math.round(len / every));
+  const bulb = emissiveMat(ctx, 0xffcf8a, 0.8, 3);
+  const cord = MAT.black();
+  const yaw = Math.atan2(x1 - x0, z1 - z0);
+  const at = (t: number) => y0 + (y1 - y0) * t - Math.sin(t * Math.PI) * sag;
+  for (let i = 0; i < n; i++) {
+    const t = i / n;
+    const m = (i + 0.5) / n;
+    const dy = at((i + 1) / n) - at(t);
+    ctx.solid.add(new THREE.BoxGeometry(0.018, 0.018, Math.hypot(len / n, dy)), cord, x0 + (x1 - x0) * m, (at(t) + at((i + 1) / n)) / 2, z0 + (z1 - z0) * m, yaw, -Math.atan2(dy, len / n));
+    if (i) ctx.solid.add(new THREE.OctahedronGeometry(0.062), bulb, x0 + (x1 - x0) * t, at(t) - 0.08, z0 + (z1 - z0) * t);
+  }
 }
 
 export function hydrant(ctx: BuildCtx, x: number, z: number, y0 = 0.14) {

@@ -362,7 +362,7 @@ export type HudState = {
   tickets: number;
   district: string;
   street: string;
-  phase: "golden" | "night" | "day";
+  phase: "golden" | "dusk" | "night" | "day";
   /** Rain is on its way or coming down. */
   rain: boolean;
   /** The car he drives and the ones he owns, by id. */

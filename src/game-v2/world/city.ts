@@ -2,6 +2,7 @@ import * as THREE from "three";
 import type { Hoop, Solid } from "../core/types";
 import { makeWater, type Water } from "../gfx/water";
 import { buildBlocks, resetBlocks, type BlockAnchors } from "./blocks";
+import { buildSkyline, dressBeale } from "./boards";
 import { resetBuildings, resetLots } from "./buildings";
 import { BRIDGE, buildBridgeLights, type BridgeShow } from "./bridgelights";
 import { clearGround } from "./ground";
@@ -72,11 +73,13 @@ export function buildCity(): City {
   const fair = buildFair(ctx);
   buildOpenSpots(ctx);
   buildFarBank(ctx);
+  buildSkyline(ctx);
+  dressBeale(ctx);
   buildHorizon(ctx);
 
-  ctx.ground.build(exterior, { cast: false, receive: true, name: "ground" });
-  ctx.solid.build(exterior, { cast: true, receive: true, name: "city" });
-  for (const mesh of ctx.flat.build(exterior, { cast: false, receive: false, name: "flat" }))
+  ctx.ground.build(exterior, { cast: false, receive: true, name: "ground", chunk: 180 });
+  ctx.solid.build(exterior, { cast: true, receive: true, name: "city", chunk: 150 });
+  for (const mesh of ctx.flat.build(exterior, { cast: false, receive: false, name: "flat", chunk: 180 }))
     mesh.renderOrder = 2;
   for (const m of [
     ...river.nets,

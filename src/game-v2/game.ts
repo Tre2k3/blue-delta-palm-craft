@@ -309,8 +309,9 @@ const CALLS: [RegExp, string][] = [
 ];
 
 const TINT: Record<Phase, THREE.Color> = {
-  golden: new THREE.Color(1, 0.84, 0.7),
-  night: new THREE.Color(0.56, 0.6, 0.78),
+  golden: new THREE.Color(1, 0.9, 0.79),
+  dusk: new THREE.Color(0.86, 0.79, 0.9),
+  night: new THREE.Color(0.7, 0.74, 0.92),
   day: new THREE.Color(1, 1, 1),
 };
 const INDOOR_TINT = new THREE.Color(0.96, 0.94, 0.9);
@@ -2382,7 +2383,7 @@ export class Game {
         doing: who.doing,
         district: districtAt(this.pos.x, this.pos.z),
         place: this.place,
-        phase: this.sky.phase,
+        phase: this.sky.phase === "dusk" ? "golden" : this.sky.phase,
         rain: this.weather.want > 0,
         rank: rank.name,
         rankIndex: rank.index,
@@ -3474,7 +3475,7 @@ export class Game {
   /** The music for where he is, most wanted first: whichever of these has been recorded plays. */
   private tracks(): string[] {
     const city =
-      this.sky.phase === "night" ? ["city-night", "city-day"] : ["city-day", "city-night"];
+      this.sky.phase === "night" || this.sky.phase === "dusk" ? ["city-night", "city-day"] : ["city-day", "city-night"];
     if (this.mode === "title" || this.intro) return ["title", ...city];
     if (this.mode === "race") return ["race", "radio", ...city];
     if (this.mode === "hoops") return ["court", ...city];
@@ -4221,6 +4222,7 @@ export class Game {
       if (this.mode !== "drive" && this.mode !== "race") this.car.lamps(0.1, 0.3);
       this.stage.renderer.toneMappingExposure = look.exposure;
       this.stage.setBloom(look.bloom + wx.wet * 0.1);
+      this.stage.setWet(Math.min(1.2, look.wet + wx.wet * 0.7));
     } else {
       const r = this.room!;
       this.sky.hemi.color.setHex(r.ambient.sky);
@@ -4232,6 +4234,7 @@ export class Game {
       fog.far = 220;
       this.stage.renderer.toneMappingExposure = 1;
       this.stage.setBloom(0.34);
+      this.stage.setWet(0.8);
     }
 
     if (this.carSpot) {

@@ -3,20 +3,26 @@ import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
 import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
 import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
+import { MirrorPass } from "./mirror";
 import { ShaderPass } from "three/addons/postprocessing/ShaderPass.js";
 
 export type Quality = "low" | "medium" | "high";
 
 const GRADE = {
-  uniforms: { tDiffuse: { value: null }, uVignette: { value: 0.34 }, uPunch: { value: 0 } },
+  uniforms: { tDiffuse: { value: null }, uVignette: { value: 0.26 }, uPunch: { value: 0 }, uSat: { value: 1.14 } },
   vertexShader: /* glsl */ `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
   fragmentShader: /* glsl */ `
-    uniform sampler2D tDiffuse; uniform float uVignette; uniform float uPunch; varying vec2 vUv;
+    uniform sampler2D tDiffuse; uniform float uVignette; uniform float uPunch; uniform float uSat; varying vec2 vUv;
     void main() {
       vec4 c = texture2D(tDiffuse, vUv);
       vec2 d = vUv - 0.5;
       float v = smoothstep(0.85, 0.2, length(d) * (1.0 + uPunch * 0.4));
       c.rgb *= mix(1.0 - uVignette, 1.0, v);
+      // The look of the boards: rich colour, shadows leaning blue, lights leaning gold.
+      float l = dot(c.rgb, vec3(0.2126, 0.7152, 0.0722));
+      c.rgb = max(mix(vec3(l), c.rgb, uSat), 0.0);
+      float bright = smoothstep(0.02, 0.7, l);
+      c.rgb *= mix(vec3(0.93, 0.98, 1.12), vec3(1.05, 1.0, 0.94), bright);
       gl_FragColor = c;
     }`,
 };
@@ -31,6 +37,8 @@ export type Stage = {
   setScale(k: number): void;
   setBloom(strength: number): void;
   setPunch(v: number): void;
+  /** How wet the ground looks, 0..1.2: how strongly streets and floors mirror the city. */
+  setWet(v: number): void;
   render(): void;
   resize(): void;
   dispose(): void;
@@ -76,6 +84,8 @@ export function makeStage(canvas: HTMLCanvasElement, scene: THREE.Scene, start: 
   let composer: EffectComposer;
   let bloom: UnrealBloomPass | null = null;
   let grade: ShaderPass;
+  let mirror: MirrorPass | null = null;
+  let wet = 0.6;
   let quality: Quality = start;
   let w = 0;
   let h = 0;
@@ -95,10 +105,15 @@ export function makeStage(canvas: HTMLCanvasElement, scene: THREE.Scene, start: 
       type: THREE.HalfFloatType,
       samples: quality === "high" ? 4 : 0,
     });
+    if (quality !== "low") target.depthTexture = new THREE.DepthTexture(4, 4, THREE.UnsignedIntType);
     composer = new EffectComposer(renderer, target);
     composer.addPass(new RenderPass(scene, camera));
     bloom = null;
+    mirror = null;
     if (quality !== "low") {
+      mirror = new MirrorPass(camera, quality === "high" ? 26 : 14);
+      mirror.wet = wet;
+      composer.addPass(mirror);
       bloom = new UnrealBloomPass(new THREE.Vector2(640, 360), 0.4, 0.55, 1.0);
       composer.addPass(bloom);
     }
@@ -135,6 +150,10 @@ export function makeStage(canvas: HTMLCanvasElement, scene: THREE.Scene, start: 
     },
     setBloom(strength) {
       if (bloom) bloom.strength = strength;
+    },
+    setWet(v) {
+      wet = v;
+      if (mirror) mirror.wet = v;
     },
     setPunch(v) {
       grade.uniforms.uPunch!.value = v;

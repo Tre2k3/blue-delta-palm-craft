@@ -1,7 +1,8 @@
 import * as THREE from "three";
 import { clamp01, lerp, smooth } from "../core/util";
+import { LEAF_UNIFORMS } from "./foliage";
 
-export type Phase = "golden" | "night" | "day";
+export type Phase = "golden" | "dusk" | "night" | "day";
 
 export type Look = {
   zenith: THREE.Color;
@@ -10,7 +11,10 @@ export type Look = {
   halo: THREE.Color;
   sun: THREE.Color;
   sunPower: number;
+  /** Where the disc hangs in the sky. */
   sunDir: THREE.Vector3;
+  /** Where its light falls from: higher than the disc near sunset, so streets are lit and not only walls. */
+  lightDir: THREE.Vector3;
   hemiSky: THREE.Color;
   hemiGround: THREE.Color;
   hemiPower: number;
@@ -31,6 +35,8 @@ export type Look = {
   /** Lower is wetter. Roads and the plaza read rain-slick at sunset and at night. */
   roadRough: number;
   env: number;
+  /** How strongly the ground mirrors the city. */
+  wet: number;
 };
 
 const c = (hex: number) => new THREE.Color(hex);
@@ -39,56 +45,88 @@ const _white = new THREE.Color(0.8, 0.85, 1);
 const dir = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z).normalize();
 
 export const LOOKS: Record<Phase, Look> = {
-  // The concept art: sun on the far bank, dark wet stone, green neon.
+  // The concept art: the last hour of sun, gold on the brick, blue in the shade.
   golden: {
-    zenith: c(0x15172a),
-    horizon: c(0xf28a36),
-    halo: c(0xffb857),
-    sun: c(0xff9440),
-    sunPower: 2.5,
-    sunDir: dir(0.3, 0.13, -0.94),
-    hemiSky: c(0xc9906a),
-    hemiGround: c(0x2a1c16),
-    hemiPower: 0.5,
-    fog: c(0x7a4630),
-    fogNear: 130,
-    fogFar: 760,
-    exposure: 1.0,
-    bloom: 0.36,
-    lights: 0.68,
+    zenith: c(0x3b4a8c),
+    horizon: c(0xffa257),
+    halo: c(0xffb45a),
+    sun: c(0xffb068),
+    sunPower: 3.9,
+    sunDir: dir(0.3, 0.12, -0.94),
+    lightDir: dir(0.5, 0.42, -0.62),
+    hemiSky: c(0x9aa4dc),
+    hemiGround: c(0x7a5642),
+    hemiPower: 1.25,
+    fog: c(0xd08e62),
+    fogNear: 110,
+    fogFar: 980,
+    exposure: 0.98,
+    bloom: 0.3,
+    lights: 0.62,
     stars: 0,
-    cloud: c(0x4a3548),
-    cloudLit: c(0xffa24a),
-    figure: c(0xffd6ae),
-    waterDeep: c(0x0d1420),
-    waterSky: c(0xff9a44),
-    roadRough: 0.52,
-    env: 0.5,
+    cloud: c(0x8a5674),
+    cloudLit: c(0xffab62),
+    figure: c(0xffe2c4),
+    waterDeep: c(0x1a2438),
+    waterSky: c(0xffa054),
+    roadRough: 0.6,
+    env: 0.62,
+    wet: 0.62,
+  },
+  // The court board: violet sky, every lamp on, the city glowing.
+  dusk: {
+    zenith: c(0x1c2358),
+    horizon: c(0xe0705c),
+    halo: c(0xff8a5a),
+    sun: c(0xff9a7a),
+    sunPower: 0.75,
+    sunDir: dir(0.3, 0.02, -0.95),
+    lightDir: dir(0.4, 0.6, -0.55),
+    hemiSky: c(0x7a78d0),
+    hemiGround: c(0x5a3c4a),
+    hemiPower: 1.15,
+    fog: c(0x6a4470),
+    fogNear: 100,
+    fogFar: 880,
+    exposure: 1.06,
+    bloom: 0.46,
+    lights: 0.94,
+    stars: 0.35,
+    cloud: c(0x4a3466),
+    cloudLit: c(0xff7a6a),
+    figure: c(0xe2d2ea),
+    waterDeep: c(0x0e1430),
+    waterSky: c(0xc8688a),
+    roadRough: 0.5,
+    env: 0.6,
+    wet: 0.95,
   },
   night: {
-    zenith: c(0x05070f),
-    horizon: c(0x1a2238),
-    halo: c(0x6a7ea8),
-    sun: c(0x8fa8d8),
-    sunPower: 0.42,
+    zenith: c(0x081030),
+    horizon: c(0x2e3b70),
+    halo: c(0x7a8cc0),
+    sun: c(0x9ab0ea),
+    sunPower: 0.7,
     sunDir: dir(-0.35, 0.62, -0.5),
-    hemiSky: c(0x2a3858),
-    hemiGround: c(0x100c0a),
-    hemiPower: 0.42,
-    fog: c(0x0e1220),
-    fogNear: 60,
-    fogFar: 460,
-    exposure: 1.05,
-    bloom: 0.62,
+    lightDir: dir(-0.35, 0.62, -0.5),
+    hemiSky: c(0x5064ac),
+    hemiGround: c(0x3a2e34),
+    hemiPower: 0.95,
+    fog: c(0x1c2448),
+    fogNear: 80,
+    fogFar: 720,
+    exposure: 1.08,
+    bloom: 0.5,
     lights: 1,
     stars: 1,
-    cloud: c(0x10141f),
-    cloudLit: c(0x2a3350),
-    figure: c(0xb9c6dc),
-    waterDeep: c(0x04060c),
-    waterSky: c(0x1c2740),
-    roadRough: 0.48,
-    env: 0.4,
+    cloud: c(0x141c3c),
+    cloudLit: c(0x3a4a80),
+    figure: c(0xc8d2ee),
+    waterDeep: c(0x060a1c),
+    waterSky: c(0x2c3e72),
+    roadRough: 0.46,
+    env: 0.6,
+    wet: 1,
   },
   day: {
     zenith: c(0x2f6fc4),
@@ -97,6 +135,7 @@ export const LOOKS: Record<Phase, Look> = {
     sun: c(0xfff2dc),
     sunPower: 3.1,
     sunDir: dir(0.42, 0.78, 0.36),
+    lightDir: dir(0.42, 0.78, 0.36),
     hemiSky: c(0xcfe4ff),
     hemiGround: c(0x5a6a4a),
     hemiPower: 0.85,
@@ -113,12 +152,13 @@ export const LOOKS: Record<Phase, Look> = {
     waterDeep: c(0x1c3c4a),
     waterSky: c(0xa8c8e0),
     roadRough: 1,
-    env: 0.6,
+    env: 0.7,
+    wet: 0.16,
   },
 };
 
-export const PHASES: Phase[] = ["golden", "night", "day"];
-const PHASE_SECONDS: Record<Phase, number> = { golden: 260, night: 300, day: 280 };
+export const PHASES: Phase[] = ["golden", "dusk", "night", "day"];
+const PHASE_SECONDS: Record<Phase, number> = { golden: 260, dusk: 170, night: 280, day: 260 };
 const BLEND_SECONDS = 9;
 
 function mixLook(a: Look, b: Look, t: number, out: Look) {
@@ -176,19 +216,25 @@ float fbm(vec2 p) {
 void main() {
   vec3 d = normalize(vDir);
   float up = max(d.y, 0.0);
-  vec3 col = mix(uHorizon, uZenith, pow(up, 0.42));
+  vec3 col = mix(uHorizon, uZenith, pow(up, 0.34));
   float sd = max(dot(d, normalize(uSunDir)), 0.0);
   // Wide warm wash toward the sun, tight halo, then the disc.
   col += uHalo * (pow(sd, 3.0) * 0.32 + pow(sd, 22.0) * 0.55);
   col = mix(col, uHorizon * 1.08, pow(1.0 - up, 9.0) * 0.6);
-  // Clouds: a flat layer, lit from the sun side.
-  if (d.y > 0.015) {
-    vec2 uv = d.xz / (d.y + 0.16) * 1.15 + vec2(uTime * 0.004, uTime * 0.0015);
-    float n = fbm(uv);
-    float cover = smoothstep(0.44 - uCover * 0.36, 0.7 - uCover * 0.34, n) * smoothstep(0.015, 0.16, d.y);
-    float edge = (smoothstep(0.44, 0.56, n) - smoothstep(0.56, 0.84, n)) * (1.0 - uCover * 0.7);
-    vec3 cl = mix(uCloud, uCloudLit, clamp(pow(sd, 2.0) * 1.1 + edge * 0.5, 0.0, 1.0));
-    col = mix(col, cl, cover * (0.86 + uCover * 0.1));
+  // Clouds: long banks pulled along the horizon, piled deeper toward the lens, lit from the sun side.
+  if (d.y > 0.01) {
+    vec2 uv = d.xz / (d.y + 0.13) * vec2(0.92, 1.25) + vec2(uTime * 0.004, uTime * 0.0015);
+    vec2 warp = vec2(noise(uv * 1.7), noise(uv * 1.7 + 9.0)) * 0.55;
+    float n = fbm(uv + warp);
+    float cover = smoothstep(0.42 - uCover * 0.36, 0.7 - uCover * 0.34, n) * smoothstep(0.01, 0.1, d.y);
+    // Thickness toward the sun tells the bright rim from the heavy middle.
+    float thick = fbm(uv + warp - normalize(uSunDir.xz + 0.001) * 0.16);
+    float rim = clamp((n - thick) * 3.2 + 0.42, 0.0, 1.0) * (1.0 - uCover * 0.7);
+    vec3 cl = mix(uCloud, uCloudLit, clamp(rim * (0.45 + 0.75 * pow(sd, 1.5)) + pow(sd, 8.0) * 0.5, 0.0, 1.0));
+    col = mix(col, cl, cover * (0.84 + uCover * 0.12));
+    // High thin streaks above them.
+    float wisp = smoothstep(0.55, 0.9, noise(d.xz / (d.y + 0.3) * vec2(1.2, 5.0) + 20.0)) * smoothstep(0.12, 0.4, d.y);
+    col = mix(col, uCloudLit, wisp * 0.22 * (1.0 - uCover));
   }
   col += uSun * smoothstep(1.0 - uDisc, 1.0 - uDisc * 0.55, sd) * 3.0;
   if (uStars > 0.01) {
@@ -350,7 +396,10 @@ export class Sky {
     this.sun.color.copy(l.sun);
     this.sun.intensity = l.sunPower;
     this.sun.target.position.set(follow.x, 0, follow.z);
-    this.sun.position.copy(this.sun.target.position).addScaledVector(l.sunDir, 150);
+    this.sun.position.copy(this.sun.target.position).addScaledVector(l.lightDir, 150);
+    LEAF_UNIFORMS.uTime.value = this.time;
+    LEAF_UNIFORMS.uSunDir.value.copy(l.sunDir);
+    LEAF_UNIFORMS.uSunCol.value.copy(l.sun).multiplyScalar(l.sunPower * 0.42);
     this.hemi.color.copy(l.hemiSky);
     this.hemi.groundColor.copy(l.hemiGround);
     this.hemi.intensity = l.hemiPower;

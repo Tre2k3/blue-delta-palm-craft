@@ -29,7 +29,7 @@ function useLive(game: Game, fn: (l: Live) => void) {
   }, [game]);
 }
 
-const PHASE_LABEL = { golden: "Sunset", night: "Night", day: "Day" } as const;
+const PHASE_LABEL = { golden: "Sunset", dusk: "Dusk", night: "Night", day: "Day" } as const;
 
 /** Keyboard hint to gamepad hint. An empty string hides the line on a pad. */
 function padKey(key: string, driving: boolean, activity: boolean) {

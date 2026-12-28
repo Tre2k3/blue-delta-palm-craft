@@ -38,7 +38,7 @@ export function buildFarBank(ctx: BuildCtx) {
     ["TRUCK STOP · OPEN 24 HRS", "#ff3b3b"],
   ] as const;
   boards.forEach(([text, color], i) => {
-    const x = -260 + i * 330;
+    const x = -330 + i * 390;
     const z = z0 - 22;
     ctx.solid.cyl(0.4, 0.4, 12, x, 6, z, MAT.steel(), 6);
     ctx.solid.box(24, 7, 0.6, x, 15, z, MAT.black());
