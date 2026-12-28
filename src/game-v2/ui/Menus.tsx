@@ -81,9 +81,15 @@ export function Title({ game, hud }: { game: Game; hud: HudState }) {
           "linear-gradient(180deg, rgba(0,0,0,0.25) 0%, rgba(0,0,0,0) 30%, rgba(0,0,0,0) 55%, rgba(0,0,0,0.82) 100%)",
       }}
     >
-      <div className="mx-auto w-full max-w-[1200px] px-5 pb-8 sm:px-10 sm:pb-12">
+      {/* On a phone held upright the words sit over the storefront and Benji: a deeper shade behind them keeps them clear. */}
+      <div
+        aria-hidden
+        className="pointer-events-none absolute inset-x-0 bottom-0 h-[64%] sm:hidden"
+        style={{ background: "linear-gradient(180deg, rgba(0,0,0,0) 0%, rgba(0,0,0,0.55) 30%, rgba(0,0,0,0.88) 62%, rgba(0,0,0,0.94) 100%)" }}
+      />
+      <div className="relative mx-auto w-full max-w-[1200px] px-5 pb-8 sm:px-10 sm:pb-12">
         <div className="sr-rise max-w-[400px]">
-          <img src="/game-v2/mat/logo-gold.webp" alt="$ackReligious Klothing" draggable={false} className="-mb-1 -ml-5 w-[330px] max-w-[80vw] mix-blend-screen sm:w-[400px]" />
+          <img src="/game-v2/mat/logo-gold-alpha.webp" alt="$ackReligious Klothing" draggable={false} className="-mb-1 -ml-5 w-[330px] max-w-[80vw] drop-shadow-[0_2px_12px_rgba(0,0,0,0.85)] sm:w-[400px]" />
           <div className="sr-title mt-1 text-4xl text-[#f4d77a] drop-shadow-[0_2px_10px_rgba(0,0,0,0.9)] sm:text-6xl">
             Memphis
           </div>

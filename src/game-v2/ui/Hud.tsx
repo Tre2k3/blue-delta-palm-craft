@@ -302,7 +302,7 @@ export function Hud({ game, hud }: { game: Game; hud: HudState }) {
 
           {/* Mission. */}
           {hud.mission && !activity && (
-            <div className="sr-card sr-card-green absolute right-3 top-3 z-20 w-[min(46vw,400px)] px-3.5 py-3 sm:right-4 sm:top-4">
+            <div className="sr-card sr-card-green absolute right-3 top-[176px] z-20 w-[min(56vw,400px)] px-3.5 py-3 sm:right-4 sm:top-4 sm:w-[min(46vw,400px)]">
               <div className="flex items-center justify-between gap-3 text-[11px] font-bold uppercase tracking-[0.13em] text-[#1fdc5a]">
                 <span>{hud.mission.chapter}</span>
                 <span className="flex items-center gap-[3px]" aria-label={`${hud.mission.index} of ${hud.mission.total}`}>
