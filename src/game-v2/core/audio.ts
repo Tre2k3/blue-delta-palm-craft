@@ -19,6 +19,8 @@ const BED = 0.3;
  */
 const SETS: Record<string, string[]> = {
   beale: ["beale-soul", "beale-rnb"],
+  // The car radio: Memphis rap, kept clean.
+  radio: ["rap-night", "rap-party"],
   "club-soul": ["beale-rnb"],
 };
 
