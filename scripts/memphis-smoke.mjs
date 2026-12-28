@@ -1917,10 +1917,11 @@ try {
     g.stage.render = draw;
     await new Promise((r) => setTimeout(r, 300));
     const squares = document.querySelectorAll("[data-sq]").length;
+    // Frames are drawn in software here and can take longer than a person's tap: give each tap time to land.
     document.querySelector(`[data-sq="${sq("e2")}"]`)?.click();
-    await new Promise((r) => setTimeout(r, 150));
+    await new Promise((r) => setTimeout(r, 1200));
     document.querySelector(`[data-sq="${sq("e4")}"]`)?.click();
-    await new Promise((r) => setTimeout(r, 150));
+    for (let i = 0; i < 40 && g.board.game.view().cells[sq("e2")] !== ""; i++) await new Promise((r) => setTimeout(r, 100));
     const cells = g.board.game.view().cells;
     out.screen = { squares, moved: cells[sq("e4")] === "P" && cells[sq("e2")] === "" };
     g.close();
