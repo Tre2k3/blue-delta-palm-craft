@@ -4773,10 +4773,13 @@ try {
   const table = (d) => d.evaluate(() => window.__GAME__.board.hud());
 
   // One starts a crew from the screen and reads the code off it; the other types it in.
+  // Two windows share one browser and only the one in front is sure to draw: a click waits on the page drawing.
+  await page.bringToFront();
   await page.click("[data-crew-chip]");
   await page.click("[data-crew-host]");
   await on(page, () => !!window.__GAME__.crew.code);
   const code = (await page.textContent("[data-crew-shown]")).replace(/\s/g, "");
+  await friend.bringToFront();
   await friend.click("[data-crew-chip]");
   await friend.fill("[data-crew-code]", code.toLowerCase());
   await friend.click("[data-crew-join]");
@@ -4863,12 +4866,14 @@ try {
 
   // A game at a table, each on their own device: asked from the table, answered from the street.
   await page.evaluate(() => window.__GAME__.board.sit("connect4"));
+  await page.bringToFront();
   await page.click('[data-friend="Kay"]');
   await on(friend, () => !!window.__GAME__.board.inviteHud());
   const asking = {
     stage: (await table(page)).stage,
     ask: await friend.textContent("[data-invite]"),
   };
+  await friend.bringToFront();
   await friend.click("[data-invite-yes]");
   await on(page, () => window.__GAME__.board.hud()?.stage === "play");
   const seats = [(await table(page)).online.seat, (await table(friend)).online.seat];
@@ -4902,6 +4907,7 @@ try {
   // Both want another: same two, the other one goes first. Then she gets up in the middle of it.
   await friend.click("[data-rematch]");
   await on(page, () => window.__GAME__.board.hud().online.theirs);
+  await page.bringToFront();
   await page.click("[data-rematch]");
   await on(friend, () => window.__GAME__.board.hud().stage === "play");
   await on(page, () => window.__GAME__.board.hud().stage === "play");
@@ -4924,6 +4930,7 @@ try {
   await page.evaluate(() => window.__GAME__.board.sit("chess"));
   await page.click('[data-friend="Kay"]');
   await on(friend, () => !!window.__GAME__.board.inviteHud());
+  await friend.bringToFront();
   await friend.click("[data-invite-no]");
   await on(page, () => window.__GAME__.board.hud().stage === "pick");
   const passed = await page.evaluate(() => window.__GAME__.board.hud().online);
@@ -4931,8 +4938,10 @@ try {
   const tre = await friend.evaluate(() => window.__GAME__.crew.linked()[0].id);
   await friend.evaluate((id) => window.__GAME__.board.invite(id, "chess"), tre);
   await on(page, () => !!window.__GAME__.board.inviteHud());
+  await page.bringToFront();
   await page.click("[data-invite-yes]");
   await on(friend, () => window.__GAME__.board.hud()?.stage === "play");
+  await friend.bringToFront();
   await friend.click('[data-sq="52"]');
   await friend.click('[data-sq="36"]');
   await on(page, () => window.__GAME__.board.hud().view.cells[36] === "P");
@@ -4942,6 +4951,7 @@ try {
     mine: (await table(page)).mine,
     seat: (await table(page)).online.seat,
   };
+  await page.bringToFront();
   await page.click('[data-sq="12"]');
   await page.click('[data-sq="28"]');
   await on(friend, () => window.__GAME__.board.hud().view.cells[28] === "p");
@@ -4986,6 +4996,7 @@ try {
 
   // Leaving the crew takes her off his screen; a link with the code in it puts her straight back in one.
   await friend.evaluate(() => window.__GAME__.open("online"));
+  await friend.bringToFront();
   await friend.click("[data-crew-leave]");
   await on(page, () => window.__GAME__.crew.hud().friends.length === 0);
   const alone = {
