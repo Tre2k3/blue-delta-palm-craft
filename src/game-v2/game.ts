@@ -60,6 +60,8 @@ import { BallPit, Bounce, KartRace } from "./play/fun";
 import { BLASTERS, LaserTag, RANKS as TAG_RANKS } from "./play/lasertag";
 import { CABINETS, FOOD, FOOD_TRUCKS, PRIZES, type TruckId } from "./play/goods";
 import { Hoops } from "./play/hoops";
+import { Things } from "./play/things";
+import { Trolleys } from "./play/trolley";
 import { Streetball } from "./play/streetball";
 import { raise, type Skill } from "./play/ratings";
 import { RinkCrowd, Skate } from "./play/skate";
@@ -573,6 +575,9 @@ export class Game {
   private hoops: Hoops;
   /** Live one-on-one and two-on-two. */
   streetball: Streetball;
+  /** The streetcars on Main, and everything else on the street with a use to it. */
+  trolleys: Trolleys;
+  private things: Things;
   /** The Crystal Palace: a session on the floor, and the regulars going round it. */
   readonly skate: Skate;
   private rinkCrowd: RinkCrowd;
@@ -733,6 +738,7 @@ export class Game {
 
     this.hoops = new Hoops(this);
     this.streetball = new Streetball(this);
+    this.trolleys = new Trolleys(this);
     this.skate = new Skate(this, this.rooms.rink.floor, this.rooms.rink.group);
     this.geronimo = new Geronimo(this, this.city.waterpark);
     this.lazy = new LazyRiver(this, this.city.waterpark);
@@ -783,6 +789,7 @@ export class Game {
 
     this.cast();
     this.wire();
+    this.things = new Things(this);
     this.pos.x = START.x;
     this.pos.z = START.z;
     this.heading = START.heading;
@@ -1418,6 +1425,17 @@ export class Game {
       this.people.cheer(x, z, r, seconds);
       this.street.cheer(x, z, r, seconds);
     } else this.troupes[this.place]?.cheer(x, z, r, seconds);
+  }
+
+  /** The same, for the things on the street that look after themselves. */
+  addSpot(place: Place, x: number, z: number, r: number, label: string | (() => string), act: () => void, when?: () => boolean) {
+    return this.spot(place, x, z, r, label, act, when);
+  }
+
+  /** Something in his stomach: paid a little better for as long as it lasts. */
+  feed(seconds: number) {
+    this.fedUntil = Math.max(this.fedUntil, this.time + seconds);
+    this.push();
   }
 
   private spot(
@@ -4338,6 +4356,8 @@ export class Game {
           nearPark,
           this.activity === this.lazy ? this.pos : null,
         );
+        this.trolleys.tick(dt, cam);
+        this.things.update(dt, cam);
         // Pickup on every court; the regulars step off the one Benji is playing on.
         for (const p of this.pickups) {
           p.game.benched = (this.activity === this.hoops || this.activity === this.streetball) && this.courtAt === p.key;

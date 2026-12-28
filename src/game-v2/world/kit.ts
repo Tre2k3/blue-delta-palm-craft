@@ -120,6 +120,7 @@ function once<T>(key: string, make: () => T): T {
 }
 
 export function resetKit() {
+  PROPS.benches.length = PROPS.hydrants.length = 0;
   cache.clear();
 }
 
@@ -476,7 +477,11 @@ export function planter(ctx: BuildCtx, x: number, z: number, y0 = 0.14, opts: { 
   ctx.solid.add(plume(Math.abs(Math.round(x + z)), opts.tall ?? 1), leafMat(opts.kind ?? "hedge"), x, y0 + h - 0.04, z, x, 0, 0, w * 1.05);
 }
 
+/** Everything set down that somebody might use: found again by the game once the city is up. */
+export const PROPS = { benches: [] as { x: number; z: number; yaw: number }[], hydrants: [] as { x: number; z: number }[] };
+
 export function bench(ctx: BuildCtx, x: number, z: number, yaw: number, y0 = 0.14) {
+  PROPS.benches.push({ x, z, yaw });
   const f = new Frame(ctx, x, z, yaw);
   for (let i = 0; i < 4; i++) f.box(1.7, 0.045, 0.1, 0, y0 + 0.46, -0.18 + i * 0.125, MAT.wood());
   for (let i = 0; i < 3; i++) f.box(1.7, 0.1, 0.04, 0, y0 + 0.62 + i * 0.14, -0.25 - i * 0.025, MAT.wood());
@@ -533,6 +538,7 @@ export function stringLights(ctx: BuildCtx, x0: number, y0: number, z0: number, 
 }
 
 export function hydrant(ctx: BuildCtx, x: number, z: number, y0 = 0.14) {
+  PROPS.hydrants.push({ x, z });
   ctx.solid.cyl(0.13, 0.15, 0.62, x, y0 + 0.31, z, std(0xb3261c, 0.6), 8);
   ctx.solid.add(new THREE.SphereGeometry(0.14, 8, 6), std(0xb3261c, 0.6), x, y0 + 0.64, z);
 }

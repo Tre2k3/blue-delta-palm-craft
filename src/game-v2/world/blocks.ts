@@ -1,3 +1,4 @@
+import { bronze } from "./downtown";
 import * as THREE from "three";
 import { paintMat, tex } from "../gfx/tex";
 import { garage, house, lotSurface, midrise, mural, shopRow, tower } from "./buildings";
@@ -171,10 +172,7 @@ function handyPark(ctx: BuildCtx) {
   // Statue of the horn player in the middle of the square.
   const mx = sx;
   const mz = P.minZ + 16;
-  ctx.solid.box(2.4, 1.4, 2.4, mx, Y0 + 0.7, mz, MAT.concrete());
-  ctx.solid.cyl(0.32, 0.4, 1.9, mx, Y0 + 2.35, mz, std(0x4a5a4a, 0.5, 0.7), 8);
-  ctx.solid.add(new THREE.SphereGeometry(0.34, 10, 8), std(0x4a5a4a, 0.5, 0.7), mx, Y0 + 3.6, mz);
-  ctx.solid.add(new THREE.ConeGeometry(0.22, 1.1, 8), std(0x9a7a3a, 0.35, 0.9), mx + 0.2, Y0 + 3.3, mz - 0.7, 0, Math.PI / 2.2);
+  bronze(ctx, mx, mz, YAW.north, "cornet", "W.C. HANDY");
   addSolid(ctx, mx - 1.2, mx + 1.2, mz - 1.2, mz + 1.2);
   for (const [tx, tz] of [
     [P.minX + 5, P.minZ + 6],

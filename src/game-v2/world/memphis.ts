@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { tex } from "../gfx/tex";
+import { arcadeRestaurant, centralStation, commerceSquare, firstHorizon, insteadOf, lincolnAmerican, northFront, stJude, stax, sterick, streetPieces, sunStudio, trolleyLine } from "./downtown";
 import { garage, house, lotSurface, midrise, shopRow, tower } from "./buildings";
 import { buildRinkExterior } from "./rink";
 import {
@@ -65,6 +66,14 @@ export function buildMemphis(ctx: BuildCtx) {
     "5,1": (L) => cottonExchange(ctx, L),
     "8,1": (L) => hundredNorthMain(ctx, L),
     "0,4": (L) => buildRinkExterior(ctx, L),
+    // The towers, on their own corners.
+    "7,4": (L) => insteadOf(ctx, (c) => filler(c, L, 7, 4), () => sterick(ctx, L)),
+    "6,3": (L) => insteadOf(ctx, (c) => filler(c, L, 6, 3), () => firstHorizon(ctx, L)),
+    "6,1": (L) => insteadOf(ctx, (c) => filler(c, L, 6, 1), () => commerceSquare(ctx, L)),
+    "7,1": (L) => insteadOf(ctx, (c) => filler(c, L, 7, 1), () => northFront(ctx, L)),
+    // And the music.
+    "5,6": (L) => insteadOf(ctx, (c) => filler(c, L, 5, 6), () => sunStudio(ctx, L)),
+    "0,5": (L) => insteadOf(ctx, (c) => filler(c, L, 0, 5), () => stax(ctx, L)),
   };
   for (let c = 0; c < STREETS_X.length - 1; c++) {
     for (let r = 0; r < STREETS_Z.length - 1; r++) {
@@ -80,6 +89,8 @@ export function buildMemphis(ctx: BuildCtx) {
   riverfrontReach(ctx);
   mudIsland(ctx);
   southBridge(ctx);
+  trolleyLine(ctx);
+  streetPieces(ctx);
 }
 
 // ------------------------------------------------------------------ what part of town
@@ -226,15 +237,19 @@ function beyond(ctx: BuildCtx) {
     const b = STREETS_Z[r + 1]! - ROAD_HALF - 3.5;
     const om = r >= 7;
     // South edge: a wall of old brick facing Butler.
-    midrise(ctx, rect(south - 22, south, a, b), om ? 6 : 10 + ctx.rand() * 10, BRICK[r % 4]!, {
-      shops: om ? [] : ["east"],
-      accent: ACCENTS[r % 6],
-      variant: r % 3,
-    });
+    const edge = (c: BuildCtx) =>
+      midrise(c, rect(south - 22, south, a, b), om ? 6 : 10 + c.rand() * 10, BRICK[r % 4]!, {
+        shops: om ? [] : ["east"],
+        accent: ACCENTS[r % 6],
+        variant: r % 3,
+      });
+    // At the foot of South Main: the station, and the Arcade across the street from it.
+    if (r === 1) insteadOf(ctx, edge, () => centralStation(ctx, rect(south - 22, south, a, b)));
+    else if (r === 2) insteadOf(ctx, edge, () => arcadeRestaurant(ctx, rect(south - 22, south, a, b)));
+    else edge(ctx);
     // The Pinch: low brick and a few lots between Poplar and the Pyramid.
     const P = rect(north, WORLD.maxX + 12, a, b);
-    if (om) houses(ctx, P, 90 + r);
-    else {
+    const pinch = (ctx: BuildCtx) => {
       lotSurface(ctx, P, "concrete");
       const mid = (P.minX + P.maxX) / 2;
       midrise(ctx, rect(P.minX, mid - 3, a, b), 8 + ctx.rand() * 8, BRICK[(r + 1) % 4]!, {
@@ -249,7 +264,11 @@ function beyond(ctx: BuildCtx) {
       midrise(ctx, rect(mid + 3, P.maxX, a, b), 6 + ctx.rand() * 10, BRICK[(r + 2) % 4]!, {
         variant: r % 3,
       });
-    }
+    };
+    if (om) houses(ctx, P, 90 + r);
+    // St. Jude has the stretch out by Danny Thomas.
+    else if (r === 5) insteadOf(ctx, pinch, () => stJude(ctx, P));
+    else pinch(ctx);
   }
   // East of Park Avenue: a row of houses facing it.
   let k = 200;
@@ -269,14 +288,18 @@ function beyond(ctx: BuildCtx) {
 
 /** The clubs on Beale between 2nd and 4th, as they read along the street. */
 const BEALE_SOUTH: [string, string][] = [
+  // The odd numbers: 143, 153, 163, 183, 197.
   ["B.B. KING'S BLUES CLUB", "#ffd23a"],
-  ["RUM BOOGIE CAFE", "#ff3b3b"],
+  ["TATER RED'S", "#ff3b3b"],
   ["A. SCHWAB", "#f3e9c8"],
-  ["BLUES HALL", "#3aa0ff"],
+  ["SILKY O'SULLIVAN'S", "#39ff14"],
+  ["ALFRED'S ON BEALE", "#3aa0ff"],
 ];
 const BEALE_NORTH: [string, string][] = [
+  // The even ones: 162, 174, 182, 310, 330.
   ["KING'S PALACE CAFE", "#ff4fd8"],
-  ["SILKY O'SULLIVAN'S", "#39ff14"],
+  ["MR. HANDY'S BLUES HALL", "#3aa0ff"],
+  ["RUM BOOGIE CAFE", "#ff3b3b"],
   ["JERRY LEE LEWIS'", "#ffb400"],
   ["NEW DAISY THEATRE", "#ff5a36"],
 ];
@@ -591,7 +614,7 @@ function courtSquare(ctx: BuildCtx, L: Rect) {
   addSolid(ctx, gx - 0.4, gx + 0.4, gz - 0.4, gz + 0.4);
   for (const [x, z] of [
     [L.minX + 6, L.minZ + 6],
-    [L.maxX - 6, L.minZ + 6],
+    [L.maxX - 24, L.minZ + 5],
     [L.minX + 6, L.maxZ - 6],
     [L.maxX - 6, L.maxZ - 6],
     [L.minX + 6, cz + 9],
@@ -614,6 +637,7 @@ function courtSquare(ctx: BuildCtx, L: Rect) {
     [L.maxX - 2, cz + 2.6],
   ] as const)
     globeLamp(ctx, x, z, Y0);
+  lincolnAmerican(ctx, L.maxX - 9, L.minZ + 9);
   const board = sign("COURT SQUARE", "#f3e9c8", "#1d3b24", { sub: "EST. 1819", w: 512, h: 128 });
   ctx.flat.wall(3.2, 0.8, cx + 2.4, Y0 + 1.6, L.minZ + 0.6, board, YAW.north);
 }

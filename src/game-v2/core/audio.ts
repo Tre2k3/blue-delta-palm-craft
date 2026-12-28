@@ -497,6 +497,36 @@ export class Sound {
       [0, 4, 7, 12].forEach((n, i) => this.tone(392 * Math.pow(2, n / 12), "triangle", t + i * 0.09, 0.15, 0.006, i === 3 ? 0.5 : 0.16, o));
     });
   }
+  /** The trolley's gong: two strokes. */
+  gong() {
+    this.one("gong", (t, o) => {
+      for (const d of [0, 0.24]) {
+        this.tone(1046, "sine", t + d, 0.16, 0.002, 0.7, o);
+        this.tone(2093, "sine", t + d, 0.07, 0.002, 0.5, o);
+        this.tone(2790, "sine", t + d, 0.05, 0.002, 0.3, o);
+      }
+    });
+  }
+  quack() {
+    this.one("quack", (t, o) => {
+      this.tone(420, "sawtooth", t, 0.09, 0.006, 0.12, o, 0.7);
+      this.hiss(t, 0.05, 0.004, 0.09, 1100, 5, o);
+    });
+  }
+  /** An old phone. */
+  ring() {
+    this.one("ring", (t, o) => {
+      for (let i = 0; i < 12; i++) this.tone(i % 2 ? 1480 : 1180, "triangle", t + i * 0.05, 0.05, 0.002, 0.05, o);
+    });
+  }
+  /** One note on a studio guitar, `n` steps up the scale. */
+  pluck(n: number) {
+    this.one("pluck", (t, o) => {
+      const f = 164.8 * Math.pow(2, [0, 3, 5, 6, 7, 10, 12, 15, 17][((n % 9) + 9) % 9]! / 12);
+      this.tone(f, "triangle", t, 0.24, 0.003, 0.5, o);
+      this.tone(f * 2, "sine", t, 0.08, 0.003, 0.3, o);
+    });
+  }
   whoosh() {
     this.one("whoosh", (t, o) => this.hiss(t, 0.2, 0.08, 0.3, 600, 1.2, o, "bandpass", 5));
   }

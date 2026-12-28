@@ -574,11 +574,62 @@ export const POIS: Poi[] = [
     color: "#ff8a5c",
     arrive: { x: -109.5, z: 90.4 + OM, heading: 0 },
   },
+  // The rest of the real city: music, history, breakfast and ducks.
+  {
+    id: "peabody",
+    name: "The Peabody Ducks",
+    x: 122,
+    z: LANDMARKS.peabody.z,
+    color: "#ffd23a",
+    arrive: { x: 123, z: LANDMARKS.peabody.z - 8, heading: 0 },
+  },
+  {
+    id: "sun",
+    name: "Sun Studio",
+    x: 139,
+    z: 419,
+    color: "#ffd23a",
+    arrive: { x: 136.8, z: 416.6, heading: Math.PI / 2 },
+  },
+  {
+    id: "stax",
+    name: "Stax · Soulsville",
+    x: -316,
+    z: 239,
+    color: "#ff5a36",
+    arrive: { x: -313, z: 237.4, heading: 0 },
+  },
+  {
+    id: "stjude",
+    name: "St. Jude",
+    x: 578,
+    z: 318,
+    color: "#e0ae3c",
+    arrive: { x: 552, z: 318, heading: Math.PI / 2 },
+  },
+  {
+    id: "arcade",
+    name: "The Arcade & Central Station",
+    x: -399,
+    z: 14,
+    color: "#ff5a7a",
+    arrive: { x: -398.6, z: 20.6, heading: -Math.PI / 2 },
+  },
+  {
+    id: "trolley",
+    name: "Main Street Trolley",
+    x: -92,
+    z: STREETS_Z[2] + 7,
+    color: "#c2453a",
+    arrive: { x: -95.4, z: STREETS_Z[2] + 7.6, heading: Math.PI },
+  },
 ];
 
 export function districtAt(x: number, z: number) {
   if (z < RIVER_Z + 1) return "On the River";
   if (inRect(WATERPARK.lot, x, z, 2)) return "Adventure River";
+  if (x < STREETS_X[1] && z > STREETS_Z[5] - 8 && z < STREETS_Z[6]) return "Soulsville";
+  if (x > STREETS_X[10] + 4 && z > STREETS_Z[5] - 6 && z < STREETS_Z[6]) return "St. Jude";
   if (inRect(FAIR, x, z, 1)) return x < 40 ? "Libertyland" : "Mid-South Fair";
   if (z > STREETS_Z[8] + ROAD_HALF && x < STREETS_X[3]) return "Mt. Moriah";
   if (x < STREETS_X[1] && z > STREETS_Z[3] && z < STREETS_Z[6]) return "South Memphis";
