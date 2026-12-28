@@ -100,9 +100,9 @@ void main() {
   vec3 up = mat3(uView) * normalize(vec3(r1 * 0.05, 1.0, r2 * 0.05));
   float facing = max(dot(-eye, up), 0.0);
   float fres = 0.1 + 0.9 * pow(1.0 - facing, 3.0);
-  vec3 ray = normalize(reflect(eye, up) + mat3(uView) * vec3(0.0, g * 0.09, 0.0));
+  vec3 ray = normalize(reflect(eye, up) + mat3(uView) * vec3(0.0, g * 0.035, 0.0));
   float stride = 0.16 + dist * 0.014;
-  float t = stride * (0.6 + g * 0.8);
+  float t = stride * (0.75 + g * 0.5);
   vec3 found = vec3(0.0);
   float hit = 0.0;
   float before = t;

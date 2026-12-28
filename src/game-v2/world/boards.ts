@@ -35,10 +35,22 @@ import { CURB, EDGE, FAR_BANK_Z, HQ, ROAD_HALF, STREETS_X, STREETS_Z, rect } fro
 const Y0 = CURB;
 
 function goldTube(ctx: BuildCtx) {
-  const m = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.3, 1.42, 0.42), toneMapped: false });
+  const m = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.55, 0.92, 0.27), toneMapped: false });
   ctx.glow.basic(m, 0.6, 1.05);
   return m;
 }
+
+const ctxOf = (f: Frame) => f.ctx;
+/** Gold that reads as gold whatever the sky is doing: real metal picks up a red sunset and goes to copper. */
+function goldMetal(ctx: BuildCtx) {
+  let m = golds.get(ctx.glow);
+  if (!m) {
+    m = new THREE.MeshStandardMaterial({ color: 0xf0bd48, roughness: 0.27, metalness: 0.55, emissive: 0x8a5c10, emissiveIntensity: 0.55 });
+    golds.set(ctx.glow, m);
+  }
+  return m;
+}
+const golds = new WeakMap<object, THREE.MeshStandardMaterial>();
 
 /** A shop dummy in black, wearing a piece from the line. */
 function mannequin(f: Frame, lx: number, y: number, lz: number, shirt: THREE.Material, turn = 0, art?: THREE.Material) {
@@ -59,7 +71,7 @@ function mannequin(f: Frame, lx: number, y: number, lz: number, shirt: THREE.Mat
 
 /** The gold money bag with a crown on: the mascot, cast in metal, on a black plinth. */
 export function goldSack(f: Frame, lx: number, lz: number, y: number, s = 1) {
-  const gold = std(0xe0a838, 0.24, 0.95);
+  const gold = goldMetal(ctxOf(f));
   const pts = [
     [0.02, 0], [0.42, 0.02], [0.6, 0.2], [0.64, 0.46], [0.54, 0.76], [0.34, 0.98], [0.17, 1.08], [0.15, 1.14], [0.27, 1.32], [0.3, 1.36], [0.02, 1.3],
   ].map(([r, h]) => new THREE.Vector2(r! * s, h! * s));
@@ -81,7 +93,7 @@ export function goldSack(f: Frame, lx: number, lz: number, y: number, s = 1) {
 
 /** Brass posts with a black velvet rope between them. */
 export function ropes(f: Frame, at: [number, number][]) {
-  const brass = std(0xd6a640, 0.22, 0.9);
+  const brass = goldMetal(ctxOf(f));
   const velvet = std(0x121014, 0.95);
   at.forEach(([x, z], i) => {
     f.add(new THREE.CylinderGeometry(0.17, 0.19, 0.05, 14), brass, x, Y0 + 0.025, z);
@@ -159,7 +171,7 @@ export function buildHq(ctx: BuildCtx) {
   // Showcases: a real room two metres deep behind each pane.
   const shelves = new THREE.MeshBasicMaterial({ map: photo("hq-wall", { repeat: false, fill: "#2a1a0e" }), toneMapped: false });
   shelves.map!.wrapS = THREE.RepeatWrapping;
-  ctx.glow.basic(shelves, 0.72, 1.05);
+  ctx.glow.basic(shelves, 0.62, 0.86);
   const deep = 1.9;
   const glass = new THREE.MeshStandardMaterial({ color: 0x9ab0c0, transparent: true, opacity: 0.13, roughness: 0.04, metalness: 0.9, depthWrite: false });
   const marble = new THREE.MeshStandardMaterial({ map: photo("marble"), roughness: 0.16, metalness: 0.1 });
@@ -214,7 +226,7 @@ export function buildHq(ctx: BuildCtx) {
   // The way in: a black portal, gold round it, the lit shop beyond the glass.
   const dx = HQ.doorX - cx;
   const doorBack = new THREE.MeshBasicMaterial({ map: photo("hq-wall", { repeat: false, fill: "#2a1a0e" }), toneMapped: false, color: 0xffffff });
-  ctx.glow.basic(doorBack, 0.8, 1.2);
+  ctx.glow.basic(doorBack, 0.66, 0.92);
   {
     const g = new THREE.PlaneGeometry(2.4, 3.7);
     const uv = g.attributes.uv as THREE.BufferAttribute;
@@ -233,8 +245,8 @@ export function buildHq(ctx: BuildCtx) {
   f.flat(3.2, 2.6, dx, Y0 + 0.012, 1.5, std(0x0e0d10, 0.95), ctx.ground);
 
   // The name in gold light, the crown standing over the parapet.
-  f.wall(12.2, 5.5, -4.1, Y0 + 6.75, 0.1, neonPic(ctx, "logo-gold", 0.95, 1.35), ctx.flat);
-  f.wall(5, 3.5, -4.1, Y0 + 11.35, 0.12, neonPic(ctx, "crown-neon", 0.95, 1.5), ctx.flat);
+  f.wall(10.4, 4.69, -4.1, Y0 + 6.62, 0.1, neonPic(ctx, "logo-gold", 0.85, 1), ctx.flat);
+  f.wall(5, 3.5, -4.1, Y0 + 11.35, 0.12, neonPic(ctx, "crown-neon", 0.9, 1.15), ctx.flat);
   for (const s of [-1.5, 1.5]) f.box(0.08, 1.9, 0.08, -4.1 + s, Y0 + 10.4, 0, black);
 
   // The black column with the boards' five words.
@@ -277,7 +289,7 @@ export function buildHq(ctx: BuildCtx) {
     toneMapped: false,
   });
   ctx.glow.fade(wash, 0.05, 0.75);
-  for (const x of [-11.65, -4.55, 11.65]) f.wall(1.1, 4.4, x, Y0 + 2.3, 0.05, wash, ctx.flat);
+  for (const x of [-11.66, -4.55, 11.66]) f.wall(0.66, 4.4, x, Y0 + 2.3, 0.05, wash, ctx.flat);
 
   // Out front: ropes to the door, planters under the glass, a pair of trees in lights, the mascot.
   ropes(f, [[dx - 1.9, 1], [dx - 1.9, 2.8], [dx - 1.9, 4.6]]);
@@ -303,7 +315,7 @@ export function buildHq(ctx: BuildCtx) {
 
   // The east wall looks down the river: the crown again, and a tall banner either side.
   const east = new Frame(ctx, HQ.maxX, cz, YAW.east);
-  east.wall(9.6, 4.33, 0, Y0 + 5, 0.08, neonPic(ctx, "logo-gold", 0.95, 1.35), ctx.flat);
+  east.wall(9.6, 4.33, 0, Y0 + 5, 0.08, neonPic(ctx, "logo-gold", 0.85, 1), ctx.flat);
   for (const x of [-6.6, 6.6]) {
     east.wall(1.9, 3.4, x, Y0 + 4.6, 0.12, mural(ctx, "crown-banner", 0.7), ctx.flat);
     east.wall(1.1, 4.4, x, Y0 + 2.3, 0.06, wash, ctx.flat);
@@ -357,7 +369,7 @@ export function dressPlaza(ctx: BuildCtx, benchAt: (x: number, z: number, yaw: n
     benchAt(x + 3.4, z, YAW.east);
   }
   for (const [x, z] of [[-38, -166], [-38, -172], [31, -152], [12, -152]] as const) {
-    planter(ctx, x, z, Y0, { kind: "flowers", w: 1.1 });
+    planter(ctx, x, z, Y0, { kind: "flowers", w: 1.1, tall: 0.45 });
     addSolid(ctx, x - 0.55, x + 0.55, z - 0.55, z + 0.55);
   }
   trashCan(ctx, 4.6, -160.4, Y0);
@@ -400,48 +412,64 @@ export function bleachers(f: Frame, lx: number, lz: number, len: number, rows = 
   for (const y of [0.5, 1]) f.box(len, 0.05, 0.05, lx, top + y, back - 0.3, frame);
 }
 
-/** The board over the far end: crown, HOME and GUEST, red numbers. */
-export function scoreboard(f: Frame, lx: number, lz: number, y: number) {
+export type Scoreboard = { set(home: number, guest: number, left: string): void };
+
+/** The board over the far end: crown colours, HOME and GUEST, red numbers. It keeps the score of the game being played. */
+export function scoreboard(f: Frame, lx: number, lz: number, y: number): Scoreboard {
   const ctx = f.ctx;
-  const face = tex(
-    512,
-    300,
-    (g, w, h) => {
-      g.fillStyle = "#17142a";
-      g.fillRect(0, 0, w, h);
-      g.strokeStyle = "#c9a24a";
-      g.lineWidth = 6;
-      g.strokeRect(8, 8, w - 16, h - 16);
-      g.textAlign = "center";
-      g.textBaseline = "middle";
-      g.fillStyle = "#f4efe2";
-      g.font = '400 42px "Bebas Neue", Impact, sans-serif';
-      g.fillText("HOME", 112, 108);
-      g.fillText("GUEST", 400, 108);
-      g.fillText("PERIOD", 214, 254);
-      g.fillStyle = "#e8b23e";
-      g.font = '400 60px "Bebas Neue", Impact, sans-serif';
-      g.fillText("901 COURT", w / 2, 50);
-      g.fillStyle = "#050507";
-      g.fillRect(48, 134, 416, 84);
-      g.fillRect(278, 232, 52, 44);
-      g.shadowColor = "#ff2a1a";
-      g.shadowBlur = 16;
-      g.fillStyle = "#ff4a34";
-      g.font = '700 82px "Courier New", monospace';
-      g.fillText("12", 122, 180);
-      g.fillText("08", 392, 180);
-      g.fillText(":", w / 2, 174);
-      g.font = '700 42px "Courier New", monospace';
-      g.fillText("2", 304, 256);
-    },
-    { repeat: false },
-  );
+  let pen: CanvasRenderingContext2D | null = null;
+  const W = 512;
+  const H = 300;
+  const two = (n: number) => String(Math.max(0, Math.min(99, n))).padStart(2, "0");
+  const draw = (g: CanvasRenderingContext2D, home: number, guest: number, left: string) => {
+    g.shadowBlur = 0;
+    g.fillStyle = "#17142a";
+    g.fillRect(0, 0, W, H);
+    g.strokeStyle = "#c9a24a";
+    g.lineWidth = 6;
+    g.strokeRect(8, 8, W - 16, H - 16);
+    g.textAlign = "center";
+    g.textBaseline = "middle";
+    g.fillStyle = "#f4efe2";
+    g.font = '400 42px "Bebas Neue", Impact, sans-serif';
+    g.fillText("HOME", 112, 108);
+    g.fillText("GUEST", 400, 108);
+    g.fillStyle = "#e8b23e";
+    g.font = '400 60px "Bebas Neue", Impact, sans-serif';
+    g.fillText("901 COURT", W / 2, 50);
+    g.fillStyle = "#050507";
+    g.fillRect(48, 134, 416, 84);
+    g.fillRect(186, 230, 140, 48);
+    g.shadowColor = "#ff2a1a";
+    g.shadowBlur = 16;
+    g.fillStyle = "#ff4a34";
+    g.font = '700 82px "Courier New", monospace';
+    g.fillText(two(home), 122, 180);
+    g.fillText(two(guest), 392, 180);
+    g.fillText(":", W / 2, 174);
+    g.font = '700 40px "Courier New", monospace';
+    g.fillText(left, W / 2, 256);
+    g.shadowBlur = 0;
+  };
+  const face = tex(W, H, (g) => {
+    pen = g;
+    draw(g, 0, 0, "901");
+  }, { repeat: false });
   const mat = new THREE.MeshBasicMaterial({ map: face, toneMapped: false });
   ctx.glow.basic(mat, 0.75, 1.3);
   for (const s of [-1.4, 1.4]) f.add(new THREE.CylinderGeometry(0.08, 0.1, y + 1.2, 8), MAT.black(), lx + s, Y0 + (y + 1.2) / 2, lz - 0.14);
   f.box(4.3, 2.55, 0.2, lx, Y0 + y, lz, MAT.black());
   f.wall(4.1, 2.4, lx, Y0 + y, lz + 0.11, mat, ctx.flat);
+  let was = "";
+  return {
+    set(home, guest, left) {
+      const now = `${home}|${guest}|${left}`;
+      if (now === was || !pen) return;
+      was = now;
+      draw(pen, home, guest, left);
+      face.needsUpdate = true;
+    },
+  };
 }
 
 /** Beale, dressed: brick walks, string lights over the street, the neon off the boards, crowds' rails and umbrellas. */
@@ -539,7 +567,7 @@ export function buildSkyline(ctx: BuildCtx) {
   let n = 0;
   ctx.rand = () => ((n++ * 37) % 100) / 100;
   const solids = ctx.solids.length;
-  const z = FAR_BANK_Z - 74;
+  const z = FAR_BANK_Z - 215;
   const run: [number, number, number, string, Parameters<typeof tower>[4]][] = [
     [-150, 26, 42, "tan", { crown: "band", band: 0xffc878 }],
     [-116, 22, 64, "concrete", { crown: "setback", variant: 1 }],

@@ -9,7 +9,7 @@ import type { CarKind } from "../actors/vehicle";
 export type Ride = { id: string; name: string; kind: CarKind; wrap: WrapPackName; paint: number; price: number; line: string; top: number; accel: number; grip: number };
 
 export const RIDES: Ride[] = [
-  { id: "coupe", name: "Klothing Coupe", kind: "coupe", wrap: "klothing-coupe", paint: 0x14592f, price: 0, line: "The one K Blanco handed over. Quick, light, a little loose.", top: 1, accel: 1, grip: 1 },
+  { id: "coupe", name: "Klothing Coupe", kind: "coupe", wrap: "klothing-coupe", paint: 0x1b7a3e, price: 0, line: "The one K Blanco handed over. Quick, light, a little loose.", top: 1, accel: 1, grip: 1 },
   { id: "sedan", name: "Klothing Sedan", kind: "sedan", wrap: "klothing-sedan", paint: 0x101114, price: 350, line: "Four doors and it sticks. The easy one to drive fast.", top: 0.97, accel: 0.96, grip: 1.16 },
   { id: "sackrow", name: "Sackrow Sedan", kind: "sedan", wrap: "sackrow-sedan", paint: 0x101114, price: 600, line: "The Sackrow car. More at the top end than anything else in the lot.", top: 1.1, accel: 1.02, grip: 1.02 },
   { id: "suv", name: "Klothing SUV", kind: "suv", wrap: "klothing-suv", paint: 0x101114, price: 800, line: "Sits high, pulls hard, leans in the corners.", top: 0.96, accel: 1.12, grip: 0.92 },

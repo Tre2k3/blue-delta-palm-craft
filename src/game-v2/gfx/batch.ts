@@ -92,7 +92,7 @@ export class Batch {
     opts: { cast?: boolean; receive?: boolean; name?: string; chunk?: number } = {},
   ) {
     const out: THREE.Mesh[] = [];
-    const emit = (mat: THREE.Material, list: THREE.BufferGeometry[]) => {
+    const emit = (mat: THREE.Material, list: THREE.BufferGeometry[], reach = Infinity) => {
       const merged = mergeGeometries(list, false);
       for (const g of list) g.dispose();
       if (!merged) return;
@@ -101,6 +101,10 @@ export class Batch {
       mesh.receiveShadow = opts.receive ?? true;
       mesh.matrixAutoUpdate = false;
       if (opts.name) mesh.name = opts.name;
+      if (reach < Infinity) {
+        merged.computeBoundingSphere();
+        mesh.userData.reach = reach;
+      }
       parent.add(mesh);
       out.push(mesh);
     };
@@ -117,17 +121,29 @@ export class Batch {
         g.computeBoundingBox();
         const b = g.boundingBox!;
         const wide = Math.max(b.max.x - b.min.x, b.max.z - b.min.z) > opts.chunk * 1.4;
+        // How far off a thing can be before nobody would miss it: by its size.
+        const size = b.max.distanceTo(b.min);
+        const reach = size < 1.1 ? 85 : size < 2.6 ? 150 : size < 12 ? 300 : Infinity;
         const key = wide
-          ? "wide"
-          : `${Math.floor((b.min.x + b.max.x) / 2 / opts.chunk)},${Math.floor((b.min.z + b.max.z) / 2 / opts.chunk)}`;
+          ? "wide:Infinity"
+          : `${Math.floor((b.min.x + b.max.x) / 2 / opts.chunk)},${Math.floor((b.min.z + b.max.z) / 2 / opts.chunk)}:${reach}`;
         const cell = cells.get(key);
         if (cell) cell.push(g);
         else cells.set(key, [g]);
       }
-      for (const cell of cells.values()) emit(mat, cell);
+      for (const [key, cell] of cells) emit(mat, cell, Number(key.split(":")[1]));
     }
     this.buckets.clear();
     return out;
+  }
+}
+
+/** Hides chunks of small things that are too far off to see. `k` stretches or shrinks every distance. */
+export function cullFar(meshes: THREE.Mesh[], x: number, z: number, k: number) {
+  for (const m of meshes) {
+    const s = m.geometry.boundingSphere!;
+    const d = Math.hypot(s.center.x - x, s.center.z - z) - s.radius;
+    m.visible = d < (m.userData.reach as number) * k;
   }
 }
 

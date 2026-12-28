@@ -2,8 +2,12 @@ import * as THREE from "three";
 import type { Place, Solid } from "../core/types";
 import { cropTex, tex } from "../gfx/tex";
 import { CATALOG } from "../play/catalog";
-import { Frame, MAT, YAW, addSolid, emissiveMat, makeCtx, neon, sign, std, type BuildCtx } from "./kit";
+import { Frame, MAT, YAW, addSolid, emissiveMat, makeCtx, neon, painted, sign, std, tiledBox, type BuildCtx } from "./kit";
 import { ROOM, type Rect } from "./map";
+import { leafMat, plume } from "../gfx/foliage";
+import { groundPatch } from "../gfx/mirror";
+import { photo } from "../gfx/photo";
+import { goldSack } from "./boards";
 
 export type Room = {
   id: Place;
@@ -127,22 +131,28 @@ export function buildHqRoom(): HqRoom {
   const W = 24;
   const D = 16;
   const H = 5.4;
-  const brick = MAT.brick("#3a2620", 11);
-  const floor = new THREE.MeshStandardMaterial({ map: (MAT.plaza(ctx.glow) as THREE.MeshStandardMaterial).map, roughness: 0.42, metalness: 0.1, color: 0x9a938a });
+  const brick = painted("blackbrick", 0xe6e0da, 0.7, 1.2);
+  // Polished concrete you can see the shop in.
+  const floor = groundPatch(new THREE.MeshStandardMaterial({ map: (MAT.plaza(ctx.glow) as THREE.MeshStandardMaterial).map, roughness: 0.34, metalness: 0.1, color: 0xd8cfc4 }), { wet: 1.05, macro: 0.2, puddles: 0.15 });
   shell(ctx, C.x, C.z, W, D, H, floor, brick, std(0x0c0c0e, 0.9), 5);
   const lights: THREE.PointLight[] = [];
   const f = new Frame(ctx, C.x, C.z, YAW.south);
-  const green = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.25, 2.4, 0.18), toneMapped: false });
-  const gold = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.2, 1.5, 0.5), toneMapped: false });
+  // The line of light round everything is gold, as on the board.
+  const green = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.5, 0.9, 0.27), toneMapped: false });
+  const gold = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.7, 1.05, 0.34), toneMapped: false });
 
   // Back wall: black panel, the script sign, the counter under it.
   f.box(11, H, 0.2, 0, H / 2, -D / 2 + 0.1, std(0x0a0a0b, 0.7));
-  const signMat = new THREE.MeshBasicMaterial({ map: cropTex("/game/opening-title.webp", 0.272, 0.05, 0.536, 0.232, 1024, 512), blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, toneMapped: false, color: new THREE.Color(1.5, 1.5, 1.5) });
-  f.wall(8.4, 4.05, 0, 3.25, -D / 2 + 0.24, signMat, ctx.flat);
+  const sign3 = new THREE.MeshBasicMaterial({ map: photo("logo-gold", { repeat: false, fill: "#000000" }), blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, toneMapped: false, color: new THREE.Color(1.05, 1.05, 1.05) });
+  const crownMatl = new THREE.MeshBasicMaterial({ map: photo("crown-neon", { repeat: false, fill: "#000000" }), blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, toneMapped: false, color: new THREE.Color(1.1, 1.1, 1.1) });
+  f.wall(7.2, 3.25, 0, 2.62, -D / 2 + 0.24, sign3, ctx.flat);
+  f.wall(2.5, 1.74, 0, 4.42, -D / 2 + 0.24, crownMatl, ctx.flat);
   for (const s of [-1, 1]) f.box(0.08, H - 0.4, 0.08, s * 5.5, H / 2, -D / 2 + 0.26, green, ctx.flat);
   const counterZ = -D / 2 + 2.6;
-  f.box(7.4, 1.1, 1.1, 0, 0.55, counterZ, std(0x101012, 0.35, 0.3));
-  f.box(7.6, 0.08, 1.3, 0, 1.14, counterZ, std(0x1c1a18, 0.2, 0.4));
+  const marble = new THREE.MeshStandardMaterial({ map: photo("marble"), roughness: 0.14, metalness: 0.1 });
+  f.add(tiledBox(7.4, 1.1, 1.1, 1.6), marble, 0, 0.55, counterZ);
+  f.box(7.6, 0.08, 1.3, 0, 1.14, counterZ, MAT.black());
+  f.box(7.62, 0.03, 0.03, 0, 1.1, counterZ + 0.66, gold, ctx.flat);
   f.box(7.3, 0.06, 0.06, 0, 0.06, counterZ + 0.58, gold, ctx.flat);
   f.wall(3.2, 0.5, 0, 0.62, counterZ + 0.56, sign("$ackReligious", "#d8a93a", "#101012", { sub: "KLOTHING", w: 512, h: 128 }), ctx.flat);
   f.box(0.5, 0.36, 0.34, -2.4, 1.36, counterZ, std(0x1a1a1c, 0.4, 0.5));
@@ -150,7 +160,7 @@ export function buildHqRoom(): HqRoom {
   f.solid(-3.7, 3.7, counterZ - 0.6, counterZ + 0.6);
   // The till stands on a step, so whoever works it looks down at the customer.
   f.box(7.4, STEP_UP, 1.5, 0, STEP_UP / 2, counterZ - 1.35, std(0x141416, 0.6));
-  light(group, lights, C.x, 3.6, C.z + counterZ + 1.6, 0xffd9a0, 40, 14);
+  light(group, lights, C.x, 3.6, C.z + counterZ + 1.6, 0xffc67c, 46, 15);
 
   // Product stands: a lit frame on the wall with the piece in it.
   const stands: HqRoom["stands"] = [];
@@ -317,15 +327,31 @@ export function buildHqRoom(): HqRoom {
   f.box(2.6, 3.6, 0.14, -4.6, 1.8, D / 2 - 0.5, std(0x17110e, 0.8));
   f.wall(2.2, 3.2, -4.6, 1.8, D / 2 - 0.58, new THREE.MeshStandardMaterial({ color: 0x9fb4c0, roughness: 0.16, metalness: 0.95 }), ctx.solid, Math.PI);
   f.wall(2.4, 0.4, -4.6, 3.9, D / 2 - 0.58, sign("FITTING ROOM", "#d8a93a", "#101012", { w: 384, h: 64 }), ctx.flat, Math.PI);
-  light(group, lights, C.x, 3.8, C.z + 4, 0x7dff6a, 14, 12);
-  // Plants in the corners.
-  for (const [px, pz] of [
-    [-W / 2 + 1, D / 2 - 1],
-    [W / 2 - 1, D / 2 - 1],
+  light(group, lights, C.x, 3.8, C.z + 4, 0xffc470, 20, 12);
+  // Broad-leaved plants in the corners and either side of the counter.
+  for (const [px, pz, k] of [
+    [-W / 2 + 1, D / 2 - 1, 0],
+    [W / 2 - 1, D / 2 - 1, 1],
+    [-4.7, -D / 2 + 1.1, 2],
+    [4.7, -D / 2 + 1.1, 0],
   ] as const) {
-    f.add(new THREE.CylinderGeometry(0.4, 0.3, 0.8, 10), std(0x4a4640, 0.9), px, 0.4, pz);
-    for (let i = 0; i < 5; i++) f.add(new THREE.ConeGeometry(0.18, 1.6, 5), MAT.leaf(i), px + Math.cos(i * 1.3) * 0.16, 1.5, pz + Math.sin(i * 1.3) * 0.16, ctx.solid, 0, Math.cos(i) * 0.3, Math.sin(i * 2) * 0.3);
+    f.add(new THREE.CylinderGeometry(0.42, 0.32, 0.8, 14), MAT.black(), px, 0.4, pz);
+    f.add(new THREE.TorusGeometry(0.42, 0.018, 6, 20), MAT.gold(), px, 0.8, pz, ctx.solid, 0, Math.PI / 2);
+    ctx.solid.add(plume(k, 1.6), leafMat("fern"), f.wx(px, pz), 0.72, f.wz(px, pz), k * 2, 0, 0, 1.25);
   }
+  // Industrial lamps over the aisle, ducts across the ceiling, brick piers down the walls.
+  for (const lx of [-4.2, 0, 4.2]) {
+    f.box(0.02, 1, 0.02, lx, H - 0.5, 1.4, MAT.black());
+    f.add(new THREE.CylinderGeometry(0.1, 0.4, 0.3, 18, 1, true), std(0x121214, 0.4, 0.5), lx, H - 1.1, 1.4);
+    f.add(new THREE.SphereGeometry(0.1, 10, 8), emissiveMat(ctx, 0xffd9a0, 2, 3.2), lx, H - 1.18, 1.4);
+  }
+  f.add(new THREE.CylinderGeometry(0.26, 0.26, W - 1, 14), std(0x3a3c40, 0.4, 0.7), 0, H - 0.42, -2.6, ctx.solid, 0, 0, Math.PI / 2);
+  for (const s of [-1, 1])
+    for (const lz of [-7.2, 7.2]) f.add(tiledBox(0.6, H, 0.6, 1.5), painted("promenade", 0xb06a50, 0.9), s * (W / 2 - 0.3), H / 2, lz);
+  // The mascot in gold on its own plinth by the door.
+  f.add(tiledBox(0.9, 0.7, 0.9, 1), marble, 9.7, 0.35, 5.1);
+  goldSack(f, 9.7, 5.1, 0.7, 0.82);
+  f.solid(9.2, 10.2, 4.6, 5.6);
   finish(ctx, group);
   return {
     id: "hq",
@@ -337,7 +363,7 @@ export function buildHqRoom(): HqRoom {
     spawn: { x: C.x, z: C.z + D / 2 - 3.6, heading: Math.PI },
     exit: { x: C.x, z: C.z + D / 2 - 0.9 },
     lights,
-    ambient: { sky: 0xffe2c0, ground: 0x2a1e16, power: 0.55 },
+    ambient: { sky: 0xffdcb0, ground: 0x4a3420, power: 0.95 },
     boom: 4.4,
     counter: { x: C.x, z: C.z + counterZ + 1.5 },
     kSpot: { x: C.x + 1.3, z: C.z + counterZ - 0.98, heading: 0, lift: STEP_UP },

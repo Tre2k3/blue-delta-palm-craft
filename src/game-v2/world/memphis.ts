@@ -397,13 +397,13 @@ function fedex(ctx: BuildCtx, L: Rect) {
   }
   // Glass atrium on the Beale corner, lit from inside.
   const glass = new THREE.MeshStandardMaterial({
-    color: 0x1a2634,
-    roughness: 0.2,
-    metalness: 0.45,
-    emissive: 0x3a6aa8,
-    emissiveIntensity: 0.3,
+    color: 0x223246,
+    roughness: 0.1,
+    metalness: 0.75,
+    emissive: 0x24405e,
+    emissiveIntensity: 0.1,
   });
-  ctx.glow.emissive(glass, 0.2, 1.4);
+  ctx.glow.emissive(glass, 0.05, 0.42);
   ctx.solid.box(14, h - 2, 14, r.maxX - 6, Y0 + (h - 2) / 2, r.minZ + 6, glass);
   // Its frame: mullions up and transoms across the two faces that show.
   const mull = MAT.black();

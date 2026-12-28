@@ -2,31 +2,11 @@ import * as THREE from "three";
 import { groundPatch, type GroundLook } from "../gfx/mirror";
 import { tex } from "../gfx/tex";
 import { addGround } from "./ground";
-import { MAT, Frame, YAW, addSolid, bush, emissiveMat, facade, globeLamp, neon, poolMat, sign, std, storefront, tree, type BuildCtx } from "./kit";
+import { MAT, Frame, YAW, addSolid, bush, crownMat, emissiveMat, facade, globeLamp, hedge, myrtle, neon, painted, poolMat, sign, std, storefront, tiledBox, tree, type BuildCtx } from "./kit";
+import { leafMat, plume } from "../gfx/foliage";
 import { CURB, type Rect } from "./map";
 
 const Y0 = CURB;
-
-function sidingMat(hex: string) {
-  const key = `siding:${hex}`;
-  const cache = sidingMat as unknown as { c?: Map<string, THREE.MeshStandardMaterial> };
-  cache.c ??= new Map();
-  let m = cache.c.get(key);
-  if (!m) {
-    const map = tex(64, 64, (g, w, h) => {
-      g.fillStyle = hex;
-      g.fillRect(0, 0, w, h);
-      g.fillStyle = "rgba(0,0,0,0.16)";
-      for (let y = 0; y < h; y += 8) g.fillRect(0, y, w, 1.5);
-      g.fillStyle = "rgba(255,255,255,0.08)";
-      for (let y = 2; y < h; y += 8) g.fillRect(0, y, w, 1);
-    });
-    map.repeat.set(1, 1);
-    m = new THREE.MeshStandardMaterial({ map, roughness: 0.85 });
-    cache.c.set(key, m);
-  }
-  return m;
-}
 
 export type Crown = "flat" | "spire" | "band" | "ring" | "setback" | "pyramid";
 
@@ -221,94 +201,210 @@ export function garage(ctx: BuildCtx, r: Rect, levels: number) {
 }
 
 const SIDING = ["#d9cfb8", "#8fa58a", "#9fb7c9", "#d9c06a", "#e8e4dc", "#b5705a", "#c9b29a", "#7f95a8"];
-const ROOFS = [0x3a2c26, 0x2c2f33, 0x4a342a, 0x30343a];
 const DOORS = [0x7a1f1f, 0x1d3a5a, 0x1f4a2c, 0x2b2b2e, 0xd8a93a];
 
-let windowMat: THREE.MeshStandardMaterial | null = null;
-function houseWindow(ctx: BuildCtx) {
-  if (!windowMat) {
-    windowMat = new THREE.MeshStandardMaterial({ color: 0x5a7486, emissive: 0xffc27a, emissiveIntensity: 0.05, roughness: 0.2, metalness: 0.2 });
-    ctx.glow.emissive(windowMat, 0.04, 1.5);
-  }
-  return windowMat;
-}
-
 export function resetBuildings() {
-  windowMat = null;
-  (sidingMat as unknown as { c?: Map<string, THREE.MeshStandardMaterial> }).c = undefined;
+  /* Nothing is kept between cities: every shared material hangs off the city that made it. */
 }
 
-function gableGeo(width: number, rise: number) {
+/** A gable end `width` across and `rise` high, tiled in metres. Faces +Z. */
+function gableGeo(width: number, rise: number, tile = 1.8) {
   const g = new THREE.BufferGeometry();
   const v = new Float32Array([-width / 2, 0, 0, width / 2, 0, 0, 0, rise, 0]);
   g.setAttribute("position", new THREE.BufferAttribute(v, 3));
-  g.setAttribute("uv", new THREE.BufferAttribute(new Float32Array([0, 0, 1, 0, 0.5, 1]), 2));
+  g.setAttribute("uv", new THREE.BufferAttribute(new Float32Array([0, 0, width / tile, 0, width / 2 / tile, rise / tile]), 2));
   g.setIndex([0, 1, 2]);
   g.computeVertexNormals();
   return g;
 }
 
 /**
- * Bungalow with a porch. Origin is the middle of the footprint; `yaw` turns the porch to the street.
- * Returns the spot in front of the door.
+ * Craftsman bungalow, the house on the neighbourhood board: painted clapboard, a wide gable to
+ * the street, a deep porch on brick piers with tapered white posts, lit sash windows, ferns
+ * hung along the eave, flower beds, a walk and a mailbox. Origin is the middle of the
+ * footprint; `yaw` turns the porch to the street. Returns the spot in front of the door.
  */
 export function house(ctx: BuildCtx, x: number, z: number, yaw: number, n: number, opts: { w?: number; d?: number; hero?: boolean } = {}) {
   const w = opts.w ?? 10.5;
   const d = opts.d ?? 8.2;
+  const hero = !!opts.hero;
   const f = new Frame(ctx, x, z, yaw);
   const base = 0.5;
   const wallH = 3.05;
-  const wall = sidingMat(SIDING[n % SIDING.length]!);
-  const roof = std(ROOFS[n % ROOFS.length]!, 0.9);
+  const wall = painted("siding", hero ? 0x9a7f64 : new THREE.Color(SIDING[n % SIDING.length]!).getHex(), 0.82, 1);
+  const roof = painted("shingles", hero ? 0xc4c0c4 : [0xc4b0a4, 0xb8bcc4, 0xc8ac9a, 0xb4bac0][n % 4]!, 0.95, 1);
+  const brick = painted("promenade", 0xc07a5e, 0.9);
   const trim = MAT.white();
-  f.box(w + 0.4, base, d + 0.4, 0, Y0 + base / 2, 0, MAT.concrete());
-  f.box(w, wallH, d, 0, Y0 + base + wallH / 2, 0, wall);
-  const rise = 1.9;
-  const run = d / 2 + 0.6;
-  const len = Math.hypot(run, rise);
-  const pitch = Math.atan2(rise, run);
-  const eave = Y0 + base + wallH;
-  f.add(new THREE.BoxGeometry(w + 1.2, 0.14, len), roof, 0, eave + rise / 2, run / 2, ctx.solid, 0, pitch);
-  f.add(new THREE.BoxGeometry(w + 1.2, 0.14, len), roof, 0, eave + rise / 2, -run / 2, ctx.solid, 0, -pitch);
-  const gable = gableGeo(d + 0.2, rise);
-  f.add(gable, wall, w / 2, eave, 0, ctx.solid, Math.PI / 2);
-  f.add(gable.clone(), wall, -w / 2, eave, 0, ctx.solid, -Math.PI / 2);
-  f.box(0.9, 2.2, 0.9, w * 0.28, eave + rise * 0.7, -d * 0.18, MAT.brick("#6a3a2c", 2));
-  // Porch across part of the front.
-  const pw = w * (n % 3 === 1 ? 0.9 : 0.6);
-  const pd = 2.3;
+  const pd = 2.5;
   const front = d / 2;
-  f.box(pw, 0.14, pd, 0, Y0 + base - 0.07, front + pd / 2, MAT.wood());
-  f.box(pw + 0.4, 0.12, pd + 0.5, 0, Y0 + base + 2.75, front + pd / 2, roof);
-  f.box(pw + 0.3, 0.3, 0.14, 0, Y0 + base + 2.55, front + pd, trim);
-  const posts = pw > 7 ? [-pw / 2 + 0.2, -pw / 6, pw / 6, pw / 2 - 0.2] : [-pw / 2 + 0.2, pw / 2 - 0.2];
-  for (const px of posts) {
-    f.box(0.36, 0.8, 0.36, px, Y0 + base + 0.4, front + pd - 0.2, MAT.brick("#6a3a2c", 2));
-    f.box(0.16, 1.8, 0.16, px, Y0 + base + 1.7, front + pd - 0.2, trim);
+  // Every house on the street gets a full-width porch or one across two thirds of it.
+  const pw = hero ? w + 0.2 : w * (n % 3 === 1 ? 0.96 : 0.68);
+  f.add(tiledBox(w + 0.4, base, d + 0.4, 1.4), brick, 0, Y0 + base / 2, 0);
+  f.add(tiledBox(w, wallH, d, 1.8), wall, 0, Y0 + base + wallH / 2, 0);
+  f.box(w + 0.08, 0.16, d + 0.08, 0, Y0 + base + 0.08, 0, trim);
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) f.box(0.17, wallH, 0.17, sx * (w / 2 - 0.05), Y0 + base + wallH / 2, sz * (d / 2 - 0.05), trim);
+
+  // The big roof, ridge running back from the street. It reaches out over the porch.
+  const eave = Y0 + base + wallH;
+  const run = w / 2 + 0.7;
+  const rise = hero ? 3.3 : 2.5 + (n % 3) * 0.25;
+  const slope = Math.hypot(run, rise);
+  const pitch = Math.atan2(rise, run);
+  const over = hero || n % 2 === 0;
+  const z0 = -d / 2 - 0.6;
+  const z1 = over ? front + pd * (hero ? 0.42 : 0.2) : front + 0.55;
+  const deep = z1 - z0;
+  for (const s of [-1, 1]) {
+    f.add(tiledBox(slope, 0.14, deep, 2.2, true), roof, (s * run) / 2, eave + rise / 2 - 0.02, (z0 + z1) / 2, ctx.solid, 0, 0, -s * pitch);
+    // Barge boards up the gable, and a gutter down the side.
+    f.add(new THREE.BoxGeometry(slope + 0.06, 0.24, 0.09), trim, (s * run) / 2, eave + rise / 2 - 0.05, z1 + 0.02, ctx.solid, 0, 0, -s * pitch);
+    f.add(new THREE.BoxGeometry(slope + 0.06, 0.24, 0.09), trim, (s * run) / 2, eave + rise / 2 - 0.05, z0 - 0.02, ctx.solid, 0, 0, -s * pitch);
+    f.box(0.13, 0.11, deep, s * (run + 0.02), eave - 0.02, (z0 + z1) / 2, trim);
+    f.box(0.08, wallH, 0.08, s * (w / 2 + 0.06), Y0 + base + wallH / 2, front - 0.12, trim);
   }
-  for (let i = 0; i < 3; i++) f.box(1.5, 0.16, 0.36, 0, Y0 + base - 0.16 * (i + 1) + 0.08, front + pd + 0.18 + i * 0.36, MAT.concrete());
-  // Door and windows.
-  f.box(1.2, 2.3, 0.1, 0, Y0 + base + 1.15, front + 0.03, trim);
-  f.box(0.96, 2.08, 0.1, 0, Y0 + base + 1.06, front + 0.07, std(DOORS[n % DOORS.length]!, 0.6));
-  const glass = houseWindow(ctx);
-  const win = (lx: number, lz: number, localYaw: number) => {
-    f.box(1.5, 1.6, 0.08, lx, Y0 + base + 1.75, lz, trim, ctx.solid, localYaw);
-    const ox = Math.sin(localYaw) * 0.05;
-    const oz = Math.cos(localYaw) * 0.05;
-    f.box(1.26, 1.36, 0.06, lx + ox, Y0 + base + 1.75, lz + oz, glass, ctx.solid, localYaw);
+  f.box(0.3, 0.12, deep, 0, eave + rise + 0.03, (z0 + z1) / 2, roof);
+  const gw = w * 0.985;
+  const gr = (rise * gw) / (2 * run);
+  const lift = rise - gr - 0.04;
+  f.add(gableGeo(gw, gr), wall, 0, eave + lift * 0.5, z1 - 0.34);
+  f.add(gableGeo(gw, gr), wall, 0, eave + lift * 0.5, -d / 2 - 0.02, ctx.solid, Math.PI);
+  if (over) f.box(w, 0.1, z1 - 0.34 - front, 0, eave + 0.03, (front + z1 - 0.34) / 2, trim);
+  f.box(gw, 0.2, 0.1, 0, eave + 0.08, z1 - 0.3, trim);
+  // Louvre in the gable, and knee braces under the barge boards.
+  f.box(1.1, 1.24, 0.08, 0, eave + rise * 0.42, z1 - 0.3, trim);
+  for (let i = 0; i < 7; i++) f.add(new THREE.BoxGeometry(0.8, 0.09, 0.05), std(0xcfc8ba, 0.8), 0, eave + rise * 0.42 - 0.39 + i * 0.13, z1 - 0.25, ctx.solid, 0, 0.5);
+  for (const s of [-0.66, 0, 0.66]) {
+    const bx = s * run;
+    const by = eave + rise * (1 - Math.abs(s)) - 0.24;
+    f.box(0.12, 0.12, 0.42, bx, by, z1 - 0.18, trim);
+    f.add(new THREE.BoxGeometry(0.1, 0.1, 0.5), trim, bx, by - 0.2, z1 - 0.18, ctx.solid, 0, 0.8);
+  }
+  f.add(tiledBox(0.95, 2.6, 0.95, 1.2), brick, w * 0.27, eave + rise * 0.72, -d * 0.2);
+  f.box(1.12, 0.16, 1.12, w * 0.27, eave + rise * 0.72 + 1.34, -d * 0.2, MAT.concrete());
+
+  // Porch: deck, brick piers, tapered posts, beam, its own low roof.
+  f.add(tiledBox(pw, 0.12, pd, 1.6), painted("planks", 0xb9aea2, 0.8), 0, Y0 + base - 0.06, front + pd / 2);
+  f.add(tiledBox(pw, base - 0.12, 0.2, 1.4), brick, 0, Y0 + (base - 0.12) / 2, front + pd - 0.1);
+  const beam = Y0 + base + 2.62;
+  f.box(pw + 0.2, 0.34, 0.22, 0, beam + 0.12, front + pd - 0.22, trim);
+  f.box(pw, 0.06, pd, 0, beam + 0.27, front + pd / 2, std(0xdfe6e4, 0.9));
+  const pr = 0.62;
+  const plen = Math.hypot(pd + 0.55, pr);
+  f.add(tiledBox(pw + 0.7, 0.12, plen, 2.2), roof, 0, beam + 0.34 + pr / 2, front + (pd + 0.55) / 2, ctx.solid, 0, Math.atan2(pr, pd + 0.55));
+  f.box(pw + 0.74, 0.16, 0.08, 0, beam + 0.33, front + pd + 0.56, trim);
+  const gap = 1.05;
+  const posts = pw > 7 ? [-pw / 2 + 0.3, -gap - 0.42, gap + 0.42, pw / 2 - 0.3] : [-pw / 2 + 0.3, pw / 2 - 0.3];
+  const pz = front + pd - 0.26;
+  for (const px of posts) {
+    f.add(tiledBox(0.62, 1.12, 0.62, 1.2), brick, px, Y0 + base + 0.56 - 0.1, pz);
+    f.box(0.74, 0.08, 0.74, px, Y0 + base + 1.05, pz, trim);
+    f.add(new THREE.CylinderGeometry(0.2, 0.31, 1.44, 4), trim, px, Y0 + base + 1.8, pz, ctx.solid, Math.PI / 4);
+    f.box(0.44, 0.1, 0.44, px, Y0 + base + 2.55, pz, trim);
+  }
+  // Rails between the piers, open in front of the steps.
+  const rail = (a: number, b: number) => {
+    const len = b - a;
+    if (len < 0.5) return;
+    f.box(len, 0.07, 0.09, (a + b) / 2, Y0 + base + 0.84, pz, trim);
+    f.box(len, 0.05, 0.07, (a + b) / 2, Y0 + base + 0.14, pz, trim);
+    for (let k = 1; k < len / 0.16; k++) f.box(0.045, 0.68, 0.045, a + k * 0.16, Y0 + base + 0.49, pz, trim);
   };
-  win(-w * 0.3, front + 0.02, 0);
-  win(w * 0.3, front + 0.02, 0);
-  win(w / 2 + 0.02, 0, Math.PI / 2);
-  win(-w / 2 - 0.02, 0, -Math.PI / 2);
-  win(-w * 0.25, -front - 0.02, Math.PI);
-  f.add(new THREE.SphereGeometry(0.1, 8, 6), emissiveMat(ctx, 0xffc27a, 0.3, 3), 0.85, Y0 + base + 2.2, front + 0.12);
-  f.flat(4, 3.4, 0, Y0 + base + 0.02, front + 1.2, poolMat(ctx, 0xffb46a, 0.3), ctx.flat);
-  // Walk to the street and a little planting.
-  f.flat(1.3, 4.2, 0, Y0 + 0.01, front + pd + 3.2, MAT.concrete(), ctx.ground);
+  if (posts.length === 4) {
+    rail(posts[0]! + 0.31, posts[1]! - 0.31);
+    rail(posts[2]! + 0.31, posts[3]! - 0.31);
+  } else {
+    rail(posts[0]! + 0.31, -gap);
+    rail(gap, posts[1]! - 0.31);
+  }
+  for (let i = 0; i < 3; i++) f.box(1.9, 0.17, 0.36, 0, Y0 + base - 0.165 * (i + 1) + 0.08, front + pd + 0.18 + i * 0.36, MAT.concrete());
+
+  // Door and windows.
+  const dz = front + 0.03;
+  f.box(1.42, 2.44, 0.1, 0, Y0 + base + 1.22, dz, trim);
+  f.box(1.0, 2.12, 0.1, 0, Y0 + base + 1.06, dz + 0.05, std(hero ? 0x17171a : DOORS[n % DOORS.length]!, 0.45));
+  for (const px of [-0.23, 0.23]) for (const [py, ph] of [[0.55, 0.62], [1.32, 0.5]] as const) f.box(0.32, ph, 0.03, px, Y0 + base + py, dz + 0.11, std(hero ? 0x232327 : DOORS[n % DOORS.length]!, 0.7));
+  f.box(0.78, 0.2, 0.03, 0, Y0 + base + 1.88, dz + 0.11, emissiveMat(ctx, 0xffb766, 0.3, 1.5));
+  f.add(new THREE.SphereGeometry(0.045, 8, 6), MAT.gold(), 0.38, Y0 + base + 1.02, dz + 0.14);
+  if (hero) f.wall(0.44, 0.28, 0, Y0 + base + 1.52, dz + 0.14, crownMat(ctx), ctx.flat);
+  const win = (lx: number, lz: number, localYaw: number, ww = 1.15) => {
+    const cs = Math.cos(localYaw);
+    const sn = Math.sin(localYaw);
+    const at = (u: number, out: number): [number, number] => [lx + u * cs + out * sn, lz - u * sn + out * cs];
+    const cy = Y0 + base + 1.72;
+    const put = (bw: number, bh: number, bd: number, u: number, y: number, out: number, m: THREE.Material, batch = ctx.solid) => {
+      const [px, qz] = at(u, out);
+      f.box(bw, bh, bd, px, y, qz, m, batch, localYaw);
+    };
+    put(ww + 0.3, 1.94, 0.07, 0, cy, 0.02, trim);
+    const [gx, gz] = at(0, 0.062);
+    f.wall(ww, 1.62, gx, cy, gz, sashMat(ctx, Math.abs(n + Math.round(lx * 3)) % 3), ctx.solid, localYaw);
+    put(ww + 0.44, 0.09, 0.2, 0, cy - 0.98, 0.08, trim);
+    put(ww + 0.4, 0.1, 0.13, 0, cy + 1, 0.05, trim);
+  };
+  win(-w * 0.31, front, 0, 1.5);
+  win(w * 0.31, front, 0, 1.5);
+  for (const lz of [-d * 0.22, d * 0.22]) {
+    win(w / 2, lz, Math.PI / 2);
+    win(-w / 2, lz, -Math.PI / 2);
+  }
+  win(-w * 0.25, -front, Math.PI);
+  win(w * 0.2, -front, Math.PI);
+  // Porch lights either side of the door, and what they throw on the boards.
+  for (const s of [-1.02, 1.02]) {
+    f.box(0.14, 0.1, 0.14, s, Y0 + base + 2.14, dz + 0.1, MAT.black());
+    f.add(new THREE.CylinderGeometry(0.075, 0.05, 0.22, 6), emissiveMat(ctx, 0xffc27a, 0.9, 3.2), s, Y0 + base + 1.98, dz + 0.12);
+  }
+  f.flat(pw * 0.9, pd, 0, Y0 + base + 0.012, front + pd / 2, poolMat(ctx, 0xffa850, 0.5), ctx.flat);
+  f.flat(5, 4, 0, Y0 + 0.02, front + pd + 1.6, poolMat(ctx, 0xffb46a, 0.26), ctx.flat);
+  f.lamp(0, Y0 + base + 2, front + 1, 0xffb870);
+
+  // What hangs and stands on the porch.
+  const leaf = (lx: number, y: number, lz: number, k: number, kind: "fern" | "flowers" | "hedge", size: number, tall = 0.6) =>
+    ctx.solid.add(plume(k, tall), leafMat(kind), f.wx(lx, lz), y, f.wz(lx, lz), k, 0, 0, size);
+  const hung = posts.length === 4 ? [(posts[0]! + posts[1]!) / 2, (posts[2]! + posts[3]!) / 2] : [-1.5, 1.5];
+  hung.forEach((px, k) => {
+    f.box(0.012, 0.44, 0.012, px, beam - 0.25, pz - 0.1, MAT.black());
+    f.add(new THREE.CylinderGeometry(0.2, 0.13, 0.17, 10), std(0x4a3426, 0.9), px, beam - 0.52, pz - 0.1);
+    leaf(px, beam - 0.62, pz - 0.1, k, "fern", 0.95, 0.3);
+  });
+  if (hero || n % 2) {
+    const cx = -w * 0.3;
+    f.box(0.62, 0.05, 0.56, cx, Y0 + base + 0.42, front + 1, MAT.darkWood());
+    for (const s of [-0.27, 0.27]) {
+      f.box(0.05, 0.42, 0.05, cx + s, Y0 + base + 0.21, front + 1.24, MAT.darkWood());
+      f.box(0.05, 1.14, 0.05, cx + s, Y0 + base + 0.57, front + 0.74, MAT.darkWood());
+      f.box(0.07, 0.04, 0.56, cx + s, Y0 + base + 0.64, front + 1, MAT.darkWood());
+      f.box(0.05, 0.05, 0.92, cx + s, Y0 + base + 0.04, front + 1, MAT.darkWood());
+    }
+    for (let k = -2; k <= 2; k++) f.box(0.07, 0.66, 0.03, cx + k * 0.1, Y0 + base + 0.8, front + 0.73, MAT.darkWood());
+  }
+  for (const s of [-1.25, 1.25]) {
+    f.add(new THREE.CylinderGeometry(0.2, 0.14, 0.32, 10), std(0xa85a38, 0.9), s, Y0 + 0.16, front + pd + 0.55);
+    leaf(s, Y0 + 0.26, front + pd + 0.55, 2, "flowers", 0.75, 0.6);
+  }
+
+  // Beds under the porch, clipped hedge down the sides, the walk, the mailbox.
+  f.flat(1.5, 5.4, 0, Y0 + 0.012, front + pd + 3.6, MAT.lotConcrete(ctx.glow), ctx.ground, 3);
   const fx = (lx: number, lz: number): [number, number] => [f.wx(lx, lz), f.wz(lx, lz)];
-  for (const lx of [-w * 0.36, -w * 0.18, w * 0.2, w * 0.38]) bush(ctx, ...fx(lx, front + pd + 0.5), 0.8 + ctx.rand() * 0.4, Y0);
-  if (opts.hero || ctx.rand() > 0.45) tree(ctx, ...fx(w * 0.42 * (n % 2 ? 1 : -1), front + pd + 3.2), 1.1, Y0);
+  for (const s of [-1, 1]) {
+    const a = 1.7;
+    const b = pw / 2 + 0.2;
+    for (let k = 0; a + k * 0.8 < b; k++) leaf(s * (a + k * 0.8), Y0 - 0.06, front + pd + 0.55 + (k % 2) * 0.3, k + n, k % 3 === 2 ? "hedge" : "flowers", 1.35, 0.4);
+    hedge(ctx, ...fx(s * (w / 2 + 0.7), 0.4), d - 1, yaw + Math.PI / 2, Y0, "hedge", 0.8);
+  }
+  if (hero || n % 3 !== 2) {
+    const s = n % 2 ? -1 : 1;
+    myrtle(ctx, ...fx(s * (w / 2 + 1.5), front + pd + 1), 0.52, Y0);
+  }
+  const mb = front + pd + 5.3;
+  f.box(0.1, 1.05, 0.1, 1.15, Y0 + 0.52, mb, MAT.wood());
+  f.box(0.28, 0.24, 0.5, 1.15, Y0 + 1.14, mb, MAT.black());
+  f.add(new THREE.CylinderGeometry(0.14, 0.14, 0.5, 12, 1, false, 0, Math.PI), MAT.black(), 1.15, Y0 + 1.26, mb, ctx.solid, 0, Math.PI / 2, Math.PI / 2);
+  for (const s of [-1, 1]) f.wall(0.26, 0.16, 1.15 + s * 0.146, Y0 + 1.17, mb, crownMat(ctx), ctx.flat, (s * Math.PI) / 2);
+
+  // The dice the yard always rolled, so what is planted along the block stays where it was.
+  for (const lx of [-w * 0.36, -w * 0.18, w * 0.2, w * 0.38]) bush(ctx, ...fx(lx, front + pd + 1.5), 0.6 + ctx.rand() * 0.3, Y0);
+  if (hero || ctx.rand() > 0.45) tree(ctx, ...fx(w * 0.52 * (n % 2 ? 1 : -1), front + pd + 3.6), 1.1, Y0);
   f.solid(-w / 2, w / 2, -d / 2, d / 2);
   // The porch is a step up. Register it so feet land on the deck.
   const corners = [fx(-pw / 2, front), fx(pw / 2, front + pd)];
@@ -322,6 +418,64 @@ export function house(ctx: BuildCtx, x: number, z: number, yaw: number, n: numbe
   const door = fx(0, front + 0.9);
   const walk = fx(0, front + pd + 2.4);
   return { door: { x: door[0], z: door[1] }, walk: { x: walk[0], z: walk[1] } };
+}
+
+const sashes = new WeakMap<object, THREE.MeshStandardMaterial[]>();
+/** A lit sash window: panes, a curtain drawn back, a lamp somewhere in the room. */
+function sashMat(ctx: BuildCtx, k: number) {
+  let set = sashes.get(ctx.glow);
+  if (!set) {
+    set = [0, 1, 2].map((v) => {
+      const draw = (bright: boolean) =>
+        tex(
+          192,
+          256,
+          (g, w, h) => {
+            const grd = g.createLinearGradient(0, 0, 0, h);
+            grd.addColorStop(0, bright ? "#ffd48a" : "#4a6076");
+            grd.addColorStop(1, bright ? "#c87a34" : "#1e2a36");
+            g.fillStyle = grd;
+            g.fillRect(0, 0, w, h);
+            if (bright) {
+              const l = g.createRadialGradient(w * (0.3 + v * 0.2), h * 0.42, 4, w * (0.3 + v * 0.2), h * 0.42, 110);
+              l.addColorStop(0, "#fff6da");
+              l.addColorStop(1, "rgba(255,190,100,0)");
+              g.fillStyle = l;
+              g.fillRect(0, 0, w, h);
+              if (v === 1) {
+                g.fillStyle = "rgba(70,34,14,0.6)";
+                g.beginPath();
+                g.arc(w * 0.34, h * 0.56, 15, 0, 7);
+                g.fill();
+                g.fillRect(w * 0.22, h * 0.64, 46, 100);
+              }
+            }
+            g.fillStyle = bright ? "rgba(255,236,200,0.62)" : "rgba(228,222,208,0.72)";
+            for (const s of [0, 1]) {
+              g.beginPath();
+              g.moveTo(s * w, 0);
+              g.lineTo(w * (s ? 0.52 : 0.48), 0);
+              g.quadraticCurveTo(w * (s ? 0.66 : 0.34), h * 0.55, w * (s ? 0.86 : 0.14), h);
+              g.lineTo(s * w, h);
+              g.fill();
+            }
+            g.fillStyle = bright ? "#3a2412" : "#ece6d8";
+            g.fillRect(0, 0, w, 7);
+            g.fillRect(0, h - 7, w, 7);
+            g.fillRect(0, 0, 7, h);
+            g.fillRect(w - 7, 0, 7, h);
+            g.fillRect(0, h / 2 - 5, w, 10);
+            g.fillRect(w / 2 - 3, 0, 6, h / 2);
+          },
+          { repeat: false },
+        );
+      const m = new THREE.MeshStandardMaterial({ map: draw(false), emissiveMap: draw(true), emissive: 0xffffff, emissiveIntensity: 0.1, roughness: 0.22, metalness: 0.1 });
+      ctx.glow.emissive(m, 0.05, 1.15);
+      return m;
+    });
+    sashes.set(ctx.glow, set);
+  }
+  return set[k]!;
 }
 
 /** Painted wall mural. */

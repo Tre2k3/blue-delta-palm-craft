@@ -1,5 +1,7 @@
 import * as THREE from "three";
 import type { Hoop, Solid } from "../core/types";
+import { cullFar } from "../gfx/batch";
+import { Streaks } from "../gfx/streaks";
 import { makeWater, type Water } from "../gfx/water";
 import { buildBlocks, resetBlocks, type BlockAnchors } from "./blocks";
 import { buildSkyline, dressBeale } from "./boards";
@@ -50,6 +52,9 @@ export type City = {
   signals: SignalState;
   /** `eye` is where the camera is: the fair's moving parts are only drawn from nearby. */
   update(dt: number, time: number, eye?: { x: number; z: number }): void;
+  streaks: Streaks;
+  /** How far small things are drawn: 1 on the best setting, less on lighter ones. */
+  reach: number;
 };
 
 export function buildCity(): City {
@@ -77,9 +82,14 @@ export function buildCity(): City {
   dressBeale(ctx);
   buildHorizon(ctx);
 
+  const small: THREE.Mesh[] = [];
+  const keepSmall = (list: THREE.Mesh[]) => {
+    for (const m of list) if (m.userData.reach) small.push(m);
+    return list;
+  };
   ctx.ground.build(exterior, { cast: false, receive: true, name: "ground", chunk: 180 });
-  ctx.solid.build(exterior, { cast: true, receive: true, name: "city", chunk: 150 });
-  for (const mesh of ctx.flat.build(exterior, { cast: false, receive: false, name: "flat", chunk: 180 }))
+  keepSmall(ctx.solid.build(exterior, { cast: true, receive: true, name: "city", chunk: 130 }));
+  for (const mesh of keepSmall(ctx.flat.build(exterior, { cast: false, receive: false, name: "flat", chunk: 170 })))
     mesh.renderOrder = 2;
   for (const m of [
     ...river.nets,
@@ -109,6 +119,10 @@ export function buildCity(): City {
   const carSolids = solids.filter((s) => s.maxX - s.minX > 0.9 && s.maxZ - s.minZ > 0.9);
   carSolids.push({ minX: -FAR, maxX: FAR, minZ: -FAR, maxZ: RIVER_Z + 1.2 });
 
+  const streaks = new Streaks(ctx.lamps);
+  exterior.add(streaks.mesh);
+
+  let culledAt = -1;
   const city: City = {
     scene,
     exterior,
@@ -132,12 +146,20 @@ export function buildCity(): City {
       baitCounter: river.baitCounter,
       trucks: river.trucks,
       castSpots: river.castSpots,
+      score: river.score,
       ogSpot: river.ogSpot,
       ogStand: river.ogStand,
       uncStand: river.uncStand,
     },
     signals: signalState(0),
+    streaks,
+    reach: 1,
     update(dt, time, eye) {
+      // Not every frame: nobody walks far in an eighth of a second.
+      if (eye && time - culledAt > 0.12) {
+        culledAt = time;
+        cullFar(small, eye.x, eye.z, city.reach);
+      }
       city.signals = signalState(time);
       applySignals(signalMats, city.signals);
       boat.update(dt);

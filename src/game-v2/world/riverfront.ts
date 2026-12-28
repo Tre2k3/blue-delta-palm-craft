@@ -1,9 +1,9 @@
 import * as THREE from "three";
 import type { Hoop } from "../core/types";
 import { groundPatch } from "../gfx/mirror";
-import { photo, relief } from "../gfx/photo";
-import { cropTex, glyphCells, paintMat, tex, wetRoughTex } from "../gfx/tex";
-import { bleachers, buildHq, dressPlaza, floodlight, scoreboard } from "./boards";
+import { photo } from "../gfx/photo";
+import { cropTex, glyphCells, paintMat, tex } from "../gfx/tex";
+import { bleachers, buildHq, dressPlaza, floodlight, scoreboard, type Scoreboard } from "./boards";
 import { addGround } from "./ground";
 import { lotSurface } from "./buildings";
 import {
@@ -52,6 +52,8 @@ export type Riverfront = {
   baitCounter: { x: number; z: number };
   trucks: TruckLot;
   castSpots: { x: number; z: number }[];
+  /** The scoreboard at the 901 Court. */
+  score: Scoreboard;
   ogSpot: { x: number; z: number };
   /** Where Court OG stands, behind his table. */
   ogStand: { x: number; z: number };
@@ -303,28 +305,38 @@ export function buildHoops(
       256,
       160,
       (g, w, h) => {
-        g.fillStyle = "rgba(226,236,244,0.94)";
+        // Clear glass in a steel frame, the square painted white, the court's name across the top.
+        g.clearRect(0, 0, w, h);
+        g.fillStyle = "rgba(190,214,236,0.2)";
         g.fillRect(0, 0, w, h);
-        g.strokeStyle = "#ff4a12";
-        g.lineWidth = 7;
+        g.fillStyle = "rgba(255,255,255,0.12)";
+        g.beginPath();
+        g.moveTo(30, h);
+        g.lineTo(96, 0);
+        g.lineTo(140, 0);
+        g.lineTo(74, h);
+        g.fill();
+        g.strokeStyle = "#e9edf2";
+        g.lineWidth = 9;
         g.strokeRect(4, 4, w - 8, h - 8);
+        g.lineWidth = 6;
         g.strokeRect(w / 2 - 42, h - 76, 84, 62);
-        g.fillStyle = "#101010";
+        g.fillStyle = "#f4f1ea";
         g.textAlign = "center";
         g.font = '900 30px "Bebas Neue", Impact, sans-serif';
         g.fillText(title, w / 2, 40);
-        g.fillStyle = "#1e8a2a";
+        g.fillStyle = "#ffcf5a";
         g.font = "italic 900 17px Georgia, serif";
         g.fillText(sub, w / 2, 64);
       },
       { repeat: false },
     ),
-    roughness: 0.15,
-    metalness: 0.1,
-    emissive: 0xffffff,
-    emissiveIntensity: 0.06,
+    roughness: 0.1,
+    metalness: 0.3,
+    transparent: true,
+    side: THREE.DoubleSide,
+    depthWrite: false,
   });
-  ctx.glow.emissive(board, 0.05, 0.5);
   const netMap = tex(64, 64, (g, w, h) => {
     g.clearRect(0, 0, w, h);
     g.strokeStyle = "rgba(255,255,255,1)";
@@ -353,7 +365,11 @@ export function buildHoops(
       (poleZ + boardZ) / 2,
       MAT.black(),
     );
-    ctx.solid.box(1.86, 1.1, 0.06, cx, 3.44, boardZ + dir * 0.03, board);
+    ctx.flat.wall(1.86, 1.1, cx, 3.44, boardZ + dir * 0.03, board, dir > 0 ? YAW.north : YAW.south);
+    // Its steel edge, and the pad along the bottom.
+    for (const s of [-0.94, 0.94]) ctx.solid.box(0.04, 1.16, 0.07, cx + s, 3.44, boardZ + dir * 0.03, MAT.steel());
+    ctx.solid.box(1.92, 0.04, 0.07, cx, 4.01, boardZ + dir * 0.03, MAT.steel());
+    ctx.solid.box(1.94, 0.1, 0.1, cx, 2.86, boardZ + dir * 0.03, MAT.black());
     ctx.solid.box(0.12, 0.1, 0.4, cx, rimY, rimZ + dir * 0.2, orange);
     const rim = new THREE.Mesh(new THREE.TorusGeometry(0.23, 0.018, 8, 28), orange);
     rim.rotation.x = Math.PI / 2;
@@ -395,16 +411,13 @@ function buildCourt(ctx: BuildCtx) {
   const surface = groundPatch(
     new THREE.MeshStandardMaterial({
       map: photo("court-901", { repeat: false, fill: "#1f4aa0", aniso: 16 }),
-      normalMap: relief("asphalt"),
-      roughnessMap: wetRoughTex(17),
-      roughness: 0.62,
+      roughness: 0.55,
       polygonOffset: true,
       polygonOffsetFactor: -2,
       polygonOffsetUnits: -2,
     }),
-    { wet: 1, macro: 0.16, puddles: 0.55 },
+    { wet: 0.85, macro: 0.14, puddles: 0.55 },
   );
-  surface.normalScale.setScalar(0.5);
   ctx.glow.wetSurface(surface);
   ctx.ground.flat((halfW + 1.6) * 2, (halfL + 1.6) * 2, cx, Y0 + 0.008, cz, surface);
 
@@ -479,7 +492,7 @@ function buildCourt(ctx: BuildCtx) {
   // Banners along the east fence and behind the river hoop.
   for (const z of [-9.6, 0, 9.6]) ctx.flat.wall(5.2, 1.7, fx1 - 0.12, Y0 + 1.15, cz + z, mural(ctx, "court-banner", 0.5), YAW.west);
   for (const x of [-5.4, 5.4]) ctx.flat.wall(4.6, 1.5, cx + x, Y0 + 1.05, fz0 + 0.12, mural(ctx, "court-banner", 0.5), YAW.south);
-  scoreboard(new Frame(ctx, cx, fz0 - 0.6, YAW.south), -6.6, 0, 5.4);
+  const score = scoreboard(new Frame(ctx, cx, fz0 - 0.6, YAW.south), -6.6, 0, 5.4);
 
   // Floodlights on the four corners.
   for (const [lx, lz] of [
@@ -552,6 +565,7 @@ function buildCourt(ctx: BuildCtx) {
     hoops,
     nets,
     rims,
+    score,
     ogSpot: { x: ox, z: fz1 + 2.2 },
     ogStand: { x: ox + 2.35, z: fz1 + 1.15 },
   };

@@ -2,7 +2,7 @@
   --sr-green: #39ff14;
   --sr-gold: #e0b33a;
   --sr-ink: #08090a;
-  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  font-family: "DM Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
   color: #fff;
   user-select: none;
   -webkit-user-select: none;
@@ -10,7 +10,7 @@
 }
 
 .sr-title {
-  font-family: Impact, "Arial Narrow Bold", "Haettenschweiler", "Arial Black", sans-serif;
+  font-family: "Bebas Neue", Impact, "Arial Narrow Bold", "Haettenschweiler", "Arial Black", sans-serif;
   letter-spacing: 0.03em;
   line-height: 1;
   text-transform: uppercase;
@@ -40,6 +40,55 @@
   font-weight: 800;
   font-size: 13px;
   letter-spacing: 0.04em;
+}
+
+/* The HUD off the boards: near-black cards, a hairline of gold or green, small gold capitals over white figures. */
+.sr-card {
+  background: linear-gradient(180deg, rgba(14, 16, 16, 0.92), rgba(7, 9, 9, 0.94));
+  border: 1px solid rgba(224, 179, 58, 0.36);
+  border-radius: 13px;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.4);
+}
+.sr-card-green {
+  border-color: rgba(60, 214, 120, 0.42);
+}
+.sr-label {
+  color: #f0bb3c;
+  font-weight: 700;
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  line-height: 1;
+}
+.sr-figure {
+  color: #fff;
+  font-weight: 500;
+  font-size: 23px;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.sr-prompt {
+  border-color: rgba(224, 179, 58, 0.6);
+  border-radius: 999px;
+}
+.sr-prompt .sr-key {
+  background: #0c0e0e;
+  color: #fff;
+  border: 1px solid rgba(224, 179, 58, 0.55);
+  box-shadow: none;
+  font-size: 13px;
+  min-width: 30px;
+  padding: 5px 9px;
+}
+/* The key list steps aside once it has been read. It is always in the pause menu. */
+.sr-hints {
+  animation: sr-hints 1.2s ease 16s forwards;
+}
+@keyframes sr-hints {
+  to {
+    opacity: 0;
+    transform: translateX(16px);
+  }
 }
 
 .sr-key {

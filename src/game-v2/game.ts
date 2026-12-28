@@ -5,6 +5,7 @@ import { Troupe, type Act, type Stop, type Talker } from "./actors/crowd";
 import { People } from "./actors/people";
 import { Traffic } from "./actors/traffic";
 import { CarModel, Driver, STREET, type DriveTune } from "./actors/vehicle";
+import { Puffs } from "./gfx/puffs";
 import { Fireworks } from "./gfx/fx";
 import { Rain } from "./gfx/rain";
 import {
@@ -497,6 +498,14 @@ export class Game {
   /** How many times each person on the street has been spoken to, so they say something new. */
   private talks = new Map<string, number>();
   private camPos = new THREE.Vector3();
+  /** The point the lens keeps in frame: it trails Benji a little, so he moves and the world does not jerk. */
+  private focus = new THREE.Vector3();
+  private puffs = new Puffs();
+  /**
+   * His jump. `buffer` remembers a press made just before landing, `coyote` one made just after
+   * running off an edge, and `chain` counts quick jumps in a row at a run: the third goes highest.
+   */
+  private hop = { air: false, vy: 0, buffer: 0, coyote: 0, chain: 0, since: 9, held: false, give: 0, turn: 0 };
   private titleSpin = 0;
   /** The opening shot: seconds in, the path of the lens and the path of what it looks at. */
   private intro: {
@@ -772,6 +781,7 @@ export class Game {
     this.benji.place(this.pos.x, this.pos.z);
     this.benji.heading = this.heading;
     (window as unknown as { __GAME__?: Game }).__GAME__ = this;
+    this.scene.add(this.puffs.points);
     this.last = performance.now();
     this.raf = requestAnimationFrame(this.loop);
   }
@@ -2226,6 +2236,7 @@ export class Game {
   }
 
   begin(activity: Activity, mode: Mode) {
+    this.landNow();
     this.activity = activity;
     this.mode = mode;
     this.vel.x = 0;
@@ -2463,6 +2474,7 @@ export class Game {
 
   /** Fade to black, run `swap`, fade back. */
   transition(swap: () => void) {
+    this.landNow();
     if (this.afterFade) return;
     this.fadeTo = 1;
     this.afterFade = swap;
@@ -3046,6 +3058,7 @@ export class Game {
   private fitQuality() {
     const q = this.stage.quality;
     this.sky.reflect = q !== "low";
+    this.city.reach = q === "high" ? 1 : q === "medium" ? 0.75 : 0.5;
     if (this.lite.on !== (q === "low")) this.lite.apply(this.scene, q === "low");
     const size = q === "high" ? 2048 : 1024;
     const shadow = this.sky.sun.shadow;
@@ -3616,6 +3629,7 @@ export class Game {
   }
 
   drive() {
+    this.landNow();
     this.mode = "drive";
     this.benji.visible = false;
     this.camYaw = this.driver.heading;
@@ -3786,7 +3800,8 @@ export class Game {
     const m = this.input.move();
     const talking = this.fadeTo > 0;
     const run = this.input.down("run");
-    const top = (run ? 8.4 : 4.8) * (this.wearing("blue_901") ? 1.15 : 1);
+    const inside = !!this.room;
+    const top = (run ? (inside ? 7.4 : 11.2) : inside ? 5 : 7) * (this.wearing("blue_901") ? 1.12 : 1);
     const look = this.input.takeLook();
     if (look !== 0) {
       this.camYaw = wrapAngle(this.camYaw - look);
@@ -3794,14 +3809,27 @@ export class Game {
     } else this.lookIdle += dt;
     // A and D swing the camera as well as strafing, so holding one walks an arc that way.
     if (!talking && m.y > -0.3 && Math.abs(m.x) > 0.1)
-      this.camYaw = wrapAngle(this.camYaw - m.x * 1.55 * dt);
+      this.camYaw = wrapAngle(this.camYaw - m.x * 1.45 * dt);
     const fx = Math.sin(this.camYaw);
     const fz = Math.cos(this.camYaw);
     const wx = talking ? 0 : (fx * m.y - fz * m.x) * top;
     const wz = talking ? 0 : (fz * m.y + fx * m.x) * top;
-    const k = damp(12, dt);
+    const hop = this.hop;
+    const pace = Math.hypot(this.vel.x, this.vel.z);
+    const want = Math.hypot(wx, wz);
+    // Thrown into reverse at a run he plants a foot and digs in before he goes the other way.
+    const against = pace > 5 && want > 1 && (this.vel.x * wx + this.vel.z * wz) / (pace * want) < -0.25;
+    hop.turn -= dt;
+    if (against && !hop.air && hop.turn <= 0) {
+      hop.turn = 0.35;
+      this.sound.skid(0.35);
+      this.puffs.kick(this.pos.x, this.benji.group.position.y, this.pos.z, 7, 1.5, this.vel.x / pace, this.vel.z / pace);
+    }
+    // Quick off the mark, quicker to stop; in the air he can lean but not turn on a coin.
+    const k = damp(hop.air ? 5 : against ? 15 : want > pace ? 13 : 17, dt);
     this.vel.x += (wx - this.vel.x) * k;
     this.vel.z += (wz - this.vel.z) * k;
+    this.runHop(dt, talking, pace);
     this.pos.x += this.vel.x * dt;
     this.pos.z += this.vel.z * dt;
     pushOut(this.pos, 0.36, this.solids);
@@ -3817,13 +3845,14 @@ export class Game {
       if (n.place === this.place) pushCircle(this.pos, 0.36, n.x, n.z, 0.4);
     const speed = Math.hypot(this.vel.x, this.vel.z);
     if (speed > 0.4)
-      this.heading = dampAngle(this.heading, Math.atan2(this.vel.x, this.vel.z), damp(14, dt));
+      this.heading = dampAngle(this.heading, Math.atan2(this.vel.x, this.vel.z), damp(20, dt));
     this.benji.speed = speed;
-    if (speed > 1) {
-      this.stepClock += (speed * dt) / 0.82;
+    if (speed > 1 && !hop.air) {
+      this.stepClock += (speed * dt) / (speed > 8 ? 1.5 : 1.05);
       if (this.stepClock >= 1) {
         this.stepClock -= 1;
         this.sound.step();
+        if (speed > 9) this.puffs.kick(this.pos.x, this.benji.group.position.y, this.pos.z, 2, 0.5, -this.vel.x / speed, -this.vel.z / speed);
       }
     }
     this.live.speed = 0;
@@ -3867,6 +3896,66 @@ export class Game {
     this.chase(dt);
   }
 
+  /** Space, or X on a pad: hold for a full jump, tap for a hop. Three in a row at a run and the last one flies. */
+  private runHop(dt: number, talking: boolean, pace: number) {
+    const hop = this.hop;
+    const b = this.benji;
+    const down = this.input.down("action");
+    hop.buffer = this.input.hit("action") && !talking ? 0.13 : hop.buffer - dt;
+    hop.since += dt;
+    if (!hop.air) hop.coyote = 0.1;
+    else hop.coyote -= dt;
+    if (hop.buffer > 0 && hop.coyote > 0) {
+      hop.chain = hop.since < 0.24 && pace > 5 ? (hop.chain % 3) + 1 : 1;
+      hop.vy = [7.6, 7.6, 8.7, 10.4][hop.chain]!;
+      hop.air = true;
+      hop.held = true;
+      hop.buffer = hop.coyote = 0;
+      hop.give = -0.14;
+      this.sound.whoosh();
+      this.puffs.kick(this.pos.x, b.group.position.y, this.pos.z, 5, 0.9);
+      if (hop.chain === 3) {
+        // The big one: an arm up at the top of it, where he has a drawing for that.
+        this.sound.cheer();
+        this.cheer(this.pos.x, this.pos.z, 9, 1);
+      }
+    }
+    if (hop.air) {
+      if (!down) hop.held = false;
+      const g = hop.vy > 0 ? (hop.held ? 21 : 40) : 31;
+      hop.vy -= g * dt;
+      b.lift += hop.vy * dt;
+      if (b.lift <= 0) {
+        const hard = Math.min(1, -hop.vy / 12);
+        b.lift = 0;
+        hop.air = false;
+        hop.vy = 0;
+        hop.since = 0;
+        hop.give = 0.1 + hard * 0.12;
+        this.sound.step();
+        this.input.rumble(0.18 * hard, 60);
+        this.puffs.kick(this.pos.x, b.group.position.y, this.pos.z, 8, 1 + hard);
+      }
+    }
+    if (hop.chain === 3 && hop.air && b.has("dunk")) b.pose = "dunk";
+    else if (b.pose === "dunk") b.pose = null;
+    hop.give += (0 - hop.give) * damp(11, dt);
+    b.squash = hop.give;
+    b.airborne = hop.air;
+  }
+
+  /** Back on his feet, whatever he was in the middle of. */
+  private landNow() {
+    const hop = this.hop;
+    hop.air = false;
+    hop.vy = hop.buffer = hop.give = 0;
+    hop.chain = 0;
+    this.benji.lift = 0;
+    this.benji.squash = 0;
+    this.benji.airborne = false;
+    if (this.benji.pose === "dunk") this.benji.pose = null;
+  }
+
   /** Third-person camera on foot. Shortens its boom rather than look through a wall. */
   chase(dt: number, snap = false) {
     const room = this.room;
@@ -3875,8 +3964,21 @@ export class Game {
     const want = room ? room.boom * Math.min(1, v.boom / 6.4) : v.boom;
     const fx = Math.sin(this.camYaw);
     const fz = Math.cos(this.camYaw);
-    const tx = this.pos.x;
-    const tz = this.pos.z;
+    // The lens looks at a point that trails him slightly and leads him slightly: he has room to move
+    // in the frame, and it settles instead of stopping dead.
+    const lead = room ? 0 : 0.11;
+    const gx = this.pos.x + this.vel.x * lead;
+    const gz = this.pos.z + this.vel.z * lead;
+    const ground = room ? room.floorY : this.benji.group.position.y;
+    if (snap || Math.hypot(this.focus.x - this.pos.x, this.focus.z - this.pos.z) > 4) this.focus.set(this.pos.x, ground, this.pos.z);
+    else {
+      this.focus.x += (gx - this.focus.x) * damp(13, dt);
+      this.focus.z += (gz - this.focus.z) * damp(13, dt);
+      // Up a curb smoothly, and only part of the way up with a jump.
+      this.focus.y += (ground + this.benji.lift * 0.42 - this.focus.y) * damp(9, dt);
+    }
+    const tx = this.focus.x;
+    const tz = this.focus.z;
     let t = sight(tx, tz, tx - fx * want, tz - fz * want, this.solids, 0.35);
     if (room) {
       // Keep the lens inside the room.
@@ -3906,18 +4008,19 @@ export class Game {
     this.boom = snap || goal < this.boom ? goal : this.boom + (goal - this.boom) * damp(3, dt);
     // Squeezed against a wall: go up and look down instead of sitting in his hair.
     const near = 1 - this.boom / want;
-    const y0 = (room ? room.floorY : this.benji.group.position.y) + 1.25;
+    const y0 = this.focus.y + 1.25;
     _v.set(
       tx - fx * this.boom,
       y0 + (room ? Math.min(0.95, v.up) : v.up) + near * (room ? 1.3 : 1.7),
       tz - fz * this.boom,
     );
     if (snap) this.camera.position.copy(_v);
-    else this.camera.position.lerp(_v, damp(14, dt));
+    else this.camera.position.lerp(_v, damp(18, dt));
     // Indoors the lens looks more level, so the walls are in the picture and not just the floor.
     _look.set(tx + fx * 1.5, y0 + (room ? 0.5 : 0.25), tz + fz * 1.5);
     this.camera.lookAt(_look);
-    const fov = room ? 52 : 46;
+    // The frame opens up a little when he runs.
+    const fov = room ? 52 : 46 + clamp((this.benji.speed - 6) * 1.25, 0, 7);
     if (Math.abs(this.camera.fov - fov) > 0.05) {
       this.camera.fov += (fov - this.camera.fov) * damp(5, dt);
       this.camera.updateProjectionMatrix();
@@ -4054,7 +4157,21 @@ export class Game {
     }
     this.benji.place(this.pos.x, this.pos.z);
     this.benji.heading = this.heading;
+    if (this.mode !== "walk" && (this.hop.air || this.benji.squash !== 0)) {
+      this.hop.air = false;
+      this.hop.give = 0;
+      this.benji.squash = 0;
+      this.benji.airborne = false;
+    }
     this.benji.update(paused ? 0 : dt, cam, this.tint, this.floorY);
+    this.puffs.update(paused ? 0 : dt, this.tint, this.stage.renderer.domElement.height);
+    // On foot outdoors, whatever comes between the lens and Benji close up (a lamp post, a branch,
+    // somebody's back) is cut away instead of filling the screen.
+    const nearCut = this.mode === "walk" && !this.room && !this.activity && !this.intro && this.overlay !== "photo" ? clamp(this.boom * 0.36, 0.3, 2.3) : 0.3;
+    if (Math.abs(this.camera.near - nearCut) > 0.02) {
+      this.camera.near = nearCut;
+      this.camera.updateProjectionMatrix();
+    }
     const speaker = this.dialogue[0]?.who;
     // The regulars on the rec grounds, and the paddle wheel on the sixth, whether or not anyone is playing.
     if (!this.room) {
@@ -4222,7 +4339,10 @@ export class Game {
       if (this.mode !== "drive" && this.mode !== "race") this.car.lamps(0.1, 0.3);
       this.stage.renderer.toneMappingExposure = look.exposure;
       this.stage.setBloom(look.bloom + wx.wet * 0.1);
-      this.stage.setWet(Math.min(1.2, look.wet + wx.wet * 0.7));
+      const wet = Math.min(1.2, look.wet + wx.wet * 0.7);
+      this.stage.setWet(wet);
+      // Where the mirror pass already shows the lamps, their streaks only fill in the ones off screen.
+      this.city.streaks.update(look.lights, wet, this.stage.quality === "low" ? 1 : 0.45);
     } else {
       const r = this.room!;
       this.sky.hemi.color.setHex(r.ambient.sky);
@@ -4289,7 +4409,7 @@ export class Game {
     if (this.skip === 0 && draw && !this.webOn) {
       this.lite.sync(
         this.sky.look.hemiSky,
-        this.room ? 0.06 : 0.3 * this.sky.look.hemiPower + 0.05,
+        this.room ? 0.06 : 0.13 * this.sky.look.hemiPower + 0.03,
       );
       this.stage.render();
     }
@@ -4383,6 +4503,7 @@ export class Game {
         : [
             ["W A S D", "Move"],
             ["Shift", "Run"],
+            ["Space", "Jump: three quick ones at a run"],
             ["E", "Interact"],
             ["M", "Map"],
             ["C", "Change view"],
@@ -4408,6 +4529,7 @@ export class Game {
         : districtAt(this.pos.x, this.pos.z),
       street: this.room ? "" : nearestStreet(this.pos.x, this.pos.z),
       phase: this.sky.phase,
+      clock: this.sky.watch(),
       rain: this.weather.want > 0,
       ride: s.ride,
       rides: s.rides,

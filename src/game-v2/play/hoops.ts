@@ -49,6 +49,8 @@ const RIVALS = [
   { name: "Ace", skill: 0.8, height: 1.84, line: "They call me Ace for a reason." },
 ];
 /** How fast the other player gets to a spot, m/s. */
+/** How long one dribble move takes. */
+const MOVE_TIME = 0.34;
 const RIVAL_PACE = 5.2;
 /** Seconds the other player is off the floor when he takes it to the rim. */
 const DRIVE_AIR = 0.62;
@@ -61,6 +63,7 @@ const DRIVE_AIR = 0.62;
 export class Hoops implements Activity {
   hints: [string, string][] = [
     ["W A S D", "Move"],
+    ["Shift", "Dribble move: chain them to get open"],
     ["Hold Space", "Charge the shot"],
     ["Release", "In the green"],
     ["Space", "On his shot: jump to block it"],
@@ -110,6 +113,16 @@ export class Hoops implements Activity {
   private netKick = 0;
   private jump = 0;
   private dribble = 0;
+  /** Which hand the ball is in, 1 right and -1 left, and the move that is taking it to the other one. */
+  private side: 1 | -1 = 1;
+  private move = { kind: "" as "" | "cross" | "legs" | "back", t: 0, from: 1 as 1 | -1 };
+  /** Moves strung together, and how long since the last. */
+  private combo = 0;
+  private sinceMove = 9;
+  /** Seconds he is still open for: the green is wider while it lasts. */
+  private open = 0;
+  /** The defender is off his feet for this long. */
+  private stumble = 0;
   private spot = { x: 0, z: 0 };
   private lastRim = 0;
   private tick = 0;
@@ -232,6 +245,10 @@ export class Hoops implements Activity {
     this.charge = 0;
     this.charging = false;
     this.cool = 0.4;
+    this.move.kind = "";
+    this.combo = 0;
+    this.open = this.stumble = 0;
+    this.side = 1;
     this.tick = 10;
     this.dunk.on = false;
     this.drive.on = false;
@@ -342,6 +359,7 @@ export class Hoops implements Activity {
     let half = lerp(0.092, 0.052, clamp((d - 2) / 7, 0, 1));
     if (this.g.wearing("sackrow_11")) half *= 1.3;
     if (this.streak >= 3) half *= 1.15;
+    if (this.open > 0) half *= 1.32;
     return { lo: 0.8 - half, hi: 0.8 + half, half };
   }
 
@@ -681,6 +699,63 @@ export class Hoops implements Activity {
     }
   }
 
+  /**
+   * Ball handling. Shift (RB on a pad) puts it through his legs when he is stood still, across his
+   * body when he is going sideways and round his back when he is backing up. Every move pushes him
+   * the way the ball went. String them together and the man on him loses his feet.
+   */
+  private handle(dt: number, m: { x: number; y: number }, fx: number, fz: number) {
+    const g = this.g;
+    const mv = this.move;
+    this.sinceMove += dt;
+    this.open = Math.max(0, this.open - dt);
+    this.stumble = Math.max(0, this.stumble - dt);
+    if (this.sinceMove > 1.1) this.combo = 0;
+    const has = !this.over && !this.charging && !this.dunk.on && this.jump === 0 && this.cool <= 0 && (this.kind !== "versus" || this.turn === "you");
+    if (mv.kind) {
+      const was = mv.t;
+      mv.t += dt;
+      if (was < MOVE_TIME / 2 && mv.t >= MOVE_TIME / 2) g.sound.bounce(0.75);
+      // Shoulders dip toward the ball and come back.
+      g.benji.tilt = -mv.from * Math.sin(Math.min(1, mv.t / MOVE_TIME) * Math.PI) * (mv.kind === "legs" ? 0.07 : 0.14);
+      if (mv.t >= MOVE_TIME || !has) {
+        mv.kind = "";
+        this.side = mv.from === 1 ? -1 : 1;
+        this.dribble = Math.PI / 2;
+        g.benji.tilt = 0;
+      }
+      return;
+    }
+    if (!has || !g.input.hit("run")) return;
+    const kind = Math.abs(m.x) > 0.35 ? "cross" : m.y < -0.35 ? "back" : "legs";
+    mv.kind = kind;
+    mv.t = 0;
+    mv.from = this.side;
+    this.combo = this.combo + 1;
+    this.sinceMove = 0;
+    this.started = true;
+    // Right of him is (-fz, fx); the ball leaves that hand and he goes with it.
+    const way = -this.side;
+    const push = kind === "legs" ? 1.6 : 4.6;
+    g.vel.x += -fz * way * push + (kind === "back" ? -fx * 2.4 : 0);
+    g.vel.z += fx * way * push + (kind === "back" ? -fz * 2.4 : 0);
+    g.sound.whoosh();
+    g.input.rumble(0.16, 50);
+    const r = this.rival;
+    const near = this.kind === "versus" && !!r.card && Math.hypot(g.pos.x - r.x, g.pos.z - r.z) < 4;
+    const broke = this.combo >= 3 || (near && this.combo === 2 && Math.random() < 0.4);
+    if (broke) {
+      this.open = 2.2;
+      this.combo = 0;
+      if (near) this.stumble = 1.3;
+      g.sound.cheer();
+      g.cheer(g.pos.x, g.pos.z, 14, 1.4);
+      g.stage.setPunch(0.35);
+      this.say(near ? "ANKLES! WIDE OPEN" : "HANDLES! WIDE OPEN", 1.5);
+    } else if (this.combo === 1 || kind !== "cross")
+      this.say(kind === "legs" ? "Between the legs" : kind === "cross" ? "Crossover" : "Behind the back", 0.8);
+  }
+
   update(dt: number) {
     const g = this.g;
     const h = this.hoop;
@@ -737,6 +812,7 @@ export class Hoops implements Activity {
         g.pos.z = this.spot.z + (oz / od) * 1;
       }
     }
+    this.handle(dt, m, fx, fz);
     // He faces the rim, except on defence, when he faces the man with the ball.
     const guarding = this.kind === "versus" && this.turn === "rival" && this.rival.card;
     g.heading = guarding
@@ -913,6 +989,10 @@ export class Hoops implements Activity {
         rc.pose = "dunk";
         rc.heading = Math.atan2(h.x - r.x, h.z - 0.4 - r.z);
       }
+      // Crossed up: he sits down on the way he was leaning.
+      const down = Math.min(1, this.stumble * 2.4) * Math.min(1, (1.3 - this.stumble) * 6);
+      rc.tilt = this.stumble > 0 ? down * 0.62 : 0;
+      rc.squash = this.stumble > 0 ? down * 0.16 : 0;
       rc.update(dt, g.camera.position, g.tint, FLOOR);
     }
     if (this.dunk.on) {
@@ -930,17 +1010,32 @@ export class Hoops implements Activity {
         g.pos.z + rz * 0.12 + fz * 0.2,
       );
     } else {
-      this.hand.position.set(
-        g.pos.x + rx * 0.42 + fx * 0.18,
-        FLOOR + BALL_R + bounce * 0.78,
-        g.pos.z + rz * 0.42 + fz * 0.18,
-      );
-      if (
-        bounce < 0.08 &&
-        this.hand.visible &&
-        Math.sin(this.dribble) * Math.sin(this.dribble - 0.3) < 0
-      )
-        g.sound.bounce(0.35);
+      const mv = this.move;
+      if (mv.kind) {
+        // One hard bounce from hand to hand: in front of him, between his feet, or round his back.
+        const u = Math.min(1, mv.t / MOVE_TIME);
+        const across = Math.cos(u * Math.PI) * mv.from;
+        const drop = Math.abs(Math.cos(u * Math.PI));
+        const mid = Math.sin(u * Math.PI);
+        const depth = mv.kind === "cross" ? 0.16 + mid * 0.3 : mv.kind === "legs" ? 0.2 - u * 0.36 : 0.16 - mid * 0.52;
+        this.hand.position.set(
+          g.pos.x + rx * 0.44 * across + fx * depth,
+          FLOOR + BALL_R + drop * drop * 0.66,
+          g.pos.z + rz * 0.44 * across + fz * depth,
+        );
+      } else {
+        this.hand.position.set(
+          g.pos.x + rx * 0.42 * this.side + fx * 0.18,
+          FLOOR + BALL_R + bounce * 0.78,
+          g.pos.z + rz * 0.42 * this.side + fz * 0.18,
+        );
+        if (
+          bounce < 0.08 &&
+          this.hand.visible &&
+          Math.sin(this.dribble) * Math.sin(this.dribble - 0.3) < 0
+        )
+          g.sound.bounce(0.35);
+      }
     }
     this.hand.rotation.x -= dt * 6;
 
@@ -1191,6 +1286,8 @@ export class Hoops implements Activity {
 
   private leave() {
     const g = this.g;
+    g.benji.tilt = 0;
+    this.move.kind = "";
     this.group.visible = false;
     if (this.rival.card) this.rival.card.visible = false;
     g.benji.lift = 0;
@@ -1206,6 +1303,13 @@ export class Hoops implements Activity {
   }
 
   hud(h: HudState) {
+    // The board at the 901 Court keeps the same score.
+    if (this.court === COURT)
+      this.g.city.anchors.score.set(
+        this.score,
+        this.kind === "versus" ? this.rival.score : 0,
+        this.kind === "versus" ? `TO ${TO}` : `0:${String(Math.max(0, Math.ceil(this.left))).padStart(2, "0")}`,
+      );
     const d = Math.hypot(this.hoop.x - this.g.pos.x, this.hoop.z - this.g.pos.z);
     const onSpot = Math.hypot(this.g.pos.x - this.spot.x, this.g.pos.z - this.spot.z) < 1.15;
     h.hoops = {

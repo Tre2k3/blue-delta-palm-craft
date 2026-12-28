@@ -133,6 +133,10 @@ export class Card {
   speed = 0;
   /** Extra lift above the ground (jumps, trampolines). */
   lift = 0;
+  /** Give in the body: above 0 squashed by a landing, below 0 stretched by a leap. */
+  squash = 0;
+  /** Off the ground: the legs hold the stride they left in. */
+  airborne = false;
   pose: string | null = null;
   /** Lean of the whole drawing about the soles, radians, as the lens sees it: on a swing, down a slide. */
   tilt = 0;
@@ -256,7 +260,7 @@ export class Card {
 
     const moving = this.speed > 0.35;
     // A step every 0.82 m, and never more than a runner's legs can manage.
-    if (moving) this.phase += Math.min(this.speed / 0.82, 3.4) * dt;
+    if (moving && !this.airborne) this.phase += Math.min(this.speed / 0.95, 5.2) * dt;
     this.idle += dt;
     let src = this.art[view] ?? this.art.front;
     const strides = this.art.walk?.[view];
@@ -272,9 +276,9 @@ export class Card {
               : undefined))
           : undefined;
     if (posed) src = posed;
-    else if (moving && strides?.length) {
+    else if ((moving || this.airborne) && strides?.length) {
       // Alternate the standing drawing with each stride frame: stand, step, stand, step.
-      const slot = Math.floor(this.phase * 2) % (strides.length * 2);
+      const slot = this.airborne ? 1 : Math.floor(this.phase * 2) % (strides.length * 2);
       if (slot % 2 === 1) src = strides[(slot - 1) / 2]!;
     }
     if (src !== this.current) {
@@ -284,7 +288,7 @@ export class Card {
     }
     const img = this.mat.map?.image as { width?: number; height?: number } | undefined;
     const aspect = img?.width && img?.height ? img.width / img.height : 0.4;
-    const step = moving ? Math.abs(Math.sin(this.phase * Math.PI)) : 0;
+    const step = moving && !this.airborne ? Math.abs(Math.sin(this.phase * Math.PI)) : 0;
     const breathe = moving ? 0 : Math.sin(this.idle * 1.6) * 0.006;
     // About 95 beats a minute: dip on the beat, sway across two.
     const bop =
@@ -295,12 +299,12 @@ export class Card {
       bop > 0 || (!moving && this.groove >= 0) ? Math.sin(this.groove * Math.PI * 1.58) * 0.05 : 0;
     const h =
       this.height * (this.art.scale?.[src] ?? 1) * (1 + breathe - step * 0.012 - bop * 0.035);
-    this.mesh.scale.set(h * aspect, h, 1);
+    this.mesh.scale.set(h * aspect * (1 + this.squash * 0.7), h * (1 - this.squash), 1);
     this.mesh.position.y = this.lift + step * 0.055;
     this.mesh.rotation.set(
       0,
       toCam - g.rotation.y,
-      (moving ? Math.sin(this.phase * Math.PI) * 0.035 : Math.sin(this.idle * 1.3) * 0.008 + sway) +
+      (moving && !this.airborne ? Math.sin(this.phase * Math.PI) * 0.035 : Math.sin(this.idle * 1.3) * 0.008 + sway) +
         this.tilt,
     );
     // Pull the card a touch toward the lens so a curb never clips the shoes.

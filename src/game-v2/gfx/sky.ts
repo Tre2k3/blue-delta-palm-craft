@@ -41,6 +41,7 @@ export type Look = {
 
 const c = (hex: number) => new THREE.Color(hex);
 const _wash = new THREE.Color();
+const _soft = new THREE.Color(0.86, 0.78, 0.72);
 const _white = new THREE.Color(0.8, 0.85, 1);
 const dir = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z).normalize();
 
@@ -159,6 +160,7 @@ export const LOOKS: Record<Phase, Look> = {
 
 export const PHASES: Phase[] = ["golden", "dusk", "night", "day"];
 const PHASE_SECONDS: Record<Phase, number> = { golden: 260, dusk: 170, night: 280, day: 260 };
+const HOURS: Record<Phase, [number, number]> = { golden: [17.6, 19.2], dusk: [19.2, 20.5], night: [20.5, 30.2], day: [6.2, 17.6] };
 const BLEND_SECONDS = 9;
 
 function mixLook(a: Look, b: Look, t: number, out: Look) {
@@ -244,6 +246,9 @@ void main() {
   }
   if (d.y < 0.0) col = mix(col, uHorizon * 0.55, clamp(-d.y * 6.0, 0.0, 1.0));
   gl_FragColor = vec4(col, 1.0);
+  // Drawn straight to the screen on the lightest setting: it needs the same finish as everything else.
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
 }`;
 
 export class Sky {
@@ -350,6 +355,14 @@ export class Sky {
     if (instant) this.from = cloneLook(LOOKS[phase]);
   }
 
+  /** The time of day as a watch shows it: each phase is a stretch of the real clock. */
+  watch() {
+    const [from, to] = HOURS[this.phase];
+    const h = (from + (to - from) * Math.min(1, this.clock / PHASE_SECONDS[this.phase])) % 24;
+    const m = Math.floor((h % 1) * 60);
+    return `${Math.floor(h) % 12 || 12}:${String(m).padStart(2, "0")} ${h >= 12 ? "PM" : "AM"}`;
+  }
+
   next() {
     this.setPhase(PHASES[(PHASES.indexOf(this.phase) + 1) % PHASES.length]!);
   }
@@ -410,6 +423,9 @@ export class Sky {
     if (!this.reflect) {
       // No sky reflections on the lightest setting: the sky light stands in for them.
       if (this.scene.environment) this.scene.environment = null;
+      // Less coloured than the richer levels' fill, which has the sky's own reflections to balance it.
+      this.hemi.color.lerp(_soft, 0.42);
+      this.hemi.groundColor.lerp(_soft, 0.16);
       this.hemi.intensity = l.hemiPower + l.env * 2.6;
     } else {
       const env = t > 0.5 || !this.scene.environment ? this.envs[this.phase] : undefined;

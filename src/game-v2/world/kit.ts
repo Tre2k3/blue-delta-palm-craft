@@ -235,7 +235,7 @@ export function storefront(ctx: BuildCtx, seed: number, accent: string, dark = f
 export function neon(ctx: BuildCtx, text: string, color: string, opts: Parameters<typeof neonTex>[2] = {}) {
   return once(`neon:${text}:${color}:${JSON.stringify(opts)}`, () => {
     const mat = new THREE.MeshBasicMaterial({ map: neonTex(text, color, opts), toneMapped: false });
-    ctx.glow.basic(mat, 0.8, 1.7);
+    ctx.glow.basic(mat, 0.75, 1.35);
     return mat;
   });
 }

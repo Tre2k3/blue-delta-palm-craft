@@ -363,6 +363,8 @@ export type HudState = {
   district: string;
   street: string;
   phase: "golden" | "dusk" | "night" | "day";
+  /** The time in the city, as a watch would show it. */
+  clock: string;
   /** Rain is on its way or coming down. */
   rain: boolean;
   /** The car he drives and the ones he owns, by id. */

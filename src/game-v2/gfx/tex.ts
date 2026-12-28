@@ -521,10 +521,9 @@ export function neonTex(text: string, color: string, opts: { sub?: string; w?: n
         g.fillText(text, W / 2, y);
       }
       g.shadowBlur = 0;
-      const pale = new THREE.Color(color).lerp(new THREE.Color(1, 1, 1), 0.5);
-      g.strokeStyle = `#${pale.getHexString()}`;
-      g.lineWidth = Math.max(1.4, H * 0.013);
-      g.strokeText(text, W / 2, y);
+      const pale = new THREE.Color(color).lerp(new THREE.Color(1, 1, 1), 0.42);
+      g.fillStyle = `#${pale.getHexString()}`;
+      g.fillText(text, W / 2, y);
       if (opts.sub) {
         fitText(g, opts.sub, W - 60, H * 0.2, '700 %px "DM Sans", Arial, sans-serif');
         g.shadowColor = "#ffffff";

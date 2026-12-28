@@ -112,6 +112,7 @@ export function Hud({ game, hud }: { game: Game; hud: HudState }) {
   const sweet = useRef<HTMLDivElement>(null);
   const aim = useRef<HTMLDivElement>(null);
   const tension = useRef<HTMLDivElement>(null);
+  const goal = useRef<HTMLSpanElement>(null);
   const speed = useRef<HTMLSpanElement>(null);
   const drift = useRef<HTMLDivElement>(null);
   const nitro = useRef<HTMLDivElement>(null);
@@ -150,6 +151,7 @@ export function Hud({ game, hud }: { game: Game; hud: HudState }) {
       tension.current.style.width = `${Math.min(1, l.tension) * 100}%`;
       tension.current.style.background = l.tension > 0.8 ? "#ff3b3b" : l.tension > 0.55 ? "#ffd23a" : "#39ff14";
     }
+    if (goal.current) goal.current.textContent = l.markOn ? `${Math.round(l.markDist)} m` : "";
     if (speed.current) speed.current.textContent = String(Math.round(l.speed));
     if (drift.current) {
       drift.current.style.display = l.drift > 0 ? "block" : "none";
@@ -264,50 +266,59 @@ export function Hud({ game, hud }: { game: Game; hud: HudState }) {
 
           {/* Money and name. */}
           <div className="absolute left-3 top-3 z-20 flex flex-col items-start gap-1.5 sm:left-4 sm:top-4">
-            <div className="flex flex-wrap gap-1.5">
-              <span className="sr-chip">
-                <span className="text-[#39ff14]">$</span>
-                {hud.dollars.toLocaleString()}
-              </span>
-              <span className="sr-chip">
-                <img data-badge src={hud.rank.badge} alt="" draggable={false} className="-my-1.5 -ml-1.5 h-7 w-7" />
-                {hud.respect}
-                <span className="hidden text-[10px] font-bold uppercase text-white/50 sm:inline">{hud.rank.name}</span>
-              </span>
+            <div className="flex flex-wrap items-stretch gap-2">
+              <div className="sr-card px-3 pb-2 pt-2.5 sm:px-3.5">
+                <div className="sr-label">Sackdollars</div>
+                <div className="sr-figure mt-1.5">${hud.dollars.toLocaleString()}</div>
+              </div>
+              <div className="sr-card flex items-center gap-2.5 px-3 pb-2 pt-2.5 sm:px-3.5">
+                <div>
+                  <div className="sr-label">Respect</div>
+                  <div className="sr-figure mt-1.5">{hud.respect}</div>
+                </div>
+                <div className="flex flex-col items-center">
+                  <img data-badge src={hud.rank.badge} alt="" draggable={false} className="h-7 w-7" />
+                  <span className="mt-0.5 hidden whitespace-nowrap text-[9px] font-bold uppercase tracking-wide text-white/55 sm:inline">{hud.rank.name}</span>
+                </div>
+              </div>
               {(hud.tickets > 0 || hud.place === "fun") && (
-                <span className="sr-chip">
-                  <span className="text-[#ffd23a]">🎟</span>
-                  {hud.tickets}
-                </span>
+                <div className="sr-card px-3 pb-2 pt-2.5 sm:px-3.5">
+                  <div className="sr-label">Tickets</div>
+                  <div className="sr-figure mt-1.5">{hud.tickets}</div>
+                </div>
               )}
             </div>
+            {!activity && (
+              <span className="sr-card sr-card-green hidden items-center gap-2.5 whitespace-nowrap !rounded-full px-3.5 py-1.5 text-[14px] font-medium md:inline-flex">
+                <span className="h-2.5 w-2.5 rounded-full bg-[#1fdc5a] shadow-[0_0_8px_#1fdc5a]" />
+                {hud.district}
+                {hud.street && <span className="text-white/70">- {hud.street}</span>}
+                <span className="pl-1 text-white/55" title={PHASE_LABEL[hud.phase]}>{hud.clock}</span>
+              </span>
+            )}
             {hud.buff && <span className="sr-chip !py-1 !text-[11px] !text-[#39ff14]">{hud.buff}</span>}
             {touch && outdoors && !activity && <canvas ref={mini} width={150} height={150} className="mt-1 h-[104px] w-[104px] rounded-xl border border-white/20 opacity-90" />}
           </div>
 
-          {/* Where you are. */}
-          <div className="absolute left-1/2 top-3 z-20 hidden -translate-x-1/2 sm:top-4 md:block">
-            {!activity && (
-              <span className="sr-chip whitespace-nowrap">
-                <span className="text-[#39ff14]">◆</span>
-                {hud.district.toUpperCase()}
-                {hud.street && <span className="hidden text-white/55 sm:inline">· {hud.street}</span>}
-                {outdoors && <span className="hidden text-[10px] text-[#f4d77a] md:inline">{PHASE_LABEL[hud.phase]}</span>}
-              </span>
-            )}
-          </div>
-
           {/* Mission. */}
           {hud.mission && !activity && (
-            <div className="sr-panel absolute right-3 top-3 z-20 w-[min(46vw,300px)] p-3 sm:right-4 sm:top-4">
-              <div className="flex items-center justify-between text-[10px] font-black uppercase tracking-widest text-[#39ff14]">
+            <div className="sr-card sr-card-green absolute right-3 top-3 z-20 w-[min(46vw,400px)] px-3.5 py-3 sm:right-4 sm:top-4">
+              <div className="flex items-center justify-between gap-3 text-[11px] font-bold uppercase tracking-[0.13em] text-[#1fdc5a]">
                 <span>{hud.mission.chapter}</span>
-                <span className="text-white/45">
-                  {hud.mission.index}/{hud.mission.total}
+                <span className="flex items-center gap-[3px]" aria-label={`${hud.mission.index} of ${hud.mission.total}`}>
+                  {Array.from({ length: hud.mission.total }, (_, i) => (
+                    <span key={i} className={`hidden h-1.5 rounded-full sm:block ${i + 1 === hud.mission!.index ? "w-4 bg-[#f0bb3c]" : i + 1 < hud.mission!.index ? "w-1.5 bg-[#1fdc5a]" : "w-1.5 bg-white/20"}`} />
+                  ))}
+                  <span className="ml-1.5 text-white/45">
+                    {hud.mission.index}/{hud.mission.total}
+                  </span>
                 </span>
               </div>
-              <div className="sr-title mt-1 text-lg text-white sm:text-xl">{hud.mission.title}</div>
-              <div className="mt-1 text-[11px] leading-snug text-white/70 sm:text-xs">{hud.mission.detail}</div>
+              <div className="mt-1.5 text-[15px] font-medium leading-tight text-white sm:text-[17px]">{hud.mission.title}</div>
+              <div className="mt-1 flex items-end justify-between gap-3">
+                <div className="text-[11px] leading-snug text-white/60 sm:text-[12.5px]">{hud.mission.detail}</div>
+                <span ref={goal} className="shrink-0 whitespace-nowrap text-[12px] font-bold uppercase text-[#1fdc5a]" />
+              </div>
             </div>
           )}
 
@@ -316,9 +327,14 @@ export function Hud({ game, hud }: { game: Game; hud: HudState }) {
           {/* Corner map. */}
           {!touch && outdoors && !hud.hoops && !hud.fish && (
             <div className="absolute bottom-4 left-4 z-20">
-              <canvas ref={mini} width={190} height={190} className="h-[168px] w-[168px] rounded-2xl border-2 border-white/20 shadow-xl" />
-              <div className="mt-1 text-center text-[10px] font-bold text-white/50">
-                <span className="sr-key mr-1">{hud.pad ? "Y" : "M"}</span>Map
+              <div className="sr-card px-3 pb-2 pt-2.5">
+                <div className="mb-2 flex items-center justify-between">
+                  <span className="sr-label !text-[12px]">Memphis</span>
+                  <span className="text-[10px] font-bold text-white/45">
+                    {hud.pad ? "Y" : "M"}: map
+                  </span>
+                </div>
+                <canvas ref={mini} width={220} height={190} className="h-[166px] w-[192px] rounded-md" />
               </div>
             </div>
           )}
@@ -371,7 +387,7 @@ export function Hud({ game, hud }: { game: Game; hud: HudState }) {
               </div>
             )}
             {hud.prompt && (
-              <button className="sr-panel sr-rise pointer-events-auto flex items-center gap-2 px-4 py-2.5 text-sm font-extrabold text-white" onClick={() => game.input.press("interact")}>
+              <button className="sr-card sr-prompt sr-rise pointer-events-auto flex items-center gap-3 px-6 py-2 text-[16px] font-medium text-white" onClick={() => game.input.press("interact")}>
                 <span className="sr-key">{hud.pad ? "A" : "E"}</span>
                 {hud.prompt}
               </button>
@@ -459,7 +475,7 @@ export function Hud({ game, hud }: { game: Game; hud: HudState }) {
 
           {/* Keys. */}
           {!touch && (
-            <div className="absolute bottom-4 right-4 z-20 flex flex-col items-end gap-1">
+            <div key={hud.mode} className="sr-hints absolute bottom-4 right-4 z-20 flex flex-col items-end gap-1">
               {hud.hints.map(([k, v]) => {
                 const label = hud.pad ? padKey(k, hud.driving || !!hud.race, !!activity) : k;
                 if (!label) return null;
@@ -799,8 +815,8 @@ function Touch({ game, hud }: { game: Game; hud: HudState }) {
       setAimed(false);
     }
   }, [fp, game]);
-  const act = hud.hoops ? "Shoot" : hud.fish ? "Reel" : hud.bowl ? "Go" : hud.race ? "Drift" : hud.driving ? "Brake" : hud.laser ? "Fire" : hud.bounce ? "Jump" : hud.whack ? "Whack" : hud.machine ? hud.machine.act : "Act";
-  const run = hud.race && !hud.race.kart ? "Nitro" : "Run";
+  const act = hud.hoops ? "Shoot" : hud.fish ? "Reel" : hud.bowl ? "Go" : hud.race ? "Drift" : hud.driving ? "Brake" : hud.laser ? "Fire" : hud.bounce ? "Jump" : hud.whack ? "Whack" : hud.machine ? hud.machine.act : hud.mode === "walk" ? "Jump" : "Act";
+  const run = hud.race && !hud.race.kart ? "Nitro" : hud.hoops ? "Move" : "Run";
   const activity = hud.mode !== "walk" && hud.mode !== "drive";
   const Hold = ({ a, label, big }: { a: Action; label: string; big?: boolean }) => (
     <button

@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { paintMat, tex } from "../gfx/tex";
 import { garage, house, lotSurface, midrise, mural, shopRow, tower } from "./buildings";
-import { MAT, Frame, YAW, addSolid, bench, bush, emissiveMat, facade, globeLamp, neon, poolMat, sign, std, storefront, tree, type BuildCtx, makeCtx } from "./kit";
+import { MAT, Frame, YAW, addSolid, bench, bush, emissiveMat, facade, globeLamp, neon, painted, poolMat, sign, std, storefront, tiledBox, tree, type BuildCtx, makeCtx } from "./kit";
 import { ARENA, BOWL, CURB, CYPHER, EDGE, HANDY, HOME, lot, OM, OM_ROW, rect, type Rect } from "./map";
 import { buildMemphis } from "./memphis";
 import { blockText } from "./riverfront";
@@ -512,7 +512,7 @@ function neighborhood(ctx: BuildCtx) {
     for (let x = L.minX + 3; x < L.maxX - 2; x += 7) {
       if (ctx.rand() > 0.35) tree(ctx, x + ctx.rand() * 3, 83 + OM + ctx.rand() * 3, 1.1 + ctx.rand() * 0.4, Y0, c === 1);
     }
-    ctx.solid.box(L.maxX - L.minX - 2, 1.5, 0.1, (L.minX + L.maxX) / 2, Y0 + 0.75, 84.5 + OM, MAT.wood());
+    ctx.solid.add(tiledBox(L.maxX - L.minX - 2, 1.7, 0.1, 1.7), painted("fence", 0xc9a98a, 0.9), (L.minX + L.maxX) / 2, Y0 + 0.85, 84.5 + OM);
     addSolid(ctx, L.minX + 1, L.maxX - 1, 84.4 + OM, 84.6 + OM);
     if (c === 1) {
       house(ctx, xs[0]!, 70.6 + OM, YAW.north, n++);
@@ -535,7 +535,7 @@ function neighborhood(ctx: BuildCtx) {
 let drive: THREE.Material | null = null;
 function lotDrive() {
   if (!drive) {
-    drive = new THREE.MeshStandardMaterial({ color: 0x8c8983, roughness: 0.9, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+    drive = new THREE.MeshStandardMaterial({ color: 0xa09a90, roughness: 0.85, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
   }
   return drive;
 }
