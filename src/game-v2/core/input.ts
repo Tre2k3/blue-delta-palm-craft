@@ -96,6 +96,9 @@ export class Input {
   private nav: Nav[] = [];
   private repeat: Record<string, number> = { up: 0, down: 0, left: 0, right: 0 };
   private aWas = false;
+  /** The right stick thrown one way and not yet read, and whether it has come back to the middle since. */
+  private flick: { x: number; y: number } | null = null;
+  private flickReady = true;
   /** Set by the game: in a car the triggers are pedals. */
   driving = false;
   /** Set by the game: he is looking through his own eyes, so the pad's right stick looks up and down too. */
@@ -226,6 +229,13 @@ export class Input {
     return v;
   }
 
+  /** The pad's right stick thrown to a side since the last call: right and forward positive. */
+  takeFlick() {
+    const f = this.flick;
+    this.flick = null;
+    return this.locked ? null : f;
+  }
+
   // Touch and UI entry points.
   setStick(x: number, y: number) {
     this.touch = true;
@@ -284,6 +294,14 @@ export class Input {
       this.padX = dead(pad.axes[0] ?? 0);
       this.padY = -dead(pad.axes[1] ?? 0);
       const look = dead(pad.axes[2] ?? 0);
+      const rx = pad.axes[2] ?? 0;
+      const ry = -(pad.axes[3] ?? 0);
+      const thrown = Math.hypot(rx, ry);
+      if (thrown < 0.35) this.flickReady = true;
+      else if (thrown > 0.7 && this.flickReady) {
+        this.flickReady = false;
+        this.flick = { x: rx, y: ry };
+      }
       this.lookDX += look * 0.045;
       if (this.fps) this.lookDY += dead(pad.axes[3] ?? 0) * 0.032;
       let used = this.padX !== 0 || this.padY !== 0 || look !== 0;

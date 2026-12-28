@@ -60,6 +60,8 @@ import { BallPit, Bounce, KartRace } from "./play/fun";
 import { BLASTERS, LaserTag, RANKS as TAG_RANKS } from "./play/lasertag";
 import { CABINETS, FOOD, FOOD_TRUCKS, PRIZES, type TruckId } from "./play/goods";
 import { Hoops } from "./play/hoops";
+import { Streetball } from "./play/streetball";
+import { raise, type Skill } from "./play/ratings";
 import { RinkCrowd, Skate } from "./play/skate";
 import { Floaters, Geronimo, HighDive, LazyRiver, RaftRide, Twister } from "./play/waterslide";
 import { Pickup, type PickupCourt } from "./play/pickup";
@@ -569,6 +571,8 @@ export class Game {
   private gProbeLeft = 0;
   private gRate = 60;
   private hoops: Hoops;
+  /** Live one-on-one and two-on-two. */
+  streetball: Streetball;
   /** The Crystal Palace: a session on the floor, and the regulars going round it. */
   readonly skate: Skate;
   private rinkCrowd: RinkCrowd;
@@ -728,6 +732,7 @@ export class Game {
     }
 
     this.hoops = new Hoops(this);
+    this.streetball = new Streetball(this);
     this.skate = new Skate(this, this.rooms.rink.floor, this.rooms.rink.group);
     this.geronimo = new Geronimo(this, this.city.waterpark);
     this.lazy = new LazyRiver(this, this.city.waterpark);
@@ -1675,7 +1680,7 @@ export class Game {
       () =>
         this.save.flags.carrying
           ? "Hand Court OG the drop"
-          : "Play ball: shootout, a game to 11, or practice",
+          : "Play ball: 1-on-1, 2-on-2, or a shootout",
       () => {
         if (this.save.flags.carrying) return this.handOff();
         this.courtAt = "river";
@@ -1707,9 +1712,9 @@ export class Game {
       this.pickups.push({ key, game });
     });
     const courtSpots: [CourtKey, { x: number; z: number }, string][] = [
-      ["moriah", halle.gate, "Hoop at Halle: run it with them, a shootout, or practice"],
-      ["halle2", halle.courts[1]!.gate, "Hoop at Halle: run it with them, a shootout, or practice"],
-      ["tomlee", tomLee.gate, "Hoop in Tom Lee Park: run it with them, a shootout, or practice"],
+      ["moriah", halle.gate, "Hoop at Halle: 1-on-1, 2-on-2, or a shootout"],
+      ["halle2", halle.courts[1]!.gate, "Hoop at Halle: 1-on-1, 2-on-2, or a shootout"],
+      ["tomlee", tomLee.gate, "Hoop in Tom Lee Park: 1-on-1, 2-on-2, or a shootout"],
     ];
     for (const [key, at, label] of courtSpots)
       this.spot("street", at.x, at.z, 2.4, label, () => {
@@ -2430,6 +2435,29 @@ export class Game {
       this.begin(this.hoops, "hoops");
       this.hoops.start(kind);
     });
+  }
+
+  /** A live game on the court he is at: `size` a side. */
+  playLive(size: 1 | 2) {
+    this.close();
+    this.transition(() => {
+      const c = this.courts[this.courtAt];
+      this.streetball.useCourt(c.shape, c.hoops, c.nets);
+      this.begin(this.streetball, "hoops");
+      this.streetball.start(size);
+    });
+  }
+
+  courtShape(key: CourtKey) {
+    return this.courts[key].shape;
+  }
+
+  /** Put a skill point into his game. */
+  raiseSkill(s: Skill) {
+    if (raise(this.save.best, s)) this.sound.cash();
+    else this.sound.bad();
+    this.persist();
+    this.push();
   }
 
   /** A game inside a cabinet's browser takes the pad and the speakers, and gives them back. */
@@ -4065,7 +4093,7 @@ export class Game {
     const input = this.input;
     input.driving = this.mode === "drive" || this.mode === "race" || this.mode === "kart";
     input.fps = this.mode === "laser";
-    input.actionOnA = !!this.activity && !input.driving && !input.fps;
+    input.actionOnA = !!this.activity && this.activity !== this.streetball && !input.driving && !input.fps;
     input.begin();
     this.stage.resize();
     this.time += dt;
@@ -4312,7 +4340,7 @@ export class Game {
         );
         // Pickup on every court; the regulars step off the one Benji is playing on.
         for (const p of this.pickups) {
-          p.game.benched = this.activity === this.hoops && this.courtAt === p.key;
+          p.game.benched = (this.activity === this.hoops || this.activity === this.streetball) && this.courtAt === p.key;
           p.game.update(dt, this.time, cam, this.tint);
         }
         // The wave horn: everyone at the park hears it.
@@ -4598,6 +4626,7 @@ export class Game {
       target: t ? { id: t.id, x: t.x, z: t.z } : null,
       car: { x: this.driver.x, z: this.driver.z },
       hoops: null,
+      ball: null,
       bowl: null,
       fish: null,
       race: null,
@@ -4632,6 +4661,7 @@ export class Game {
     // The announcer reads the big calls out as they come up.
     const call =
       h.hoops?.call ||
+      h.ball?.call ||
       h.bowl?.call ||
       h.fish?.call ||
       h.race?.call ||

@@ -6,6 +6,8 @@ import { REACTIONS } from "../net/crew";
 import { TABLES } from "../play/tables";
 import { CATALOG, productById } from "../play/catalog";
 import { RIDES } from "../play/garage";
+import { POINTS, REGULARS, SKILLS, SKILL_NAME, SKILL_NOTE, TOP_RATING, benjiRatings, costOf, overall } from "../play/ratings";
+import { TARGET } from "../play/streetball";
 import { FOOD, FOOD_TRUCKS, PRIZES } from "../play/goods";
 import { paypalButtons } from "../play/paypal";
 import { FREE_SHIPPING_AT, TN_TAX_RATE, quote, usd } from "../play/pricing";
@@ -1278,62 +1280,114 @@ export function FoodMenu({ game, hud }: { game: Game; hud: HudState }) {
 }
 
 /** Court OG's table: three ways to play. */
-export function CourtMenu({ game }: { game: Game }) {
-  const games: {
-    kind: "shootout" | "versus" | "practice";
-    name: string;
-    line: string;
-    pay: string;
-    color: string;
-  }[] = [
+export function CourtMenu({ game, hud }: { game: Game; hud: HudState }) {
+  const [page, setPage] = useState<"play" | "player">("play");
+  const points = hud.best[POINTS] ?? 0;
+  const mine = benjiRatings(hud.best);
+  const one = REGULARS[Math.min(REGULARS.length - 1, hud.best.live_1 ?? 0)]!;
+  const games: { key: string; go: () => void; name: string; line: string; pay: string; color: string }[] = [
     {
-      kind: "versus",
-      name: "Run one",
-      line: "A game to 11 against whoever's on the court. Shot for shot from the same spot. Beat one and the next steps up.",
-      pay: "Win: $80 and up",
+      key: "live1",
+      go: () => game.playLive(1),
+      name: "1-on-1",
+      line: `Live, to ${TARGET}, against ${one.name} (${overall(one.r)} OVR). ${one.style}. Drive, pull up, cross him over, lock him down.`,
+      pay: "Win: $120 and up",
       color: "#ff8a1e",
     },
     {
-      kind: "shootout",
+      key: "live2",
+      go: () => game.playLive(2),
+      name: "2-on-2",
+      line: "Live, with a partner. Pass, cut, help on D and crash the boards.",
+      pay: "Win: $150 and up",
+      color: "#ff4fd8",
+    },
+    {
+      key: "versus",
+      go: () => game.playBall("versus"),
+      name: "Shot for shot",
+      line: "To 11, trading jumpers from the same spot. Block his, make yours.",
+      pay: "Win: $80 and up",
+      color: "#ffd166",
+    },
+    {
+      key: "shootout",
+      go: () => game.playBall("shootout"),
       name: "60-second shootout",
       line: "Score as much as you can before the buzzer. Hot spots pay an extra point.",
       pay: "$4 a point",
       color: "#39ff14",
     },
     {
-      kind: "practice",
+      key: "practice",
+      go: () => game.playBall("practice"),
       name: "Practice",
       line: "No clock, no score to beat. Find your release and stay as long as you like.",
       pay: "Free",
       color: "#35e0d0",
     },
   ];
-  return (
-    <Sheet
-      title="901 Court"
-      sub="Court OG's got next. What are we running?"
-      onClose={() => game.close()}
+  const tab = (id: "play" | "player", label: string) => (
+    <button
+      data-court-tab={id}
+      onClick={() => setPage(id)}
+      className={`flex-1 rounded-lg px-3 py-2 text-sm font-black uppercase tracking-wide transition ${page === id ? "bg-[#39ff14] text-[#06140a]" : "bg-white/5 text-white/70 hover:bg-white/10"}`}
     >
-      <div className="grid gap-2">
-        {games.map((g, i) => (
-          <button
-            key={g.kind}
-            data-primary={i === 0 ? true : undefined}
-            onClick={() => game.playBall(g.kind)}
-            className="flex items-center gap-3 rounded-xl border border-white/10 bg-white/5 p-3 text-left transition hover:bg-white/10"
-            style={{ borderColor: `${g.color}55` }}
-          >
-            <div className="h-12 w-1.5 shrink-0 rounded-full" style={{ background: g.color }} />
-            <div className="min-w-0 flex-1">
-              <div className="sr-title text-xl" style={{ color: g.color }}>
-                {g.name}
-              </div>
-              <div className="text-xs text-white/70">{g.line}</div>
-            </div>
-            <div className="shrink-0 text-xs font-extrabold text-[#f4d77a]">{g.pay}</div>
-          </button>
-        ))}
+      {label}
+    </button>
+  );
+  return (
+    <Sheet title="901 Court" sub="Court OG's got next. What are we running?" onClose={() => game.close()}>
+      <div className="mb-3 flex gap-2">
+        {tab("play", "Play")}
+        {tab("player", `My player  ·  ${overall(mine)} OVR${points ? `  ·  ${points} to spend` : ""}`)}
       </div>
+      {page === "play" ? (
+        <div className="grid gap-2">
+          {games.map((g, i) => (
+            <button
+              key={g.key}
+              data-court-game={g.key}
+              data-primary={i === 0 ? true : undefined}
+              onClick={g.go}
+              className="flex items-center gap-3 rounded-xl border border-white/10 bg-white/5 p-3 text-left transition hover:bg-white/10"
+              style={{ borderColor: `${g.color}55` }}
+            >
+              <div className="h-12 w-1.5 shrink-0 rounded-full" style={{ background: g.color }} />
+              <div className="min-w-0 flex-1">
+                <div className="sr-title text-xl" style={{ color: g.color }}>
+                  {g.name}
+                </div>
+                <div className="text-xs text-white/70">{g.line}</div>
+              </div>
+              <div className="shrink-0 text-xs font-extrabold text-[#f4d77a]">{g.pay}</div>
+            </button>
+          ))}
+        </div>
+      ) : (
+        <div className="grid gap-2">
+          <div className="text-xs text-white/70">Live games pay skill points: for what you do out there, and more for a win.</div>
+          {SKILLS.map((k) => {
+            const cost = costOf(mine[k]);
+            const full = mine[k] >= TOP_RATING;
+            return (
+              <div key={k} className="flex items-center gap-3 rounded-xl border border-white/10 bg-white/5 p-3">
+                <div className="sr-title w-10 text-center text-3xl text-[#39ff14]">{mine[k]}</div>
+                <div className="min-w-0 flex-1">
+                  <div className="text-sm font-bold text-white">{SKILL_NAME[k]}</div>
+                  <div className="text-[11px] text-white/60">{SKILL_NOTE[k]}</div>
+                  <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-white/10">
+                    <div className="h-full rounded-full bg-[#39ff14]" style={{ width: `${((mine[k] - 40) / 59) * 100}%` }} />
+                  </div>
+                </div>
+                <button data-raise={k} disabled={full || points < cost} onClick={() => game.raiseSkill(k)} className="sr-btn shrink-0 px-3 py-2 text-sm disabled:opacity-35">
+                  {full ? "Max" : `+1  (${cost})`}
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      )}
     </Sheet>
   );
 }

@@ -229,9 +229,9 @@ export function Hud({ game, hud }: { game: Game; hud: HudState }) {
   const drag = useRef<{ id: number; x: number; y: number } | null>(null);
   const title = hud.mode === "title";
   const playing = !title && !hud.overlay && !hud.cinema;
-  const activity = hud.hoops || hud.bowl || hud.fish || hud.race || hud.laser || hud.bounce || hud.pit || hud.whack || hud.machine;
+  const activity = hud.hoops || hud.ball || hud.bowl || hud.fish || hud.race || hud.laser || hud.bounce || hud.pit || hud.whack || hud.machine;
   const showMeter = !!hud.hoops || hud.bowl?.phase === "power" || hud.fish?.phase === "charge" || !!hud.bounce || !!hud.machine?.meter;
-  const call = hud.hoops?.call || hud.bowl?.call || hud.fish?.call || hud.race?.call || hud.laser?.call || hud.bounce?.call || hud.pit?.call || hud.whack?.call || hud.machine?.call || "";
+  const call = hud.hoops?.call || hud.ball?.call || hud.bowl?.call || hud.fish?.call || hud.race?.call || hud.laser?.call || hud.bounce?.call || hud.pit?.call || hud.whack?.call || hud.machine?.call || "";
   const count = hud.race?.phase === "count" ? hud.race.count : hud.laser?.phase === "count" ? hud.laser.count : 0;
   const outdoors = hud.place === "street";
 
@@ -322,10 +322,10 @@ export function Hud({ game, hud }: { game: Game; hud: HudState }) {
             </div>
           )}
 
-          {activity && <ActivityBar hud={hud} />}
+          {hud.ball ? <ScoreBug b={hud.ball} touch={touch} /> : activity && <ActivityBar hud={hud} />}
 
           {/* Corner map. */}
-          {!touch && outdoors && !hud.hoops && !hud.fish && (
+          {!touch && outdoors && !hud.hoops && !hud.ball && !hud.fish && (
             <div className="absolute bottom-4 left-4 z-20">
               <div className="sr-card px-3 pb-2 pt-2.5">
                 <div className="mb-2 flex items-center justify-between">
@@ -511,7 +511,7 @@ export function Hud({ game, hud }: { game: Game; hud: HudState }) {
       {hud.overlay === "prizes" && <Prizes game={game} hud={hud} />}
       {hud.overlay === "food" && <FoodMenu game={game} hud={hud} />}
       {hud.overlay === "video" && <VideoScreen game={game} />}
-      {hud.overlay === "court" && <CourtMenu game={game} />}
+      {hud.overlay === "court" && <CourtMenu game={game} hud={hud} />}
       {hud.overlay === "garage" && <Garage game={game} hud={hud} />}
       {hud.overlay === "table" && <TableScreen game={game} hud={hud} />}
       {hud.overlay === "arcade" && hud.cabinet && <Arcade game={game} id={hud.cabinet} />}
@@ -621,6 +621,59 @@ function Stat({ label, children, tone }: { label: string; children: ReactNode; t
         {children}
       </div>
     </div>
+  );
+}
+
+/** The score of a live game, the way the broadcast has it, with the read-out of the last shot under it. */
+function ScoreBug({ b, touch }: { b: NonNullable<HudState["ball"]>; touch: boolean }) {
+  const side = (name: string, n: number, on: boolean, tone: string) => (
+    <div className="flex items-stretch">
+      <div className="w-1.5" style={{ background: tone }} />
+      <div className="flex w-[104px] flex-col justify-center px-2.5 py-1.5 sm:w-[158px]">
+        <span className="truncate text-[11px] font-black uppercase tracking-wide text-white sm:text-[13px]">{name}</span>
+        <span className="mt-1 h-1 w-8 rounded-full" style={{ background: on ? "#f0bb3c" : "rgba(255,255,255,0.14)" }} />
+      </div>
+      <div className="sr-title flex w-11 items-center justify-center bg-white/10 text-3xl text-white sm:w-14 sm:text-4xl">{n}</div>
+    </div>
+  );
+  return (
+    <>
+      <div data-scorebug className="sr-panel absolute left-1/2 top-3 z-20 flex -translate-x-1/2 items-stretch overflow-hidden !p-0 sm:top-4">
+        {side(b.names[0], b.us, b.poss === 0, "#39ff14")}
+        <div className="flex w-14 flex-col items-center justify-center bg-black/60 px-1 sm:w-16">
+          <span className="sr-title text-2xl sm:text-3xl" style={{ color: b.clock <= 3 ? "#ff5a5a" : "#f4d77a" }}>
+            {b.clock}
+          </span>
+          <span className="text-[8px] font-black uppercase tracking-widest text-white/50 sm:text-[9px]">To {b.to}</span>
+        </div>
+        {side(b.names[1], b.them, b.poss === 1, "#ff4a4a")}
+      </div>
+      <div className="absolute left-1/2 top-[76px] z-20 flex -translate-x-1/2 flex-col items-center gap-1.5 sm:top-[88px]">
+        {!b.clear && <div className="rounded-full bg-[#ff4a4a] px-4 py-1 text-xs font-black uppercase tracking-widest text-white">Take it back past the arc</div>}
+        {b.takeover && <div className="rounded-full bg-gradient-to-r from-[#ff3b1e] to-[#ffb01e] px-4 py-1 text-xs font-black uppercase tracking-widest text-white">Takeover</div>}
+      </div>
+      {b.grade && (
+        <div data-shot-grade className="sr-card absolute right-3 top-24 z-20 px-4 py-2.5 text-right sm:right-6 sm:top-28" style={{ borderColor: b.grade.tone }}>
+          <div className="sr-title text-2xl leading-none sm:text-3xl" style={{ color: b.grade.tone }}>
+            {b.grade.timing}
+          </div>
+          <div className="mt-1 text-[11px] font-bold uppercase tracking-wide text-white/75">{b.grade.look}</div>
+        </div>
+      )}
+      <div className={`sr-card absolute bottom-4 left-4 z-20 hidden items-center gap-3 px-3.5 py-2.5 ${touch ? "" : "sm:flex"}`}>
+        <div className="text-center">
+          <div className="sr-label">OVR</div>
+          <div className="sr-title text-3xl leading-none text-[#39ff14]">{b.ovr}</div>
+        </div>
+        <div>
+          <div className="text-[13px] font-bold text-white">{b.line}</div>
+          <div className="mt-1.5 h-1.5 w-36 overflow-hidden rounded-full bg-white/15">
+            <div className="h-full rounded-full" style={{ width: `${b.gas * 100}%`, background: b.gas < 0.25 ? "#ff4a4a" : "#ffd23a" }} />
+          </div>
+          <div className="mt-1 text-[9px] font-black uppercase tracking-widest text-white/45">Wind</div>
+        </div>
+      </div>
+    </>
   );
 }
 
@@ -815,7 +868,7 @@ function Touch({ game, hud }: { game: Game; hud: HudState }) {
       setAimed(false);
     }
   }, [fp, game]);
-  const act = hud.hoops ? "Shoot" : hud.fish ? "Reel" : hud.bowl ? "Go" : hud.race ? "Drift" : hud.driving ? "Brake" : hud.laser ? "Fire" : hud.bounce ? "Jump" : hud.whack ? "Whack" : hud.machine ? hud.machine.act : hud.mode === "walk" ? "Jump" : "Act";
+  const act = hud.ball ? hud.ball.acts.shoot : hud.hoops ? "Shoot" : hud.fish ? "Reel" : hud.bowl ? "Go" : hud.race ? "Drift" : hud.driving ? "Brake" : hud.laser ? "Fire" : hud.bounce ? "Jump" : hud.whack ? "Whack" : hud.machine ? hud.machine.act : hud.mode === "walk" ? "Jump" : "Act";
   const run = hud.race && !hud.race.kart ? "Nitro" : hud.hoops ? "Move" : "Run";
   const activity = hud.mode !== "walk" && hud.mode !== "drive";
   const Hold = ({ a, label, big }: { a: Action; label: string; big?: boolean }) => (
@@ -883,10 +936,11 @@ function Touch({ game, hud }: { game: Game; hud: HudState }) {
         <div className="pointer-events-auto absolute bottom-6 right-4 z-30 flex items-end gap-2">
           <div className="flex flex-col gap-2">
             {activity && <Hold a="back" label="Quit" />}
-            <Hold a="run" label={run} />
+            {hud.ball && <Hold a="aim" label="Move" />}
+            <Hold a="run" label={hud.ball ? "Sprint" : run} />
           </div>
           <div className="flex flex-col items-center gap-2">
-            <Hold a="interact" label="E" />
+            <Hold a="interact" label={hud.ball?.acts.pass || "E"} />
             <Hold a="action" label={act} big />
           </div>
         </div>

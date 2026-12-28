@@ -1,3 +1,4 @@
+import type { BallHud } from "../play/streetball";
 import type { OutfitId } from "../assets/cast";
 
 export type Facing = "front" | "back" | "left" | "right";
@@ -401,6 +402,8 @@ export type HudState = {
   target: { id: string; x: number; z: number } | null;
   car: { x: number; z: number };
   hoops: HoopsHud | null;
+  /** A live game of streetball. */
+  ball: BallHud | null;
   bowl: BowlHud | null;
   fish: FishHud | null;
   race: RaceHud | null;
