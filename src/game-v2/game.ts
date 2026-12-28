@@ -4495,10 +4495,14 @@ export class Game {
       1.12 + Math.sin(this.titleSpin * 0.31) * 0.06,
       -156.6,
     );
-    _look.set(-19.2 + sway * 0.3, 3.5, HQ.frontZ);
+    // Held upright, the words take the bottom half: open the lens and tip it down, so the sign
+    // and Benji both sit above them.
+    const tall = this.camera.aspect < 0.8;
+    _look.set((tall ? -20.4 : -19.2) + sway * 0.3, tall ? -2.2 : 3.5, HQ.frontZ);
     this.camera.lookAt(_look);
-    if (this.camera.fov !== 50) {
-      this.camera.fov = 50;
+    const fov = tall ? 72 : 50;
+    if (this.camera.fov !== fov) {
+      this.camera.fov = fov;
       this.camera.updateProjectionMatrix();
     }
   }
