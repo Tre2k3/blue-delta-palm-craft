@@ -1,6 +1,8 @@
 import * as THREE from "three";
+import type { Solid } from "../core/types";
 import { rng } from "../core/util";
 import { tex } from "../gfx/tex";
+import { pushOut } from "../world/collide";
 import { standHeight } from "../world/ground";
 import { ROAD_HALF, STREETS_X, STREETS_Z, WALK, WORLD, slab } from "../world/map";
 
@@ -20,7 +22,7 @@ export class Sacks {
   private s = new THREE.Vector3();
   private up = new THREE.Vector3(0, 1, 0);
 
-  constructor(flags: Record<string, boolean>) {
+  constructor(flags: Record<string, boolean>, solids: Solid[] = []) {
     const rand = rng(901);
     const add = (x: number, z: number) => this.spots.push({ x, z, y: standHeight(x, z) + 1.05, seed: rand() * 6.28 });
     // Sidewalks: a few on each side of every block.
@@ -43,6 +45,8 @@ export class Sacks {
     for (const x of STREETS_X) for (let r = 0; r < NR; r++) for (const t of [0.4, 0.5, 0.6]) add(x - ROAD_HALF * 0.45, STREETS_Z[r]! + (STREETS_Z[r + 1]! - STREETS_Z[r]!) * t);
     // The riverfront walk.
     for (let x = WORLD.minX + 12; x <= WORLD.maxX - 12; x += 12) add(x, -194 + Math.sin(x * 0.2) * 2.5);
+    // None of them inside a wall.
+    for (const s of this.spots) if (pushOut(s, 0.6, solids)) s.y = standHeight(s.x, s.z) + 1.05;
     this.total = this.spots.length;
     this.taken = this.spots.map((_, i) => !!flags[`coin${i}`]);
 

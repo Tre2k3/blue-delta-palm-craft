@@ -5859,6 +5859,153 @@ try {
       mode: fair.mode,
     },
   );
+  // ---- The street: the trolley, the things on it, the car meet, the claw and a live game of ball.
+  const street = await get(() => {
+    const g = window.__GAME__;
+    const run = (done, seconds) => {
+      for (let i = 0; i < seconds * 60 && !done(); i++) g.tick(1 / 60);
+    };
+    const clear = () => {
+      if (g.activity) g.activity.quit();
+      if (g.overlay) g.close();
+      g.dialogue.length = 0;
+    };
+    const go = (x, z) => {
+      clear();
+      g.warp(x, z, 0);
+      for (let i = 0; i < 6; i++) g.tick(1 / 60);
+      return g.nearSpot ? g.nearSpot.label() : "";
+    };
+    const use = () => {
+      g.input.press("interact");
+      for (let i = 0; i < 4; i++) g.tick(1 / 60);
+    };
+    const find = (text) => g.spots.filter((s) => s.place === "street" && s.label().includes(text));
+    clear();
+    g.save.dollars += 200;
+    const out = {};
+    go(-92, -5.6);
+    run(() => g.trolleys.near(g.pos.x, g.pos.z), 150);
+    use();
+    const from = g.pos.x;
+    const boarded = g.activity === g.trolleys;
+    run(() => Math.abs(g.pos.x - from) > 25, 40);
+    out.trolley = { boarded, moved: Math.abs(g.pos.x - from) };
+    g.input.press("interact");
+    run(() => g.activity === null, 2);
+    out.trolley.off = g.mode;
+    out.trolley.stuck = g.city.solids.some((s) => g.pos.x > s.minX && g.pos.x < s.maxX && g.pos.z > s.minZ && g.pos.z < s.maxZ);
+
+    const plaques = find("Read the plaque");
+    out.plaques = plaques.length;
+    out.read = 0;
+    for (const p of plaques) {
+      if (go(p.x, p.z).includes("plaque")) out.read++;
+      use();
+    }
+    out.known = Object.keys(g.save.flags).filter((k) => k.startsWith("plaque_")).length;
+    const bench = find("Take a seat")[0];
+    go(bench.x, bench.z);
+    use();
+    out.sat = !!g.activity;
+    g.input.hold("up", true);
+    run(() => !g.activity, 3);
+    g.input.hold("up", false);
+    out.stood = g.mode === "walk" && !g.activity;
+    const plug = find("hydrant")[0];
+    go(plug.x, plug.z);
+    use();
+    out.water = g.things.hydrant.left > 0;
+    const duck = find("Ducks march")[0];
+    go(duck.x, duck.z);
+    use();
+    run(() => g.save.flags.ducks, 40);
+    out.ducks = !!g.save.flags.ducks;
+    go(136.6, 419);
+    use();
+    run(() => {
+      const m = g.live.meter;
+      if (g.activity === g.things.studio && Math.abs(m - (g.live.sweetLo + g.live.sweetHi) / 2) < 0.035) g.input.press("action");
+      return !!g.results;
+    }, 60);
+    out.record = g.results && g.results.title;
+    clear();
+
+    const cars = [...find("hit the switches"), ...find("ask to hear it"), ...find("light it up")];
+    for (const c of cars) {
+      go(c.x, c.z);
+      use();
+    }
+    out.cars = Object.keys(g.save.flags).filter((k) => k.startsWith("meet_")).length;
+    const hop = find("hop contest")[0];
+    go(hop.x, hop.z);
+    use();
+    run(() => {
+      const c = g.meet.hop.mine;
+      if (g.meet.hop.wait <= 0 && c.v <= 0 && c.lift < 0.1) g.input.press("action");
+      return !!g.results;
+    }, 40);
+    out.hop = g.meet.hop.inches();
+    clear();
+
+    g.enter("fun");
+    g.begin(g.claw, "whack");
+    g.claw.start();
+    run(() => {
+      const c = g.claw;
+      if (c.phase === "aim" && c.t > 0.4) {
+        const t = c.toys.filter((q) => !q.won && q.mesh.visible).sort((a, b) => b.y - a.y)[0];
+        c.x = t.x;
+        c.z = t.z;
+        g.input.press("action");
+      }
+      return !!g.results;
+    }, 90);
+    out.claw = g.claw.won;
+    clear();
+    g.warp(-92, -5.6, 0);
+    return out;
+  });
+  check(
+    street.trolley.boarded && street.trolley.moved > 20 && street.trolley.off === "walk" && !street.trolley.stuck,
+    "the Main Street trolley stops, takes Benji on, rolls, and lets him off clear of the walls",
+    street.trolley,
+  );
+  check(street.read === street.plaques && street.known === street.plaques && street.plaques === 10, "all ten history plaques can be walked up to and read", street);
+  check(street.sat && street.stood && street.water && street.ducks, "benches, hydrants and the Peabody Ducks all work", street);
+  check(street.record === "GOLD RECORD", "a session at Sun Studio can be played to a gold record", street.record);
+  check(street.cars === 8 && street.hop >= 60, "every car at the meet shows off, and the hop contest can be won", { cars: street.cars, hop: street.hop });
+  check(street.claw >= 2, "a claw dropped dead centre brings the prize home", street.claw);
+
+  for (const size of [1, 2]) {
+    const ball = await page.evaluate((n) => {
+      const g = window.__GAME__;
+      const s = g.streetball;
+      const c = g.courts.river;
+      g.courtAt = "river";
+      s.useCourt(c.shape, c.hoops, c.nets);
+      g.begin(s, "hoops");
+      s.start(n);
+      let shots = 0;
+      const seen = {};
+      for (let i = 0; i < 60 * 900 && !g.results; i++) {
+        const v = s.peek();
+        seen[v.phase] = 1;
+        if (i % 40 === 0 && s.holder === s.men[0]) {
+          g.input.press("action");
+          shots++;
+        }
+        g.tick(1 / 60);
+      }
+      const r = { size: n, shots, seconds: Math.round(s.t ?? 0), score: s.peek().score, done: !!g.results, phases: Object.keys(seen), title: g.results && g.results.title };
+      if (g.activity) g.activity.quit();
+      if (g.overlay) g.close();
+      r.mode = g.mode;
+      return r;
+    }, size);
+    check(ball.done && ball.mode === "walk", `live ${size}-on-${size} plays to a finish and hands the controls back`, ball);
+  }
+
   check(errors.length === 0, "no page errors", errors);
   console.log("Memphis smoke passed.");
 } finally {

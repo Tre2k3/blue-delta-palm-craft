@@ -705,7 +705,7 @@ export class Game {
     this.traffic.reach =
       this.stage.quality === "high" ? 190 : this.stage.quality === "medium" ? 165 : 135;
     this.city.exterior.add(this.traffic.group);
-    this.coins = new Sacks(this.save.flags);
+    this.coins = new Sacks(this.save.flags, this.city.solids);
     this.city.exterior.add(this.coins.mesh);
     this.people = new People(this.stage.quality === "low" ? 40 : 64, this.stage.quality !== "low");
     this.city.exterior.add(this.people.group);

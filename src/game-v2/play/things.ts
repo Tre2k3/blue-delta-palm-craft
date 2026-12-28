@@ -805,10 +805,12 @@ class Studio implements Activity {
   }
 
   private place() {
-    const w = lerp(0.24, 0.12, this.n / 12);
+    const w = lerp(0.34, 0.22, this.n / 12);
     const c = 0.2 + Math.random() * 0.6;
     this.lo = clamp(c - w / 2, 0.02, 0.98 - w);
     this.hi = this.lo + w;
+    this.g.live.sweetLo = this.lo;
+    this.g.live.sweetHi = this.hi;
   }
 
   update(dt: number) {
@@ -853,7 +855,7 @@ class Studio implements Activity {
       g.sound.bad();
       this.say(needle < this.lo ? "Off the beat" : "Missed it", 0.7);
     }
-    this.pace = s.pace * (1 + this.n * 0.045);
+    this.pace = s.pace * (1 + this.n * 0.03);
     this.place();
     if (this.n >= 12) this.finish();
   }
