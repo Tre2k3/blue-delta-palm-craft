@@ -404,7 +404,7 @@ export function Hud({ game, hud }: { game: Game; hud: HudState }) {
                   ) : hud.fish ? (
                     "Cast"
                   ) : hud.machine ? (
-                    hud.machine.act === "Pull" ? "Pull" : "Power"
+                    hud.machine.act === "Pull" ? "Pull" : hud.machine.act === "Play" ? "Timing" : hud.machine.act === "Hop" ? "Height" : "Power"
                   ) : (
                     "Landing"
                   )}

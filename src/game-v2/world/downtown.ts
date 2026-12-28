@@ -425,6 +425,44 @@ export function stJude(ctx: BuildCtx, P: Rect) {
     ctx.solid.add(new THREE.TorusGeometry(6.74, 0.05, 4, 20, Math.PI / 2), std(0xb8862a, 0.3, 0.8), x, Y0 + 5.8, z, a);
   }
   ctx.solid.cyl(0.5, 0.7, 1.2, x, Y0 + 13, z, gold, 12);
+  // A gold band under the dome, a cornice over the walls, and a pair of columns to every arch.
+  ctx.solid.cyl(6.75, 6.75, 0.35, x, Y0 + 5.75, z, gold, 40);
+  for (let i = 0; i < 5; i++) {
+    const a = (i / 5) * Math.PI * 2 - Math.PI / 2;
+    const out = (d: number, s: number) => [x + Math.sin(a) * d + Math.cos(a) * s, z + Math.cos(a) * d - Math.sin(a) * s] as const;
+    const [cx, cz] = out(7.1, 0);
+    ctx.solid.box(5, 0.32, 4.7, cx, Y0 + 5.4, cz, stone, a);
+    ctx.solid.box(4.8, 0.12, 4.5, cx, Y0 + 5.15, cz, gold, a);
+    for (const s of [-1.75, 1.75]) {
+      const [px, pz] = out(9.4, s);
+      ctx.solid.cyl(0.2, 0.24, 4.1, px, Y0 + 2.65, pz, stone, 14);
+      ctx.solid.box(0.62, 0.24, 0.62, px, Y0 + 0.62, pz, stone, a);
+      ctx.solid.box(0.62, 0.24, 0.62, px, Y0 + 4.8, pz, gold, a);
+    }
+    const [bx, bz] = out(9.4, 0);
+    ctx.solid.box(4.5, 0.34, 0.6, bx, Y0 + 5.06, bz, stone, a);
+    // The leading in the glass.
+    for (const s of [-0.6, 0, 0.6]) {
+      const [mx, mz] = out(9.27, s);
+      ctx.solid.box(0.06, s ? 3.1 : 3.4, 0.05, mx, Y0 + (s ? 2.05 : 2.25), mz, gold, a);
+    }
+    const [tx, tz] = out(9.27, 0);
+    ctx.solid.box(2.4, 0.06, 0.05, tx, Y0 + 2.85, tz, gold, a);
+    ctx.solid.box(2.4, 0.06, 0.05, tx, Y0 + 1.6, tz, gold, a);
+    for (const [d, y] of [[10.1, 0.34], [10.55, 0.2]] as const) {
+      const [sx, sz] = out(d, 0);
+      ctx.solid.box(4, y, 0.5, sx, Y0 + y / 2, sz, stone, a);
+    }
+  }
+  // The saint on his block, facing the walk.
+  const saint = std(0xe8e2d4, 0.5);
+  ctx.solid.box(1.5, 1.3, 1.5, x - 13, Y0 + 0.65, z + 3.4, stone);
+  ctx.solid.cyl(0.24, 0.46, 1.7, x - 13, Y0 + 2.15, z + 3.4, saint, 14);
+  ctx.solid.add(new THREE.SphereGeometry(0.34, 14, 10).scale(1, 0.7, 0.8), saint, x - 13, Y0 + 2.95, z + 3.4);
+  ctx.solid.add(new THREE.SphereGeometry(0.2, 14, 12), saint, x - 13, Y0 + 3.36, z + 3.4);
+  ctx.solid.add(new THREE.TorusGeometry(0.3, 0.025, 6, 24), gold, x - 13, Y0 + 3.4, z + 3.4, Math.PI / 2);
+  for (const s of [-1, 1]) ctx.solid.add(new THREE.CapsuleGeometry(0.09, 0.55, 3, 8), saint, x - 13.2, Y0 + 2.6, z + 3.4 + s * 0.3, 0, s * 0.35, 0.7);
+  addSolid(ctx, x - 13.8, x - 12.2, z + 2.6, z + 4.2);
   addSolid(ctx, x - 8.4, x + 8.4, z - 8.4, z + 8.4);
   ctx.lamps.push({ x: x - 11, y: Y0 + 3, z, color: 0xffd08a });
   ctx.flat.flat(30, 30, x, Y0 + 0.05, z, poolMat(ctx, 0xffce7a, 0.4));
@@ -475,7 +513,18 @@ export function centralStation(ctx: BuildCtx, r: Rect) {
   arch.absarc(0, 2.6, 3.4, Math.PI, 0, true);
   arch.lineTo(3.4, 0);
   f.add(new THREE.ShapeGeometry(arch), emissiveMat(ctx, 0xffcf8a, 0.3, 1.5), 0, Y0 + 0.05, 0.4, ctx.flat);
-  for (const x of [-2.2, -0.75, 0.75, 2.2]) f.box(0.12, 5, 0.1, x, Y0 + 2.4, 0.45, MAT.black());
+  const leading = MAT.black();
+  for (const x of [-2.2, -0.75, 0.75, 2.2]) f.box(0.12, 2.6, 0.1, x, Y0 + 1.3, 0.45, leading);
+  f.box(6.8, 0.2, 0.14, 0, Y0 + 2.65, 0.45, leading);
+  f.box(6.8, 0.5, 0.08, 0, Y0 + 0.25, 0.44, std(0x3a2414, 0.6));
+  for (let i = 1; i < 8; i++) {
+    const a = (i / 8) * Math.PI;
+    f.add(new THREE.BoxGeometry(2.4, 0.08, 0.08), leading, Math.cos(a) * 2.2, Y0 + 2.65 + Math.sin(a) * 2.2, 0.45, ctx.solid, 0, 0, a);
+  }
+  f.add(new THREE.TorusGeometry(1, 0.06, 6, 24, Math.PI), leading, 0, Y0 + 2.65, 0.45);
+  f.add(new THREE.TorusGeometry(3.45, 0.22, 8, 36, Math.PI), stone, 0, Y0 + 2.6, 0.42);
+  for (const x of [-3.45, 3.45]) f.box(0.44, 2.6, 0.4, x, Y0 + 1.3, 0.42, stone);
+  for (const x of [-0.25, 0.25]) f.box(0.05, 0.7, 0.08, x, Y0 + 1.3, 0.52, MAT.gold());
   f.box(20, 0.35, 3.2, 0, Y0 + 6.2, 1.6, MAT.black());
   f.wall(19, 1.3, 0, Y0 + 7.2, 3.1, neon(ctx, "MEMPHIS CENTRAL STATION", "#ffd23a", { w: 1024, h: 72, border: false }), ctx.flat);
   // The clock.

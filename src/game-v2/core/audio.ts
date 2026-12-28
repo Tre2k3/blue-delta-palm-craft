@@ -498,6 +498,33 @@ export class Sound {
     });
   }
   /** The trolley's gong: two strokes. */
+  /** A big engine at a standstill: two stabs of the throttle and back down to a lope. */
+  revUp() {
+    this.one("rev", (t, out) => {
+      const c = this.ctx!;
+      const f = c.createBiquadFilter();
+      const g = c.createGain();
+      f.type = "lowpass";
+      f.Q.value = 3;
+      for (const [k, type] of [[1, "sawtooth"], [0.5, "square"], [1.51, "sawtooth"]] as const) {
+        const o = c.createOscillator();
+        o.type = type;
+        o.frequency.setValueAtTime(42 * k, t);
+        for (const [at, hz] of [[0.28, 150], [0.62, 64], [0.95, 190], [1.5, 78], [2.4, 40]] as const) o.frequency.exponentialRampToValueAtTime(hz * k, t + at);
+        o.connect(f);
+        o.start(t);
+        o.stop(t + 2.6);
+      }
+      f.frequency.setValueAtTime(240, t);
+      for (const [at, hz] of [[0.28, 1500], [0.62, 420], [0.95, 2100], [1.5, 480], [2.4, 200]] as const) f.frequency.exponentialRampToValueAtTime(hz, t + at);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.16, t + 0.08);
+      g.gain.setValueAtTime(0.16, t + 1.5);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 2.55);
+      f.connect(g).connect(out);
+    });
+  }
+
   gong() {
     this.one("gong", (t, o) => {
       for (const d of [0, 0.24]) {

@@ -318,6 +318,8 @@ export type FunRoom = Room & {
   skee: { x: number; y: number; z0: number; zRamp: number; board: { y: number; z: number; w: number; l: number; tilt: number }; stand: { x: number; z: number } };
   /** Spin-N-Win: the wheel that turns, its wedges in order, and where to stand. */
   wheel: { x: number; y: number; z: number; disc: THREE.Mesh; wedges: number[]; stand: { x: number; z: number } };
+  /** The claw machine: middle of the glass box, its half sizes, its roof, the prize chute, and where to stand. */
+  claw: { x: number; z: number; hw: number; hd: number; top: number; chute: { x: number; z: number }; stand: { x: number; z: number } };
   /** Air hockey: the middle of the table top, its half width and half length, and where each player stands. */
   hockey: { x: number; y: number; z: number; hw: number; hl: number; goal: number; stand: { x: number; z: number }; far: { x: number; z: number } };
   /** The midway stall: three tossing games side by side behind one counter. */
@@ -374,6 +376,165 @@ function screenMat(c: Cabinet, n: number) {
   });
 }
 
+/**
+ * What makes it a fun house and not a warehouse with games in it: a blacklight mural right round the
+ * walls, tubes of light over that, and the whole ceiling hung with stars, planets and mirror balls.
+ */
+function dressFun(ctx: BuildCtx, f: Frame, W: number, D: number, H: number, glow: THREE.Material[]) {
+  const mural = tex(1024, 512, (g, w, h) => {
+    const sky = g.createLinearGradient(0, 0, 0, h);
+    sky.addColorStop(0, "#170a3a");
+    sky.addColorStop(0.55, "#3a1470");
+    sky.addColorStop(1, "#7a1a7a");
+    g.fillStyle = sky;
+    g.fillRect(0, 0, w, h);
+    // Everything that crosses the edge is drawn twice, so it meets itself round the room.
+    const wrap = (draw: () => void) => {
+      for (const dx of [-w, 0, w]) {
+        g.save();
+        g.translate(dx, 0);
+        draw();
+        g.restore();
+      }
+    };
+    for (let i = 0; i < 150; i++) {
+      g.fillStyle = ["#ffffff", "#ffd23a", "#7ae8ff", "#ff9ae0"][i % 4]!;
+      g.globalAlpha = 0.4 + (i % 5) * 0.12;
+      const r = 1 + (i % 3);
+      g.fillRect((i * 173) % w, (i * 97) % (h * 0.7), r, r);
+    }
+    g.globalAlpha = 1;
+    const planet = (x: number, y: number, r: number, a: string, b: string, ring?: string) =>
+      wrap(() => {
+        const p = g.createRadialGradient(x - r * 0.35, y - r * 0.4, r * 0.1, x, y, r);
+        p.addColorStop(0, a);
+        p.addColorStop(1, b);
+        g.fillStyle = p;
+        g.beginPath();
+        g.arc(x, y, r, 0, 7);
+        g.fill();
+        g.save();
+        g.clip();
+        g.strokeStyle = "rgba(255,255,255,.22)";
+        g.lineWidth = r * 0.12;
+        for (let k = -1; k <= 1; k++) {
+          g.beginPath();
+          g.ellipse(x, y + k * r * 0.5, r * 1.1, r * 0.22, -0.25, 0, 7);
+          g.stroke();
+        }
+        g.restore();
+        if (!ring) return;
+        g.strokeStyle = ring;
+        g.lineWidth = r * 0.14;
+        g.beginPath();
+        g.ellipse(x, y, r * 1.7, r * 0.42, -0.32, -0.25, Math.PI + 0.25);
+        g.stroke();
+      });
+    planet(180, 130, 62, "#ffe08a", "#ff5a1e", "#7ae8ff");
+    planet(520, 84, 34, "#b8ffd0", "#1fae6a");
+    planet(812, 150, 78, "#ffb0ec", "#8a1ad0", "#ffd23a");
+    // Waves along the foot of it, each one its own colour.
+    ["#ff5ad1", "#ff8a1e", "#ffd23a", "#39e06a", "#35c8ff"].forEach((c, i) => {
+      g.strokeStyle = c;
+      g.lineWidth = 24;
+      g.beginPath();
+      for (let x = -10; x <= w + 10; x += 8) {
+        const y = 330 + i * 25 + Math.sin((x / w) * Math.PI * 4 + 0.6) * 38;
+        if (x < 0) g.moveTo(x, y);
+        else g.lineTo(x, y);
+      }
+      g.stroke();
+    });
+    // Shapes thrown over the top: bolts, rings, stars.
+    for (let i = 0; i < 15; i++)
+      wrap(() => {
+        const x = (i * 211 + 60) % w;
+        const y = 210 + ((i * 67) % 90);
+        g.save();
+        g.translate(x, y);
+        g.rotate(((i * 37) % 12) * 0.2 - 1.1);
+        g.strokeStyle = g.fillStyle = ["#39ff14", "#ffd23a", "#35e0d0", "#ff5ad1", "#ffffff"][i % 5]!;
+        g.lineWidth = 7;
+        g.beginPath();
+        if (i % 3 === 0) {
+          g.arc(0, 0, 17, 0, 7);
+          g.stroke();
+        } else if (i % 3 === 1) {
+          for (let k = 0; k < 10; k++) g.lineTo(Math.sin((k * Math.PI) / 5) * (k % 2 ? 11 : 25), -Math.cos((k * Math.PI) / 5) * (k % 2 ? 11 : 25));
+          g.closePath();
+          g.fill();
+        } else {
+          g.moveTo(6, -28);
+          g.lineTo(-12, 4);
+          g.lineTo(-1, 4);
+          g.lineTo(-7, 28);
+          g.lineTo(13, -6);
+          g.lineTo(2, -6);
+          g.closePath();
+          g.fill();
+        }
+        g.restore();
+      });
+    g.fillStyle = "#140828";
+    g.fillRect(0, h - 44, w, 44);
+  });
+  const paint = new THREE.MeshStandardMaterial({ map: mural, emissiveMap: mural, emissive: 0xffffff, emissiveIntensity: 0.42, roughness: 0.85 });
+  const y = H / 2;
+  const one = 12;
+  for (const [len, x, z, yaw] of [
+    [W, 0, -D / 2 + 0.03, YAW.south],
+    [W, 0, D / 2 - 0.03, YAW.north],
+    [D, -W / 2 + 0.03, 0, YAW.east],
+    [D, W / 2 - 0.03, 0, YAW.west],
+  ] as const) {
+    f.wall(len, H, x, y, z, paint, ctx.solid, yaw, Math.round(len / one), 1);
+    const along = yaw === YAW.south || yaw === YAW.north;
+    for (const [at, k] of [[H - 0.16, 0], [H - 0.34, 1], [0.16, 2]] as const) {
+      const m = glow[(k + (along ? 0 : 1)) % 4]!;
+      if (at < 1) continue;
+      if (along) f.box(len - 0.3, 0.05, 0.05, x, at, z + (z < 0 ? 0.06 : -0.06), m, ctx.flat);
+      else f.box(0.05, 0.05, len - 0.3, x + (x < 0 ? 0.06 : -0.06), at, z, m, ctx.flat);
+    }
+  }
+  // Overhead: a black lattice, and everything that hangs from it.
+  const iron = std(0x1a1624, 0.6, 0.3);
+  for (let x = -W / 2 + 4; x < W / 2; x += 6.4) f.box(0.12, 0.2, D - 0.2, x, H - 0.55, 0, iron);
+  for (const z of [-8, 0, 8]) f.box(W - 0.2, 0.12, 0.12, 0, H - 0.42, z, iron);
+  const mirror = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.12, metalness: 0.95, flatShading: true, emissive: 0x6a5a9a, emissiveIntensity: 0.5 });
+  const hang = (x: number, z: number, drop: number) => f.box(0.015, drop, 0.015, x, H - 0.5 - drop / 2, z, iron);
+  for (const [x, z, r] of [[1, 5.4, 0.52], [-9.6, 1.4, 0.4], [9.4, 0, 0.4]] as const) {
+    hang(x, z, 0.5);
+    f.add(new THREE.IcosahedronGeometry(r, 3), mirror, x, H - 1 - r, z);
+    // The specks it throws on the carpet.
+    for (let i = 0; i < 26; i++) {
+      const a = i * 2.4;
+      const d = 0.8 + ((i * 7) % 11) * 0.42;
+      f.flat(0.16, 0.1, x + Math.cos(a) * d, 0.026, z + Math.sin(a) * d, poolMat(ctx, [0xffffff, 0xff9ae0, 0x9ae8ff][i % 3]!, 0.75), ctx.flat);
+    }
+  }
+  const star = new THREE.Shape();
+  for (let k = 0; k < 10; k++) {
+    const r = k % 2 ? 0.17 : 0.4;
+    const a = (k * Math.PI) / 5;
+    if (k) star.lineTo(Math.sin(a) * r, Math.cos(a) * r);
+    else star.moveTo(0, r);
+  }
+  star.closePath();
+  const starGeo = new THREE.ExtrudeGeometry(star, { depth: 0.07, bevelEnabled: false });
+  for (let i = 0; i < 22; i++) {
+    const x = -W / 2 + 2.4 + ((i * 7.3) % (W - 4.8));
+    const z = -D / 2 + 2.6 + ((i * 5.1) % (D - 5.2));
+    const drop = 0.35 + (i % 4) * 0.22;
+    hang(x, z, drop);
+    f.add(starGeo.clone(), glow[i % 4]!, x, H - 0.85 - drop, z, ctx.flat, i * 0.9);
+  }
+  for (const [x, z, r, c, ring] of [[-14, -2.4, 0.7, 0xff8a3a, 0x7ae8ff], [6, -9, 0.6, 0x9a4cff, 0xffd23a], [15, 2.6, 0.75, 0x35c8ff, 0xff5ad1]] as const) {
+    hang(x, z, 0.5);
+    f.add(new THREE.SphereGeometry(r, 22, 16), emissiveMat(ctx, c, 0.45, 0.6), x, H - 1 - r, z);
+    f.add(new THREE.TorusGeometry(r * 1.55, 0.06, 6, 40), emissiveMat(ctx, ring, 0.6, 0.9), x, H - 1 - r, z, ctx.solid, 0.4, Math.PI / 2 - 0.35);
+  }
+}
+
 /** One big room: cabinets along the back, pizza and prizes east, the pit and trampolines west. */
 export function buildFunRoom(): FunRoom {
   const group = new THREE.Group();
@@ -383,9 +544,11 @@ export function buildFunRoom(): FunRoom {
   const D = 26;
   const H = 6.2;
   const carpet = new THREE.MeshStandardMaterial({
-    map: tex(128, 128, (g, w, h) => {
+    map: tex(512, 512, (g, w, h) => {
       g.fillStyle = "#1c0f38";
       g.fillRect(0, 0, w, h);
+      g.scale(4, 4);
+      w = h = 128;
       const cs = ["#ff5ad1", "#35e0d0", "#ffd23a", "#39ff14", "#ff8a1e"];
       for (let i = 0; i < 46; i++) {
         g.strokeStyle = cs[i % 5]!;
@@ -806,6 +969,35 @@ export function buildFunRoom(): FunRoom {
   f.add(new THREE.CylinderGeometry(BG.r, BG.r, 0.012, 20), new THREE.MeshBasicMaterial({ color: 0x040404 }), BG.x, lerpN(BG.y0, BG.y1, BG.hole) + 0.008, lerpN(BG.z0, BG.z1, BG.hole), ctx.flat, 0, boardTilt);
   f.add(new THREE.TorusGeometry(BG.r + 0.012, 0.012, 6, 22), green, BG.x, lerpN(BG.y0, BG.y1, BG.hole) + 0.01, lerpN(BG.z0, BG.z1, BG.hole), ctx.flat, 0, boardTilt + Math.PI / 2);
   f.box(BG.w, BG.y1, 0.06, BG.x, BG.y1 / 2 - 0.03, BG.z1 - 0.02, stallRed);
+  // The claw, and a second one beside it that is always being filled.
+  const CW = { x: -4.9, z: D / 2 - 0.85, hw: 0.64, hd: 0.56, top: 2.2 };
+  const glass = new THREE.MeshBasicMaterial({ color: 0xbfe8ff, transparent: true, opacity: 0.07, side: THREE.DoubleSide, depthWrite: false });
+  [CW.x, CW.x + 1.75].forEach((x, i) => {
+    const skin = std(i ? 0x1d5fb0 : 0xd8256e, 0.35, 0.1);
+    const gold = std(0xffd23a, 0.35, 0.4);
+    f.box(CW.hw * 2 + 0.12, 0.84, CW.hd * 2 + 0.12, x, 0.42, CW.z, skin);
+    f.box(CW.hw * 2 + 0.16, 0.06, CW.hd * 2 + 0.16, x, 0.86, CW.z, gold);
+    f.box(CW.hw * 2, 0.02, CW.hd * 2, x, 0.89, CW.z, emissiveMat(ctx, i ? 0x9fd8ff : 0xffc8ec, 0.5, 0.8));
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) f.box(0.05, CW.top - 0.86, 0.05, x + sx * CW.hw, (CW.top + 0.86) / 2, CW.z + sz * CW.hd, gold);
+    for (const sx of [-1, 1]) f.wall(CW.hd * 2, CW.top - 0.9, x + sx * CW.hw, (CW.top + 0.88) / 2, CW.z, glass, ctx.flat, Math.PI / 2);
+    f.wall(CW.hw * 2, CW.top - 0.9, x, (CW.top + 0.88) / 2, CW.z - CW.hd, glass, ctx.flat);
+    f.wall(CW.hw * 2, CW.top - 0.9, x, (CW.top + 0.88) / 2, CW.z + CW.hd - 0.02, std(i ? 0x12305a : 0x4a0f3a, 0.6), ctx.solid, Math.PI);
+    f.box(CW.hw * 2 + 0.16, 0.5, CW.hd * 2 + 0.16, x, CW.top + 0.25, CW.z, skin);
+    f.wall(CW.hw * 2, 0.42, x, CW.top + 0.25, CW.z - CW.hd - 0.09, neon(ctx, i ? "BIG SACK" : "THE CLAW", i ? "#35e0d0" : "#ffd23a", { w: 384, h: 126 }), ctx.flat, Math.PI);
+    f.box(CW.hw * 2 - 0.1, 0.02, 0.02, x, CW.top - 0.03, CW.z - CW.hd + 0.05, i ? teal : pink, ctx.flat);
+    // The shelf with the stick on it, and the door the prize comes out of.
+    f.box(CW.hw * 2, 0.08, 0.2, x, 0.82, CW.z - CW.hd - 0.14, dark);
+    f.add(new THREE.CylinderGeometry(0.014, 0.014, 0.12, 6), chromeLeg, x + 0.12, 0.92, CW.z - CW.hd - 0.14);
+    f.add(new THREE.SphereGeometry(0.035, 10, 8), std(0xd02a2a, 0.3), x + 0.12, 1, CW.z - CW.hd - 0.14);
+    f.add(new THREE.CylinderGeometry(0.045, 0.045, 0.03, 12), yellow, x - 0.16, 0.87, CW.z - CW.hd - 0.14, ctx.flat);
+    f.box(0.36, 0.3, 0.03, x + CW.hw - 0.24, 0.36, CW.z - CW.hd - 0.07, std(0x0a0a10, 0.4));
+    if (!i) f.box(0.36, 0.02, 0.34, x + CW.hw - 0.2, 0.905, CW.z - CW.hd + 0.19, std(0x07060c, 0.9));
+    else
+      for (let k = 0; k < 22; k++) f.add(new THREE.SphereGeometry(0.1 + (k % 3) * 0.02, 10, 8), std([0xff5ad1, 0xffd23a, 0x39ff14, 0x5ac8ff, 0xff8a1e][k % 5]!, 0.9), x - 0.48 + (k % 6) * 0.19, 0.98 + (k % 4) * 0.09, CW.z - 0.38 + ((k * 5) % 7) * 0.12);
+    f.solid(x - CW.hw - 0.1, x + CW.hw + 0.1, CW.z - CW.hd - 0.28, D / 2);
+  });
+  f.flat(4.6, 2.8, CW.x + 0.85, 0.02, CW.z - 1.9, poolMat(ctx, 0xff5ad1, 0.45), ctx.flat);
+  dressFun(ctx, f, W, D, H, [pink, teal, yellow, green]);
   finish(ctx, group);
   return {
     id: "fun",
@@ -813,7 +1005,7 @@ export function buildFunRoom(): FunRoom {
     bounds: { minX: C.x - W / 2, maxX: C.x + W / 2, minZ: C.z - D / 2, maxZ: C.z + D / 2 },
     solids: ctx.solids,
     floorY: 0,
-    spawn: { x: C.x, z: C.z + D / 2 - 1.8, heading: Math.PI },
+    spawn: { x: C.x, z: C.z + D / 2 - 4.4, heading: Math.PI },
     exit: { x: C.x, z: C.z + D / 2 - 1 },
     lights,
     ambient: { sky: 0xb49cff, ground: 0x2a1a4a, power: 0.62 },
@@ -830,6 +1022,7 @@ export function buildFunRoom(): FunRoom {
     pinball: { x: C.x + pbx, y: PB.y, z: C.z + pbz, w: PB.w, l: PB.l, tilt: PB.tilt, field, stand: { x: C.x + pbx, z: C.z + pbz - 1.25 } },
     skee: { x: C.x + skx, y: SK.y, z0: C.z + SK.z0, zRamp: C.z + SK.zRamp, board: { y: SK.board.y + 0.36, z: C.z + SK.board.z, w: SK.board.w, l: SK.board.l, tilt: SK.board.tilt }, stand: { x: C.x + skx, z: C.z + SK.z0 - 0.65 } },
     wheel: { x: C.x + WH.x, y: WH.y, z: C.z + WH.z, disc, wedges, stand: { x: C.x + WH.x, z: C.z + WH.z + 2.7 } },
+    claw: { x: C.x + CW.x, z: C.z + CW.z, hw: CW.hw, hd: CW.hd, top: CW.top, chute: { x: CW.hw - 0.2, z: -CW.hd + 0.19 }, stand: { x: C.x + CW.x, z: C.z + CW.z - 1.5 } },
     hockey: { x: C.x + AH.x, y: AH.y, z: C.z + AH.z, hw: AH.hw, hl: AH.hl, goal: AH.goal, stand: { x: C.x + AH.x, z: C.z + AH.z + AH.hl + 0.75 }, far: { x: C.x + AH.x, z: C.z + AH.z - AH.hl - 0.6 } },
     midway: {
       counterZ: C.z + MW.zc,

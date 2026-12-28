@@ -392,7 +392,7 @@ export const POIS: Poi[] = [
   // Beside Nitro, turned to him, not on top of him.
   {
     id: "race",
-    name: "Street Race",
+    name: "Street Race & Car Meet",
     x: RACE_MEET.x,
     z: RACE_MEET.z,
     color: "#ff3b3b",
@@ -511,6 +511,7 @@ export const POIS: Poi[] = [
     x: LANDMARKS.tomLee.x,
     z: LANDMARKS.tomLee.z,
     color: "#7ddc6a",
+    arrive: { x: LANDMARKS.tomLee.x, z: LANDMARKS.tomLee.z + 6, heading: Math.PI },
   },
   // Let out on the open side of the ring, turned to the dancers.
   {

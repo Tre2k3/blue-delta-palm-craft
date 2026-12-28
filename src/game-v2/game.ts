@@ -60,6 +60,8 @@ import { BallPit, Bounce, KartRace } from "./play/fun";
 import { BLASTERS, LaserTag, RANKS as TAG_RANKS } from "./play/lasertag";
 import { CABINETS, FOOD, FOOD_TRUCKS, PRIZES, type TruckId } from "./play/goods";
 import { Hoops } from "./play/hoops";
+import { ClawMachine } from "./play/claw";
+import { CarMeet } from "./play/carmeet";
 import { Things } from "./play/things";
 import { Trolleys } from "./play/trolley";
 import { Streetball } from "./play/streetball";
@@ -578,6 +580,7 @@ export class Game {
   /** The streetcars on Main, and everything else on the street with a use to it. */
   trolleys: Trolleys;
   private things: Things;
+  private meet: CarMeet;
   /** The Crystal Palace: a session on the floor, and the regulars going round it. */
   readonly skate: Skate;
   private rinkCrowd: RinkCrowd;
@@ -636,6 +639,7 @@ export class Game {
   private pinball: PinballTable;
   private skee: SkeeLane;
   private wheel: PrizeWheel;
+  private claw: ClawMachine;
   private hockey: AirHockey;
   private bottles: BottleBash;
   private clowns: ClownToss;
@@ -782,6 +786,7 @@ export class Game {
     this.pinball = new PinballTable(this);
     this.skee = new SkeeLane(this);
     this.wheel = new PrizeWheel(this);
+    this.claw = new ClawMachine(this);
     this.hockey = new AirHockey(this);
     this.bottles = new BottleBash(this);
     this.clowns = new ClownToss(this);
@@ -790,6 +795,7 @@ export class Game {
     this.cast();
     this.wire();
     this.things = new Things(this);
+    this.meet = new CarMeet(this);
     this.pos.x = START.x;
     this.pos.z = START.z;
     this.heading = START.heading;
@@ -1844,6 +1850,10 @@ export class Game {
     this.spot("fun", fun.wheel.stand.x, fun.wheel.stand.z, 1.6, "Pull the Spin-N-Win lever", () => {
       this.begin(this.wheel, "whack");
       this.wheel.start();
+    });
+    this.spot("fun", fun.claw.stand.x, fun.claw.stand.z, 1.2, "Play the claw machine", () => {
+      this.begin(this.claw, "whack");
+      this.claw.start();
     });
     this.spot("fun", fun.hockey.stand.x, fun.hockey.stand.z, 1.2, "Play air hockey", () => {
       this.begin(this.hockey, "whack");
@@ -4381,6 +4391,7 @@ export class Game {
           Math.abs(cam.x - BEALE_STAGE.x) + Math.abs(cam.z - BEALE_STAGE.z) < reach,
         );
         this.gig.update(dt, cam, this.tint, afoot, this.time, gb / 1.58, reach, wheels);
+        this.meet.update(dt, cam, this.tint, look.lights, afoot, reach);
       }
       this.city.glow.apply(look.lights, look.roadRough * (1 - 0.66 * wx.wet), wx.wet);
       this.city.glow.tick(this.time, look.lights);
