@@ -10,6 +10,9 @@ import { FullScreenQuad, Pass } from "three/addons/postprocessing/Pass.js";
  * number, so paint, puddle light and shadows blended over the ground cannot wash it out.
  */
 
+/** Whether a pass that reads the wet mark is there to read it. Drawn straight to the screen, the mark would be a hole. */
+export const MARK = { value: 1 };
+
 export type GroundLook = {
   /** How much of the city it mirrors when the street is wet, 0..1 and a little over. */
   wet: number;
@@ -22,6 +25,7 @@ export type GroundLook = {
 export function groundPatch<T extends THREE.Material>(mat: T, look: GroundLook): T {
   mat.userData.ground = look;
   mat.onBeforeCompile = (s) => {
+    s.uniforms.uMark = MARK;
     s.vertexShader = s.vertexShader
       .replace("#include <common>", "#include <common>\nvarying vec3 vGround;")
       .replace("#include <project_vertex>", "#include <project_vertex>\nvGround = (modelMatrix * vec4(transformed, 1.0)).xyz;");
@@ -30,6 +34,7 @@ export function groundPatch<T extends THREE.Material>(mat: T, look: GroundLook):
         "#include <common>",
         /* glsl */ `#include <common>
         varying vec3 vGround;
+        uniform float uMark;
         float gHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
         float gNoise(vec2 p) {
           vec2 i = floor(p), f = fract(p);
@@ -49,7 +54,7 @@ export function groundPatch<T extends THREE.Material>(mat: T, look: GroundLook):
         ${
           look.wet > 0
             ? `float gPool = smoothstep(0.42, 0.62, gNoise(vGround.xz * 0.23 + 3.0) * 0.65 + gNoise(vGround.xz * 0.9) * 0.35);
-        gl_FragColor.a = -4.0 * ${look.wet.toFixed(3)} * mix(1.0, 0.3 + 0.7 * gPool, ${look.puddles.toFixed(3)});`
+        gl_FragColor.a = mix(1.0, -4.0 * ${look.wet.toFixed(3)} * mix(1.0, 0.3 + 0.7 * gPool, ${look.puddles.toFixed(3)}), uMark);`
             : ""
         }`,
       );

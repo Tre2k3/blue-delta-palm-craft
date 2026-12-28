@@ -3,7 +3,7 @@ import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
 import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
 import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
-import { MirrorPass } from "./mirror";
+import { MARK, MirrorPass } from "./mirror";
 import { ShaderPass } from "three/addons/postprocessing/ShaderPass.js";
 
 export type Quality = "low" | "medium" | "high";
@@ -160,6 +160,7 @@ export function makeStage(canvas: HTMLCanvasElement, scene: THREE.Scene, start: 
     },
     render() {
       // The lightest level draws straight to the screen: no off-screen pass, no grading.
+      MARK.value = quality === "low" ? 0 : 1;
       if (quality === "low") {
         renderer.setRenderTarget(null);
         renderer.render(scene, camera);
