@@ -368,7 +368,7 @@ export function dressPlaza(ctx: BuildCtx, benchAt: (x: number, z: number, yaw: n
     benchAt(x - 3.4, z, YAW.west);
     benchAt(x + 3.4, z, YAW.east);
   }
-  for (const [x, z] of [[-38, -166], [-38, -172], [31, -152], [12, -152]] as const) {
+  for (const [x, z] of [[-38, -166], [-38, -172], [31, -158], [13, -158]] as const) {
     planter(ctx, x, z, Y0, { kind: "flowers", w: 1.1, tall: 0.45 });
     addSolid(ctx, x - 0.55, x + 0.55, z - 0.55, z + 0.55);
   }

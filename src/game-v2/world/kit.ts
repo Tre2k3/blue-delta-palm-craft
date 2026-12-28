@@ -223,7 +223,26 @@ export function facade(ctx: BuildCtx, key: string, variant = 0) {
   });
 }
 
-export function storefront(ctx: BuildCtx, seed: number, accent: string, dark = false) {
+/** The colours a shop's fascia is painted: every front takes the nearest. */
+const FASCIAS = ["#1c1c1f", "#7a1f1f", "#1f4a2c", "#1d2f55", "#c9b48a", "#8a4a1c"];
+
+/**
+ * A shopfront. The street is dressed from a couple of dozen of them: enough that no two
+ * neighbours match, few enough that a phone can hold them all.
+ */
+export function storefront(ctx: BuildCtx, seedIn: number, wanted: string, dark = false) {
+  const a = new THREE.Color(wanted);
+  const b = new THREE.Color();
+  let pick = 0;
+  let best = 9;
+  FASCIAS.forEach((c, i) => {
+    b.set(c);
+    const d = (a.r - b.r) ** 2 + (a.g - b.g) ** 2 + (a.b - b.b) ** 2;
+    if (d < best) [best, pick] = [d, i];
+  });
+  const accent = FASCIAS[pick]!;
+  // Three different shops in each colour, and no shop shared between colours.
+  const seed = pick * 3 + (((seedIn % 3) + 3) % 3);
   return once(`store:${seed}:${accent}:${dark}`, () => {
     const { map, glow } = storefrontTex(seed, accent, dark);
     const mat = new THREE.MeshStandardMaterial({ map, emissiveMap: glow, emissive: 0xffffff, emissiveIntensity: 0.1, roughness: 0.35, metalness: 0.1 });

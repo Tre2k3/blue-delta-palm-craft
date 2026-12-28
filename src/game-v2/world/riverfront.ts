@@ -1,7 +1,9 @@
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import type { Hoop } from "../core/types";
+import { rng } from "../core/util";
 import { groundPatch } from "../gfx/mirror";
+import { leafMat, shrub } from "../gfx/foliage";
 import { photo } from "../gfx/photo";
 import { cropTex, glyphCells, paintMat, tex } from "../gfx/tex";
 import { bleachers, buildHq, dressPlaza, floodlight, scoreboard, type Scoreboard } from "./boards";
@@ -31,7 +33,7 @@ import {
   BAIT_SHOP,
   COURT,
   CURB,
-  HQ,
+  LANDING,
   PIER,
   PLAZA,
   RACE_MEET,
@@ -122,6 +124,7 @@ export function buildRiverfront(ctx: BuildCtx): Riverfront {
     Math.round((W1 - W0) / 7.7),
     1,
   );
+  riprap(ctx);
   const rail = MAT.black();
   const railZ = RIVER_Z + 0.5;
   const span = (a: number, b: number) => {
@@ -408,7 +411,7 @@ export function buildHoops(
 }
 
 function buildCourt(ctx: BuildCtx) {
-  const { cx, cz, halfW, halfL, rimY, rimIn } = COURT;
+  const { cx, cz, halfW, halfL } = COURT;
   // The floor off the board: blue and gold paint on worn tar, the crown at centre, a film of damp on it.
   const surface = groundPatch(
     new THREE.MeshStandardMaterial({
@@ -571,6 +574,37 @@ function buildCourt(ctx: BuildCtx) {
     ogSpot: { x: ox, z: fz1 + 2.2 },
     ogStand: { x: ox + 2.35, z: fz1 + 1.15 },
   };
+}
+
+/** The bank under the rail: broken stone down to the water, willow scrub growing out of it. */
+function riprap(ctx: BuildCtx) {
+  // Its own dice, so planting the bank moves nothing else in the city.
+  const r = rng(77);
+  const stone = [painted("block", 0xe6dccf, 0.6, 1), painted("block", 0xc4b9ac, 0.6, 1), painted("block", 0x9c9187, 0.6, 1)];
+  const rock = [0, 1, 2, 3].map((k) => {
+    const g = new THREE.DodecahedronGeometry(1, 0);
+    const p = g.attributes.position!;
+    // Corners are shared by place, not by index: the same corner must move the same way in every face.
+    for (let i = 0; i < p.count; i++) {
+      const h = Math.sin(p.getX(i) * 12.9 + p.getY(i) * 78.2 + p.getZ(i) * 37.7 + k * 5.1) * 0.24;
+      p.setXYZ(i, p.getX(i) * (1 + h), p.getY(i) * (0.68 + h * 0.5), p.getZ(i) * (0.95 - h * 0.6));
+    }
+    g.computeVertexNormals();
+    return g;
+  });
+  const clear = (x: number) =>
+    Math.abs(x - PIER.x) < PIER.half + 0.8 || Math.abs(x - LANDING.x) < LANDING.w / 2 + 0.6;
+  for (let x = -230; x < 150; x += 1.05) {
+    if (clear(x)) continue;
+    for (let row = 0; row < 3; row++) {
+      const s = 0.55 + r() * 0.55 + (row === 0 ? 0.2 : 0);
+      const px = x + (r() - 0.5) * 0.9;
+      const pz = RIVER_Z - 0.5 - row * 1.15 - r() * 0.5;
+      const py = Y0 - 0.32 - row * 0.36 - r() * 0.12;
+      ctx.solid.add(rock[Math.floor(r() * 4)]!, stone[Math.floor(r() * 3)]!, px, py, pz, r() * 6, r() * 0.5, r() * 0.5, s);
+    }
+    if (r() > 0.62) ctx.solid.add(shrub(Math.floor(r() * 4)), leafMat(r() > 0.4 ? "hedge" : "fern"), x, Y0 - 0.25, RIVER_Z - 0.9 - r() * 1.1, r() * 6, 0, 0, 1 + r() * 0.8);
+  }
 }
 
 /** A folding camp chair in green cloth on a crossed black frame. */

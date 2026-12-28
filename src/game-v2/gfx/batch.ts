@@ -44,6 +44,17 @@ export class Batch {
   }
 
   /** Flat quad lying on the ground, facing up. `w` runs along X, `d` along Z before yaw. */
+  /** Move everything in another batch into this one, set down at a point. */
+  take(from: Batch, x: number, y: number, z: number) {
+    for (const [mat, list] of from.buckets) {
+      for (const g of list) g.translate(x, y, z);
+      const have = this.buckets.get(mat);
+      if (have) have.push(...list);
+      else this.buckets.set(mat, [...list]);
+    }
+    from.buckets.clear();
+  }
+
   flat(w: number, d: number, x: number, y: number, z: number, mat: THREE.Material, yaw = 0, tile = 0) {
     const g = new THREE.PlaneGeometry(w, d);
     if (tile > 0) scaleUv(g, w / tile, d / tile);

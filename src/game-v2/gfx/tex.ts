@@ -12,6 +12,20 @@ export function canvas(w: number, h: number, draw: Draw) {
   return c;
 }
 
+/** On a phone the big painted fronts are kept at half size: a tab there has little memory to spend. */
+export const lean = { on: false };
+
+function trim(...all: THREE.CanvasTexture[]) {
+  if (!lean.on) return;
+  for (const t of all) {
+    const from = t.image as HTMLCanvasElement;
+    t.image = canvas(from.width / 2, from.height / 2, (g, w, h) => {
+      g.imageSmoothingQuality = "high";
+      g.drawImage(from, 0, 0, w, h);
+    });
+  }
+}
+
 export function tex(w: number, h: number, draw: Draw, opts: { repeat?: boolean; srgb?: boolean; aniso?: number } = {}) {
   const t = new THREE.CanvasTexture(canvas(w, h, draw));
   t.colorSpace = opts.srgb === false ? THREE.NoColorSpace : THREE.SRGBColorSpace;
@@ -478,6 +492,7 @@ export function facadeTex(style: FacadeStyle, seed: number) {
       if (!style.curtain) g.fillRect(x, y + h * 0.5 - 1.5, w, 3);
     });
   });
+  trim(map, glow);
   return { map, glow };
 }
 
@@ -873,6 +888,7 @@ export function storefrontTex(seed: number, accent: string, dark = false) {
     g.drawImage(inside, 0, 0);
     front(g, true);
   });
+  trim(map, glow);
   return { map, glow };
 }
 

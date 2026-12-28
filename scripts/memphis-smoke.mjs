@@ -1189,6 +1189,7 @@ try {
     g.close();
     g.stage.render = draw;
     g.openPhoto();
+    g.tick(1 / 30);
     const before = g.camera.position.clone();
     g.photoOrbit(0.6, 0.1);
     g.tick(1 / 30);

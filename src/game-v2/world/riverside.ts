@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { steamer } from "./steamer";
 import type { Hoop } from "../core/types";
 import { tex } from "../gfx/tex";
 import { buildHoops } from "./riverfront";
@@ -402,36 +403,17 @@ export function buildRiverside(ctx: BuildCtx): Riverside {
 
 /** A sternwheeler tied up at the landing: three white decks, red trim, the wheel at the back. */
 function riverboat(ctx: BuildCtx, x: number, z: number, len: number) {
-  const white = std(0xf2efe6, 0.6);
-  const red = std(0xa3261c, 0.6);
-  const lit = new THREE.MeshStandardMaterial({
-    color: 0x332a1c,
-    emissive: 0xffc878,
-    emissiveIntensity: 0.25,
-  });
-  ctx.glow.emissive(lit, 0.15, 2.8);
   const y = 0.2;
-  ctx.solid.box(len, 2.4, 10, x, y + 1.2, z, white);
-  ctx.solid.box(len * 0.86, 2.6, 8.4, x - 1, y + 3.7, z, white);
-  ctx.solid.box(len * 0.86 + 0.2, 1.2, 8.6, x - 1, y + 3.8, z, lit);
-  ctx.solid.box(len * 0.66, 2.4, 7, x - 2, y + 6.2, z, white);
-  ctx.solid.box(len * 0.66 + 0.2, 1.1, 7.2, x - 2, y + 6.3, z, lit);
-  ctx.solid.box(6, 2.2, 4.4, x + 6, y + 8.6, z, white);
-  ctx.solid.box(len * 0.9, 0.2, 10.2, x, y + 2.5, z, red);
-  ctx.solid.box(len * 0.7, 0.2, 8.6, x - 1.5, y + 5.05, z, red);
-  for (const s of [-1.6, 1.6]) {
-    ctx.solid.cyl(0.5, 0.5, 7, x + 2, y + 11, z + s, MAT.black(), 8);
-    ctx.solid.cyl(0.8, 0.5, 0.8, x + 2, y + 14.6, z + s, red, 8);
-  }
-  const paddle = new THREE.BoxGeometry(0.24, 5.4, 8);
-  for (let i = 0; i < 4; i++)
-    ctx.solid.add(paddle, red, x - len / 2 - 2.2, y + 2.6, z, 0, 0, (i / 4) * Math.PI);
+  const boat = steamer(ctx, len);
+  ctx.solid.take(boat.body, x, y - 0.4, z);
+  ctx.flat.take(boat.lights, x, y - 0.4, z);
+  ctx.solid.take(boat.wheel, x + boat.wheelAt.x, y - 0.4 + boat.wheelAt.y, z);
   ctx.flat.wall(
     16,
     1.4,
-    x - 1,
-    y + 6.2,
-    z + 3.58,
+    x - 3,
+    y + 7.75,
+    z + 4.8,
     neon(ctx, "SPIRIT OF THE 901", "#ffd23a", { w: 1024, h: 112, border: false }),
     YAW.south,
   );

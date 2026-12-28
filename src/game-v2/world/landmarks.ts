@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { steamer } from "./steamer";
 import { tex } from "../gfx/tex";
 import { MAT, emissiveMat, facade, lambert, std, type BuildCtx } from "./kit";
 import { BRIDGE } from "./bridgelights";
@@ -130,36 +131,12 @@ export type Riverboat = { group: THREE.Group; update(dt: number): void };
 /** Paddle steamer working the channel. */
 export function buildRiverboat(ctx: BuildCtx): Riverboat {
   const g = new THREE.Group();
-  const white = new THREE.MeshStandardMaterial({ color: 0xf2efe6, roughness: 0.6 });
-  const red = new THREE.MeshStandardMaterial({ color: 0xa3261c, roughness: 0.6 });
-  const dark = new THREE.MeshStandardMaterial({ color: 0x1c1c1e, roughness: 0.7 });
-  const lit = new THREE.MeshStandardMaterial({ color: 0x332a1c, emissive: 0xffc878, emissiveIntensity: 0.2 });
-  ctx.glow.emissive(lit, 0.15, 2.8);
-  const add = (geo: THREE.BufferGeometry, mat: THREE.Material, x: number, y: number, z: number) => {
-    const m = new THREE.Mesh(geo, mat);
-    m.position.set(x, y, z);
-    g.add(m);
-    return m;
-  };
-  add(new THREE.BoxGeometry(34, 2.2, 9), white, 0, 0.6, 0);
-  add(new THREE.BoxGeometry(28, 2.6, 7.6), white, -1, 3, 0);
-  add(new THREE.BoxGeometry(28.2, 1.2, 7.8), lit, -1, 3.1, 0);
-  add(new THREE.BoxGeometry(22, 2.4, 6.4), white, -2, 5.5, 0);
-  add(new THREE.BoxGeometry(22.2, 1.1, 6.6), lit, -2, 5.6, 0);
-  add(new THREE.BoxGeometry(5, 2.2, 4), white, 5, 7.8, 0);
-  add(new THREE.BoxGeometry(30, 0.2, 9.2), red, -1, 1.75, 0);
-  add(new THREE.BoxGeometry(24, 0.2, 7), red, -2, 4.35, 0);
-  for (const z of [-1.4, 1.4]) {
-    add(new THREE.CylinderGeometry(0.5, 0.5, 6, 8), dark, 1, 10.5, z);
-    add(new THREE.CylinderGeometry(0.75, 0.5, 0.8, 8), red, 1, 13.6, z);
-  }
+  const built = steamer(ctx, 36);
+  built.body.build(g, { cast: false, receive: false, name: "steamer" });
+  built.lights.build(g, { cast: false, receive: false, name: "steamer-lamps" });
   const wheel = new THREE.Group();
-  for (let i = 0; i < 8; i++) {
-    const p = new THREE.Mesh(new THREE.BoxGeometry(0.2, 5, 7.4), red);
-    p.rotation.z = (i / 8) * Math.PI;
-    wheel.add(p);
-  }
-  wheel.position.set(-18.5, 1.2, 0);
+  built.wheel.build(wheel, { cast: false, receive: false, name: "steamer-wheel" });
+  wheel.position.set(built.wheelAt.x, built.wheelAt.y, 0);
   g.add(wheel);
   g.position.set(-260, -0.6, -262);
   let dir = 1;

@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { lean } from "./tex";
 
 const cache = new Map<string, THREE.CanvasTexture>();
 const pending: Promise<void>[] = [];
@@ -15,7 +16,7 @@ export function photo(
   const key = `${name}:${opts.size ?? 768}`;
   const had = cache.get(key);
   if (had) return had;
-  const size = opts.size ?? 768;
+  const size = Math.round((opts.size ?? 768) * (lean.on ? 2 / 3 : 1));
   const c = document.createElement("canvas");
   c.width = c.height = 4;
   const g = c.getContext("2d")!;
@@ -49,7 +50,7 @@ export function photo(
 
 /** The relief that goes with a painted material: which way each grain and joint of it faces. */
 export function relief(name: string) {
-  return photo(`${name}-n`, { size: 512, fill: "#8080ff", srgb: false });
+  return photo(`${name}-n`, { size: lean.on ? 192 : 512, fill: "#8080ff", srgb: false });
 }
 
 /** Resolves once every painted material asked for so far has arrived. */

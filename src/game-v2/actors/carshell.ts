@@ -499,7 +499,10 @@ export function buildCarShell(kind: CarKind, color: number, wrap: WrapPackName |
       wheels.push(g);
       root.add(g);
     }
-  if (wrap) dress(kind, wrap, hull, S);
+  if (wrap) {
+    dress(kind, wrap, hull, S);
+    hull.userData.wrapPack = wrap;
+  }
   return { root, hull, wheels, headlights: [head], brakes: [brake], length: S.len, width: S.width, wheelRadius: S.wheel };
 }
 

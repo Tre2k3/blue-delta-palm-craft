@@ -42,6 +42,7 @@ import type {
   Solid,
 } from "./core/types";
 import { clamp, damp, dampAngle, wrapAngle } from "./core/util";
+import { lean } from "./gfx/tex";
 import { makeStage, pickQuality, qualityIsChosen, type Quality, type Stage } from "./gfx/render";
 import { Lite } from "./gfx/lite";
 import { Sacks } from "./play/sacks";
@@ -649,6 +650,10 @@ export class Game {
     const saved = loadSave();
     this.hasSave = !!saved;
     this.save = saved ?? freshSave();
+    // Before anything is painted: a phone, or a machine set to low, keeps its big pictures small.
+    lean.on =
+      pickQuality() === "low" ||
+      (window.matchMedia("(pointer: coarse)").matches && Math.min(window.screen.width, window.screen.height) < 600);
     this.city = buildCity();
     this.skyShow = buildSkyShow();
     this.city.exterior.add(this.skyShow.group);
