@@ -13,6 +13,14 @@ type Kind = "voice" | "sfx" | "music";
 const BANK = "/game-v2/audio";
 /** How loud the house band sits under everything else. */
 const BED = 0.3;
+/**
+ * Songs a place plays one after another rather than one on a loop: the band on Beale has a set
+ * list. A place can also name a single recording kept under another name.
+ */
+const SETS: Record<string, string[]> = {
+  beale: ["beale-soul", "beale-rnb"],
+  "club-soul": ["beale-rnb"],
+};
 
 export class Sound {
   private ctx: Ctx | null = null;
@@ -209,14 +217,27 @@ export class Sound {
     this.wanted = wanted;
     const tune = wanted.find((w) => TUNES[w]);
     if (tune) this.band?.play(tune);
-    const id = wanted.find((w) => this.bank.music.has(w)) ?? null;
+    // The first recording wanted, unless the band can play something wanted before it: by the
+    // cypher it is jook from the band, not the Beale set from down the street.
+    const recorded = (w: string) => (SETS[w] ? SETS[w].every((f) => this.bank.music.has(f)) : this.bank.music.has(w));
+    const first = wanted.findIndex((w) => recorded(w) || TUNES[w]);
+    const id = first >= 0 && recorded(wanted[first]!) ? wanted[first]! : null;
     if (id === (this.track?.id ?? null)) return;
     if (this.track) this.fading.push(this.track.el);
     this.track = null;
     if (id && typeof Audio !== "undefined") {
-      const el = new Audio(`${BANK}/music/${id}.mp3`);
-      el.loop = true;
+      const list = SETS[id] ?? [id];
+      // A set starts at a different song each time, so walking back to Beale is not the same song again.
+      let at = Math.floor(Math.random() * list.length);
+      const el = new Audio(`${BANK}/music/${list[at]}.mp3`);
+      el.loop = list.length === 1;
       el.volume = 0;
+      if (list.length > 1)
+        el.addEventListener("ended", () => {
+          at = (at + 1) % list.length;
+          el.src = `${BANK}/music/${list[at]}.mp3`;
+          void el.play().catch(() => undefined);
+        });
       void el.play().catch(() => undefined);
       this.track = { id, el };
     }
