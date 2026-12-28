@@ -25,7 +25,8 @@ jobs:
   verify:
     name: verify
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # The play-through visits every place in the city and now runs close to half an hour on a shared runner.
+    timeout-minutes: 50
     steps:
       - name: Checkout
         uses: actions/checkout@v4
