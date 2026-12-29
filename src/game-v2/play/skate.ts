@@ -95,6 +95,31 @@ export function skatePair(boot = 0xf4f1ea, wheel = 0xff4fd8) {
   return g;
 }
 
+/**
+ * A pair of figure skates for the ice: white boots, a steel blade under each with its toe pick.
+ * Same shape of call as `skatePair`, so a crowd can be laced into either.
+ */
+export function bladePair(boot = 0xf4f1ea, trim = 0x5ae0ff) {
+  const g = new THREE.Group();
+  const bootMat = new THREE.MeshStandardMaterial({ color: boot, roughness: 0.5 });
+  const steel = new THREE.MeshStandardMaterial({ color: 0xd8dee6, metalness: 0.9, roughness: 0.2 });
+  const band = new THREE.MeshStandardMaterial({ color: trim, roughness: 0.5, emissive: trim, emissiveIntensity: 0.15 });
+  for (const side of [-0.11, 0.11]) {
+    const foot = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.13, 0.28), bootMat);
+    foot.position.set(side, 0.15, 0.01);
+    const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.07, 0.2, 12), bootMat);
+    cuff.position.set(side, 0.27, -0.04);
+    const top = new THREE.Mesh(new THREE.CylinderGeometry(0.078, 0.078, 0.03, 12), band);
+    top.position.set(side, 0.37, -0.04);
+    const blade = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.07, 0.34), steel);
+    blade.position.set(side, 0.05, 0.02);
+    const pick = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.04, 0.03), steel);
+    pick.position.set(side, 0.03, 0.2);
+    g.add(foot, cuff, top, blade, pick);
+  }
+  return g;
+}
+
 /** On wheels: the soles on the plate, and the drawing gone below the ankle so the legs go down into the boots. */
 const SOLE = 0.1;
 const ANKLE = 0.105;
@@ -126,13 +151,14 @@ export class RinkCrowd {
     parent: THREE.Group,
     private floor: RinkFloor,
     count: number,
+    pair: (boot: number, wheel: number) => THREE.Group = skatePair,
   ) {
     const rand = rng(1981);
     for (let i = 0; i < count; i++) {
       const kind = PEDS[(i * 5 + 2) % PEDS.length]!;
       const card = new Card(kind.art, kind.height);
       // On wheels: the drawing stands on its skates.
-      const skates = skatePair(
+      const skates = pair(
         [0xf4f1ea, 0x1a1a1a, 0xf4f1ea, 0xd8a8c8][i % 4],
         [0xff4fd8, 0x5ae0ff, 0xffd23a, 0x39ff14][i % 4],
       );
@@ -180,6 +206,31 @@ export class RinkCrowd {
   }
 }
 
+/** What makes one rink's session its own: the name on the board, the feel of the floor, the record kept. */
+export type SkateRink = {
+  name: string;
+  sub: string;
+  again: string;
+  /** Where the best score is kept. */
+  best: string;
+  /** How quickly the floor takes speed off him; less on ice. */
+  roll: number;
+  /** How hard he can turn; a little less on blades. */
+  turn: number;
+  pair: () => THREE.Group;
+  rent: (g: Game) => void;
+};
+const PALACE: SkateRink = {
+  name: "Crystal Palace",
+  sub: "Crystal Palace · skate session",
+  again: "Skate again · $5",
+  best: "skate",
+  roll: ROLL,
+  turn: TURN,
+  pair: () => skatePair(0xf4f1ea, 0x39ff14),
+  rent: (g) => g.rentSkates(),
+};
+
 /**
  * A session on the floor at the Crystal Palace. W rolls him along, the stick steers, Space is a
  * push: on the beat it carries him much further than off it. E turns a spin when he has the
@@ -212,13 +263,15 @@ export class Skate implements Activity {
   private pushLeft = 0;
 
   /** Benji's own pair, laced on at the rental counter. */
-  private skates = skatePair(0xf4f1ea, 0x39ff14);
+  private skates: THREE.Group;
 
   constructor(
     private g: Game,
     private floor: RinkFloor,
     room: THREE.Group,
+    private rink: SkateRink = PALACE,
   ) {
+    this.skates = rink.pair();
     this.skates.visible = false;
     room.add(this.skates);
   }
@@ -319,11 +372,11 @@ export class Skate implements Activity {
     const m = input.move();
     // A to the left of the screen, D to the right: the camera is behind him.
     this.heading = wrapAngle(
-      this.heading - m.x * TURN * dt * (0.55 + 0.45 * clamp(this.speed / TOP, 0, 1)),
+      this.heading - m.x * this.rink.turn * dt * (0.55 + 0.45 * clamp(this.speed / TOP, 0, 1)),
     );
     if (m.y > 0.2 && this.speed < CRUISE) this.speed = Math.min(CRUISE, this.speed + 3.2 * dt);
     if (m.y < -0.2) this.speed = Math.max(0, this.speed - 7 * dt);
-    this.speed = Math.max(0, this.speed - this.speed * ROLL * dt);
+    this.speed = Math.max(0, this.speed - this.speed * this.rink.roll * dt);
     if (input.hit("action")) this.stride();
     if (input.hit("interact")) this.turn();
     const vx = Math.sin(this.heading) * this.speed;
@@ -406,9 +459,9 @@ export class Skate implements Activity {
     g.benji.lift = 0;
     g.benji.sink = 0;
     const score = Math.max(0, this.score);
-    const best = g.save.best.skate ?? 0;
+    const best = g.save.best[this.rink.best] ?? 0;
     const record = score > best;
-    if (record) g.save.best.skate = score;
+    if (record) g.save.best[this.rink.best] = score;
     const pay = Math.round(score / 40);
     const respect = score >= 900 ? 2 : score >= 450 ? 1 : 0;
     g.earn(pay, respect, { quiet: true });
@@ -420,7 +473,7 @@ export class Skate implements Activity {
     g.showResults(
       {
         title: score >= 900 ? "FLOOR CERTIFIED" : score >= 450 ? "SMOOTH" : "LIGHTS UP",
-        sub: "Crystal Palace · skate session",
+        sub: this.rink.sub,
         rows: [
           ["Laps", `${this.laps}`],
           ["Pushes on the beat", `${this.perfect}`],
@@ -433,10 +486,10 @@ export class Skate implements Activity {
         respect,
         tickets: 0,
         record,
-        again: "Skate again · $5",
+        again: this.rink.again,
         win: score >= 900,
       },
-      () => g.rentSkates(),
+      () => this.rink.rent(g),
       () => {},
     );
   }
@@ -454,9 +507,9 @@ export class Skate implements Activity {
   }
 
   hud(h: HudState) {
-    const best = this.g.save.best.skate ?? 0;
+    const best = this.g.save.best[this.rink.best] ?? 0;
     h.machine = {
-      name: "Crystal Palace",
+      name: this.rink.name,
       stats: [
         ["Time", `${Math.ceil(Math.max(0, this.left))}`, "#5ae0ff"],
         ["Laps", `${this.laps}`, "#39ff14"],

@@ -78,6 +78,7 @@ const PLACES: Record<Exclude<Place, "street">, string> = {
   laser: "Laser Arena",
   club: "The Memphian",
   rink: "Crystal Palace",
+  mall: "Mall of Memphis",
 };
 /** What a friend is up to, in the words the crew screen uses. */
 const DOING: Record<string, string> = {

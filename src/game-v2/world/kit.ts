@@ -431,7 +431,7 @@ export function lampBanner(ctx: BuildCtx, x: number, z: number, y: number, yaw: 
 }
 
 /** Rolls the dice a tree always rolled, so the rest of the street is laid out exactly as it was. */
-function oldTreeRolls(r: () => number) {
+export function oldTreeRolls(r: () => number) {
   const h = r();
   const blobs = 3 + Math.floor(r() * 2);
   for (let i = 0; i < blobs; i++) for (let k = 0; k < 6; k++) r();

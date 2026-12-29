@@ -3,6 +3,7 @@ import { tex } from "../gfx/tex";
 import { arcadeRestaurant, centralStation, commerceSquare, firstHorizon, insteadOf, lincolnAmerican, northFront, stJude, stax, sterick, streetPieces, sunStudio, trolleyLine } from "./downtown";
 import { garage, house, lotSurface, midrise, shopRow, tower } from "./buildings";
 import { buildRinkExterior } from "./rink";
+import { appletreeCinema, cherokeeLanes, enchantedShoe, gibsonsDonuts, imperialLanes, lamarTheatre, mallOfMemphis, seessels, superDIkes, towerOnLamar } from "./lost";
 import {
   MAT,
   Frame,
@@ -28,6 +29,7 @@ import {
   ROAD_HALF,
   STREETS_X,
   STREETS_Z,
+  SKATE_PLAZA,
   WORLD,
   lot,
   rect,
@@ -74,6 +76,17 @@ export function buildMemphis(ctx: BuildCtx) {
     // And the music.
     "5,6": (L) => insteadOf(ctx, (c) => filler(c, L, 5, 6), () => sunStudio(ctx, L)),
     "0,5": (L) => insteadOf(ctx, (c) => filler(c, L, 0, 5), () => stax(ctx, L)),
+    // Lost Memphis, and the old places still standing, on blocks that were ordinary.
+    "7,6": (L) => insteadOf(ctx, (c) => filler(c, L, 7, 6), () => seessels(ctx, L)),
+    "7,7": (L) => insteadOf(ctx, (c) => filler(c, L, 7, 7), () => cherokeeLanes(ctx, L)),
+    "8,7": (L) => insteadOf(ctx, (c) => filler(c, L, 8, 7), () => enchantedShoe(ctx, L)),
+    "9,7": (L) => insteadOf(ctx, (c) => filler(c, L, 9, 7), () => superDIkes(ctx, L)),
+    "6,7": (L) => insteadOf(ctx, (c) => filler(c, L, 6, 7), () => lamarTheatre(ctx, L)),
+    "0,7": (L) => insteadOf(ctx, (c) => filler(c, L, 0, 7), () => towerOnLamar(ctx, L, SKATE_PLAZA)),
+    "4,8": (L) => insteadOf(ctx, (c) => filler(c, L, 4, 8), () => mallOfMemphis(ctx, L)),
+    "2,8": (L) => insteadOf(ctx, (c) => filler(c, L, 2, 8), () => appletreeCinema(ctx, L)),
+    "3,8": (L) => insteadOf(ctx, (c) => filler(c, L, 3, 8), () => gibsonsDonuts(ctx, L)),
+    "7,8": (L) => insteadOf(ctx, (c) => filler(c, L, 7, 8), () => imperialLanes(ctx, L)),
   };
   for (let c = 0; c < STREETS_X.length - 1; c++) {
     for (let r = 0; r < STREETS_Z.length - 1; r++) {

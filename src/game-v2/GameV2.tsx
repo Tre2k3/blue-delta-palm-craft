@@ -28,7 +28,7 @@ export function GameV2() {
       // A device tied to an account gets the account's newest progress while the game itself is loading.
       // Every sign in the city is lettered once, as it is built: have the lettering in first.
       const lettering = Promise.race([
-        Promise.all(['400 40px "Bebas Neue"', '700 20px "DM Sans"'].map((f) => document.fonts.load(f))),
+        Promise.all(['400 40px "Bebas Neue"', '700 20px "DM Sans"', '400 40px "Yellowtail"'].map((f) => document.fonts.load(f))),
         new Promise((done) => setTimeout(done, 2500)),
       ]).catch(() => null);
       void Promise.all([import("./game"), prelude(), lettering])

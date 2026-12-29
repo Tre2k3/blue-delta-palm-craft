@@ -66,7 +66,7 @@ import { Things } from "./play/things";
 import { Trolleys } from "./play/trolley";
 import { Streetball } from "./play/streetball";
 import { raise, type Skill } from "./play/ratings";
-import { RinkCrowd, Skate } from "./play/skate";
+import { RinkCrowd, Skate, bladePair } from "./play/skate";
 import { Floaters, Geronimo, HighDive, LazyRiver, RaftRide, Twister } from "./play/waterslide";
 import { Pickup, type PickupCourt } from "./play/pickup";
 import {
@@ -115,6 +115,9 @@ import { pushCircle, pushOut, sight } from "./world/collide";
 import { OPEN_SPOTS } from "./world/openspots";
 import { buildClubRoom, type ClubRoom } from "./world/club";
 import { buildRinkRoom, type RinkRoom } from "./world/rink";
+import { buildMallRoom, type MallRoom } from "./world/mallroom";
+import { GIBSONS_DOOR, MALL_DOOR, PALETTES, paintPiece } from "./world/lost";
+import { SkatePark } from "./play/skatepark";
 import { buildFunRoom, buildLaserRoom, type FunRoom, type LaserRoom } from "./world/funhouse";
 import { CORNHOLE, HOLES, PUTT_PAR, PUTT_STAND, TENNIS_GATE } from "./world/rec-map";
 import {
@@ -145,6 +148,15 @@ import {
   WALK,
   districtAt,
   nearestStreet,
+  SITES,
+  SITE_LIST,
+  SKATE_PLAZA,
+  TOWER_STAGE,
+  TOWER_YARD,
+  plaqueSpot,
+  siteFrame,
+  sitePoint,
+  type Site,
 } from "./world/map";
 import {
   LANE,
@@ -345,6 +357,7 @@ export class Game {
     laser: LaserRoom;
     club: ClubRoom;
     rink: RinkRoom;
+    mall: MallRoom;
   };
   readonly live: Live = {
     fp: {
@@ -584,6 +597,11 @@ export class Game {
   /** The Crystal Palace: a session on the floor, and the regulars going round it. */
   readonly skate: Skate;
   private rinkCrowd: RinkCrowd;
+  /** The Ice Chalet, inside the Mall of Memphis: the same session, on ice. */
+  readonly ice: Skate;
+  private iceCrowd: RinkCrowd;
+  /** The skate plaza at the Tower on Lamar. */
+  readonly park: SkatePark;
   /** Adventure River: the big slide and the lazy river. */
   readonly geronimo: Geronimo;
   readonly lazy: LazyRiver;
@@ -691,6 +709,7 @@ export class Game {
       laser: buildLaserRoom(),
       club: buildClubRoom(),
       rink: buildRinkRoom(),
+      mall: buildMallRoom(),
     };
     for (const r of Object.values(this.rooms)) this.scene.add(r.group);
 
@@ -744,6 +763,17 @@ export class Game {
     this.streetball = new Streetball(this);
     this.trolleys = new Trolleys(this);
     this.skate = new Skate(this, this.rooms.rink.floor, this.rooms.rink.group);
+    this.ice = new Skate(this, this.rooms.mall.floor, this.rooms.mall.group, {
+      name: "Ice Chalet",
+      sub: "Ice Chalet · Mall of Memphis",
+      again: "Skate again · $6",
+      best: "ice",
+      roll: 0.07,
+      turn: 1.9,
+      pair: () => bladePair(0xf4f1ea, 0x1cd8d0),
+      rent: (g) => g.rentIce(),
+    });
+    this.park = new SkatePark(this, this.scene);
     this.geronimo = new Geronimo(this, this.city.waterpark);
     this.lazy = new LazyRiver(this, this.city.waterpark);
     this.dive = new HighDive(this, this.city.waterpark);
@@ -761,6 +791,12 @@ export class Game {
       this.rooms.rink.group,
       this.rooms.rink.floor,
       this.stage.quality === "low" ? 7 : 12,
+    );
+    this.iceCrowd = new RinkCrowd(
+      this.rooms.mall.group,
+      this.rooms.mall.floor,
+      this.stage.quality === "low" ? 6 : 10,
+      bladePair,
     );
     this.bowling = new Bowling(this);
     this.fishing = new Fishing(this);
@@ -1290,6 +1326,22 @@ export class Game {
       ),
     );
 
+    // ---- The Mall of Memphis: the rental window, shoppers at the boards and the shop windows.
+    const mall = this.rooms.mall;
+    const mt = (this.troupes.mall = new Troupe(mall.group, mall.solids, mall.floorY + 0.03, 83));
+    mall.staff.forEach((p, i) => {
+      const w = PEDS[(i * 5 + 6) % PEDS.length]!;
+      mt.post(w.art, w.height, at(p.x, p.z, p.x + Math.sin(p.heading), p.z + Math.cos(p.heading), "serve"));
+    });
+    const mallStops = mall.stops.map((st, i) =>
+      at(st.x, st.z, st.fx, st.fz, i < 4 ? (i % 2 ? "cheer" : "watch") : "watch", { stay: [8, 22] }),
+    );
+    mt.stops(mallStops);
+    for (let i = 0; i < (few ? 4 : 8); i++) {
+      const w = PEDS[(i * 3 + 4) % PEDS.length]!;
+      mt.roam(w.art, w.height, mallStops);
+    }
+
     // ---- Out past downtown: the stand at Halle, the courts, Adventure River's pools and loungers.
     const ot = (this.outskirts = new Troupe(this.city.exterior, this.city.solids, null, 59));
     const halle = this.city.halle;
@@ -1384,6 +1436,39 @@ export class Game {
     for (let i = 0; i < (few ? 6 : 12); i++) {
       const w = pick();
       ot.roam(w.art, w.height, pool);
+    }
+    // The Tower on Lamar: whoever is on the stage, the lawn in front of it, the rail at the plaza.
+    {
+      let tw = 0;
+      const pick = () => PEDS[(tw++ * 5 + 3) % PEDS.length]!;
+      const S = TOWER_YARD.stage;
+      const T = SITES.tower;
+      const crowd = sitePoint(T, S.lx, -18);
+      for (const [lx, act] of [
+        [-3, "dance"],
+        [2.5, "cheer"],
+      ] as const) {
+        const p = sitePoint(T, S.lx + lx, S.lz + 1);
+        const w = pick();
+        ot.post(w.art, w.height, at(p.x, p.z, crowd.x, crowd.z, act, { lift: S.top }));
+      }
+      const dj = sitePoint(T, S.lx, S.lz - 2.7);
+      const spinner = pick();
+      ot.post(spinner.art, spinner.height, at(dj.x, dj.z, crowd.x, crowd.z, "dance", { lift: S.top }));
+      const stage = sitePoint(T, S.lx, S.lz);
+      const lawn: Stop[] = [];
+      for (let i = 0; i < 8; i++) {
+        const p = sitePoint(T, S.lx - 9 + (i % 4) * 6, -27 + Math.floor(i / 4) * 5);
+        lawn.push(at(p.x, p.z, stage.x, stage.z, i % 3 === 0 ? "cheer" : "dance", { stay: [12, 30] }));
+      }
+      const PZ = SKATE_PLAZA;
+      for (let i = 0; i < 3; i++)
+        lawn.push(at(PZ.minX + 10 + i * 12, PZ.minZ - 0.8, (PZ.minX + PZ.maxX) / 2, (PZ.minZ + PZ.maxZ) / 2, "watch", { stay: [10, 24] }));
+      ot.stops(lawn);
+      for (let i = 0; i < (few ? 4 : 8); i++) {
+        const w = pick();
+        ot.roam(w.art, w.height, lawn);
+      }
     }
     for (let i = 0; i < (few ? 4 : 7); i++) {
       const w = who();
@@ -1524,6 +1609,9 @@ export class Game {
     this.spot("rink", rink.snack.x, rink.snack.z, 2, "Nachos and a slushie · $4", () =>
       this.snackBar(),
     );
+
+    // Lost Memphis: a plaque at each, and the Mall of Memphis open again, ice and all.
+    this.lostSpots();
 
     // The Mid-South Fair.
     const fs = this.city.fair.spots;
@@ -3503,6 +3591,107 @@ export class Game {
     });
   }
 
+  rentIce() {
+    if (!this.spend(6)) return;
+    this.troupes.mall?.serveAt(this.pos.x, this.pos.z);
+    this.transition(() => {
+      this.begin(this.ice, "whack");
+      this.ice.start();
+    });
+  }
+
+  /** A run at the skate plaza by the Tower on Lamar. Free: it is a public plaza. */
+  skatePlaza() {
+    this.transition(() => {
+      this.begin(this.park, "whack");
+      this.park.start();
+    });
+  }
+
+  /** The art wall at the Tower: which colours the next piece goes up in. */
+  private sprayPalette = 0;
+
+  private lostSpots() {
+    const read = (site: Site) => {
+      const flag = `lost_${site.id}`;
+      const first = !this.save.flags[flag];
+      this.say(site.name, site.text);
+      if (first) {
+        this.save.flags[flag] = true;
+        const seen = SITE_LIST.filter((s) => this.save.flags[`lost_${s.id}`]).length;
+        this.earn(0, 2, { quiet: true });
+        this.toast(`Lost Memphis · ${seen} of ${SITE_LIST.length} found`, 3.5);
+        this.persist();
+      }
+    };
+    for (const site of SITE_LIST) {
+      const p = plaqueSpot(site);
+      this.spot("street", p.x, p.z, 1.7, `${site.kicker.startsWith("LOST") ? "Lost Memphis: " : "Read about "}${site.name}`, () => read(site));
+    }
+    // The mall's doors, and the way back out.
+    const md = sitePoint(SITES.mall, MALL_DOOR.lx, MALL_DOOR.lz);
+    const mallOut = sitePoint(SITES.mall, MALL_DOOR.lx, MALL_DOOR.lz + 2.2);
+    const mall = this.rooms.mall;
+    this.spot("street", md.x, md.z, 2.6, "Go in to the Mall of Memphis", () => this.enter("mall"));
+    this.spot("mall", mall.exit.x, mall.exit.z, 1.8, "Back out to the parking lot", () =>
+      this.leave(mallOut.x, mallOut.z, siteFrame(SITES.mall).yaw),
+    );
+    this.spot("mall", mall.rental.x, mall.rental.z, 2.2, "Rent skates at the Ice Chalet · $6", () =>
+      this.rentIce(),
+    );
+    this.spot("mall", mall.food.x, mall.food.z, 2.2, "Up to the food court · $5", () => {
+      if (!this.spend(5)) return;
+      this.fedUntil = Math.max(this.fedUntil, this.time + 150);
+      this.toast("A slice and a lemonade at the rail, watching the skaters go round.", 4);
+      this.push();
+    });
+    // Gibson's: a dozen, or just one, any hour.
+    const gd = sitePoint(SITES.gibsons, GIBSONS_DOOR.lx, GIBSONS_DOOR.lz + 1.4);
+    this.spot("street", gd.x, gd.z, 2, "A glazed donut at Gibson's · $2", () => {
+      if (!this.spend(2)) return;
+      this.fedUntil = Math.max(this.fedUntil, this.time + 90);
+      this.toast("Still warm. Nobody in Memphis stops at one.", 4.5);
+      this.sound.ui();
+      this.push();
+    });
+    // The Tower: the skate plaza, and the wall anybody can paint.
+    const P = SKATE_PLAZA;
+    this.spot("street", P.minX + 5, P.minZ + 2, 2.2, "Skate the plaza", () => this.skatePlaza());
+    const W = TOWER_YARD.wall;
+    for (let i = 0; i < W.panels; i++) {
+      const lx = W.lx0 + ((i + 0.5) * (W.lx1 - W.lx0)) / W.panels;
+      const p = sitePoint(SITES.tower, lx, W.lz + 1.6);
+      this.spot("street", p.x, p.z, 1.6, "Spray a piece on the wall", () => this.spray(i));
+    }
+    const cp = sitePoint(SITES.tower, W.lx0 - 1.5, W.lz + 2.5);
+    this.spot("street", cp.x, cp.z, 1.6, "Pick your colours", () => {
+      this.sprayPalette = (this.sprayPalette + 1) % PALETTES.length;
+      this.toast(`Cans out: ${PALETTES[this.sprayPalette]!.name}`, 2.5);
+      this.push();
+    });
+    // The pieces already up stay up.
+    for (let i = 0; i < W.panels; i++) {
+      const v = this.save.best[`wall${i}`];
+      if (v) paintPiece(i, Math.floor(v / 100), v % 100);
+    }
+  }
+
+  /** Puts a piece up on one panel of the art wall, in the colours picked; it stays. */
+  spray(panel: number) {
+    const seed = 1 + Math.floor(Math.random() * 9000);
+    paintPiece(panel, seed, this.sprayPalette);
+    this.save.best[`wall${panel}`] = seed * 100 + this.sprayPalette;
+    this.sound.whoosh();
+    const first = !this.save.flags.sprayedWall;
+    if (first) {
+      this.save.flags.sprayedWall = true;
+      this.earn(0, 1, { quiet: true });
+    }
+    this.toast(first ? "Your first piece on the wall at the Tower. It stays up." : "Fresh piece up. It stays.", 3);
+    this.persist();
+    this.push();
+  }
+
   snackBar() {
     if (!this.spend(4)) return;
     this.fedUntil = Math.max(this.fedUntil, this.time + 150);
@@ -3537,6 +3726,10 @@ export class Game {
   }
 
   /** How far he is from the stage in Handy Park. */
+  private toTower() {
+    return Math.hypot(this.pos.x - TOWER_STAGE.x, this.pos.z - TOWER_STAGE.z);
+  }
+
   private toStage() {
     return Math.hypot(this.pos.x - BEALE_STAGE.x, this.pos.z - BEALE_STAGE.z);
   }
@@ -3558,8 +3751,11 @@ export class Game {
     if (this.place === "hq") return ["hq", ...city];
     if (this.place === "club") return [this.clubSong.id, "club", ...city];
     if (this.place === "rink") return ["jook", ...city];
+    if (this.place === "mall") return ["club-soul", ...city];
     if (this.mode === "fish") return ["river", ...city];
     if (this.mode === "drive") return ["radio", ...city];
+    // The stage at the Tower on Lamar: Memphis rap, as loud as the lawn in front of it.
+    if (!this.room && this.toTower() < 45) return ["tower", "radio", ...city];
     // By the cypher its speaker is all anybody hears.
     if (!this.room && this.toCypher() < 14) return ["jook", "beale", ...city];
     // On Beale, and anywhere the band in Handy Park can be heard.
@@ -4276,6 +4472,10 @@ export class Game {
         this.rinkCrowd.update(dt, cam, this.tint);
         this.rooms.rink.pulse(this.sound.beat(), this.time);
       }
+      if (this.place === "mall") {
+        this.iceCrowd.update(dt, cam, this.tint);
+        this.rooms.mall.pulse(this.time);
+      }
       if (this.place === "bowl") {
         for (const b of this.laneBalls) {
           if (!b.live) continue;
@@ -4436,7 +4636,9 @@ export class Game {
           ? clamp(1 - (this.toCypher() - 5) / 9, 0.25, 1)
           : heard === "beale"
             ? clamp(1 - (this.toStage() - 12) / 40, 0, 1)
-            : 0;
+            : heard === "tower"
+              ? clamp(1 - (this.toTower() - 10) / 35, 0, 1)
+              : 0;
     this.sound.live(near);
     if (near > 0.55 && this.mode === "walk") this.benji.groove = this.beatOf(heard) / 1.58;
     else if (this.veliVol <= 0.25) this.benji.groove = -1;
@@ -4593,6 +4795,7 @@ export class Game {
             laser: "Laser Arena",
             club: "The Memphian",
             rink: "Crystal Palace",
+            mall: "Mall of Memphis",
           }[this.room.id as Exclude<Place, "street">]
         : districtAt(this.pos.x, this.pos.z),
       street: this.room ? "" : nearestStreet(this.pos.x, this.pos.z),

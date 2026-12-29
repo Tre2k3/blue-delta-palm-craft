@@ -194,6 +194,7 @@ export const ROOM = {
   laser: { x: 800, z: 1000 },
   club: { x: 1000, z: 1000 },
   rink: { x: 1200, z: 1000 },
+  mall: { x: 1400, z: 1000 },
 };
 
 /** Street circuit. Clockwise from the grid on Riverside Drive. */
@@ -337,6 +338,193 @@ export const LANDING = {
 /** The Big River Crossing: the walk and bike path on the Harahan Bridge, just north of the I-55 bridge. */
 export const CROSSING = { x: WORLD.minX - 34 };
 
+
+/**
+ * Lost Memphis: places that are gone (and a few old ones still standing), put back on blocks that
+ * were ordinary houses or offices. Each is built in a frame that faces its street: local +Z is
+ * the street, local -Z runs back into the lot, local X runs along the frontage. `north` means the
+ * front looks toward the river side of the block (-Z), `south` the other way.
+ */
+export type SiteId =
+  | "shoe"
+  | "cherokee"
+  | "superd"
+  | "seessels"
+  | "imperial"
+  | "appletree"
+  | "mall"
+  | "gibsons"
+  | "lamar"
+  | "tower";
+export type Site = {
+  id: SiteId;
+  name: string;
+  /** The line over the plaque. */
+  kicker: string;
+  text: string;
+  col: number;
+  row: number;
+  face: "north" | "south";
+  /** Where the plaque stands, in the site's frame. */
+  plaque: { lx: number; lz: number };
+  color: string;
+};
+export const SITES: Record<SiteId, Site> = {
+  shoe: {
+    id: "shoe",
+    name: "The Enchanted Shoe",
+    kicker: "LOST MEMPHIS",
+    text: "From 1965 to about 1996 a walk-in shoe stood at 2995 Lamar Avenue: cream-white concrete over wire forms, with a steep dark roof, a crooked chimney, a little balcony over the laces, and a door on either side of the heel.",
+    col: 8,
+    row: 7,
+    face: "north",
+    plaque: { lx: 14, lz: -0.9 },
+    color: "#f3e8d6",
+  },
+  cherokee: {
+    id: "cherokee",
+    name: "Cherokee Lanes",
+    kicker: "LOST MEMPHIS",
+    text: "Cherokee Lanes on Lamar had 50 lanes, the most in Memphis, and was the sister house to Imperial Lanes. The arrow out front promised a snack bar, a coffee shop and special rates after midnight.",
+    col: 7,
+    row: 7,
+    face: "north",
+    plaque: { lx: -18, lz: -0.9 },
+    color: "#7fa8a2",
+  },
+  superd: {
+    id: "superd",
+    name: "Super D & Ike's",
+    kicker: "LOST MEMPHIS",
+    text: "Super D Drugs and its sister brand, Ike's Deep Discount Drug, were Memphis's own discount drugstore chains.",
+    col: 9,
+    row: 7,
+    face: "north",
+    plaque: { lx: 0, lz: -0.9 },
+    color: "#e0262a",
+  },
+  seessels: {
+    id: "seessels",
+    name: "Seessel's",
+    kicker: "LOST MEMPHIS",
+    text: "Seessel's was Memphis's own independent grocery from 1858 to 2002: a hundred and forty-four years of feeding the city.",
+    col: 7,
+    row: 6,
+    face: "south",
+    plaque: { lx: 40, lz: -0.9 },
+    color: "#a83250",
+  },
+  imperial: {
+    id: "imperial",
+    name: "Imperial Lanes",
+    kicker: "LOST MEMPHIS · 4700 SUMMER AVE",
+    text: "Imperial Lanes opened at 4700 Summer Avenue, near Stratford, in December 1958. It had 48 lanes, hosted the first PBA national championship in 1960, kept score by hand to the end, and closed in 2009.",
+    col: 7,
+    row: 8,
+    face: "south",
+    plaque: { lx: -20, lz: -0.9 },
+    color: "#c9d2dc",
+  },
+  appletree: {
+    id: "appletree",
+    name: "Appletree Cinema",
+    kicker: "LOST MEMPHIS",
+    text: "Malco's Appletree Cinema opened in December 1991 in the Apple Tree Shopping Center at Mt. Moriah and Hickory Hill: twelve screens and no frills. It closed in November 2000.",
+    col: 2,
+    row: 8,
+    face: "south",
+    plaque: { lx: 20, lz: -0.9 },
+    color: "#e0453a",
+  },
+  mall: {
+    id: "mall",
+    name: "Mall of Memphis",
+    kicker: "LOST MEMPHIS",
+    text: "The Mall of Memphis opened on American Way near Perkins in October 1981: two floors round the Ice Chalet rink, with the food court upstairs looking down on the ice. Teal after its 1991 remodel, it closed on December 24, 2003, and came down in 2004.",
+    col: 4,
+    row: 8,
+    face: "north",
+    plaque: { lx: 30, lz: -0.9 },
+    color: "#2ab3b0",
+  },
+  gibsons: {
+    id: "gibsons",
+    name: "Gibson's Donuts",
+    kicker: "STILL HERE",
+    text: "Gibson's Donuts on Mt. Moriah: the donut shop Memphis drives across town for, the red neon DONUTS sign lit day and night.",
+    col: 3,
+    row: 8,
+    face: "south",
+    plaque: { lx: 14, lz: -0.9 },
+    color: "#ff8a3c",
+  },
+  lamar: {
+    id: "lamar",
+    name: "The Lamar Theatre",
+    kicker: "STILL STANDING",
+    text: "The Lamar Theatre was a neighbourhood movie house on Lamar Avenue. The screen is long dark, but the marquee still hangs over the corner, and the boards under it are covered in murals.",
+    col: 6,
+    row: 7,
+    face: "north",
+    plaque: { lx: -4, lz: -0.9 },
+    color: "#5fd07a",
+  },
+  tower: {
+    id: "tower",
+    name: "The Tower on Lamar",
+    kicker: "UNITED EQUIPMENT · AN ARTS TOWER",
+    text: "This is the old United Equipment tower. James Dukes's community plan turns it into an arts tower, floor by floor: Live, Studio, Gather, Gallery, Teach, Chill, Celebrate, and a roof deck on top.",
+    col: 0,
+    row: 7,
+    face: "north",
+    plaque: { lx: 30, lz: -0.9 },
+    color: "#e0a24a",
+  },
+};
+export const SITE_LIST = Object.values(SITES);
+
+/** Where a site's frame stands: the middle of its frontage, and which way it looks. */
+export function siteFrame(s: Site) {
+  const L = lot(s.col, s.row);
+  return {
+    ox: (L.minX + L.maxX) / 2,
+    oz: s.face === "north" ? L.minZ : L.maxZ,
+    yaw: s.face === "north" ? Math.PI : 0,
+  };
+}
+/** A point given in a site's frame, in the world. */
+export function sitePoint(s: Site, lx: number, lz: number) {
+  const f = siteFrame(s);
+  const c = Math.round(Math.cos(f.yaw));
+  const sn = Math.round(Math.sin(f.yaw));
+  return { x: f.ox + lx * c + lz * sn, z: f.oz - lx * sn + lz * c };
+}
+/** Where Benji reads a site's plaque from: the walk in front of it. */
+export function plaqueSpot(s: Site) {
+  return sitePoint(s, s.plaque.lx, s.plaque.lz + 1.2);
+}
+
+/**
+ * The Tower on Lamar's yard, in its site's frame: the tower and its sheds at one end, the stage
+ * and its lawn in the middle, the skate plaza and the mural wall at the other end.
+ */
+export const TOWER_YARD = {
+  tower: { lx: 50, lz: -16, half: 6.5, height: 42 },
+  stage: { lx: 4, lz: -39, w: 18, d: 9, top: 1.1 },
+  /** Skate plaza: local rect. */
+  plaza: { lx0: -63, lx1: -15, lz0: -40, lz1: -5 },
+  /** The mural wall along the back of the plaza: panels side by side, painted from the front. */
+  wall: { lx0: -62, lx1: -16, lz: -44, h: 4.2, panels: 6 },
+};
+const towerSite = SITES.tower;
+export const TOWER_STAGE = sitePoint(towerSite, TOWER_YARD.stage.lx, TOWER_YARD.stage.lz);
+/** The skate plaza in the world. */
+export const SKATE_PLAZA = (() => {
+  const a = sitePoint(towerSite, TOWER_YARD.plaza.lx0, TOWER_YARD.plaza.lz0);
+  const b = sitePoint(towerSite, TOWER_YARD.plaza.lx1, TOWER_YARD.plaza.lz1);
+  return rect(Math.min(a.x, b.x), Math.max(a.x, b.x), Math.min(a.z, b.z), Math.max(a.z, b.z));
+})();
+
 export type Poi = {
   id: string;
   name: string;
@@ -344,6 +532,8 @@ export type Poi = {
   z: number;
   color: string;
   arrive?: { x: number; z: number; heading: number };
+  /** Lost Memphis and the other old places put back: grouped together on the map and in the ride list. */
+  lost?: boolean;
 };
 
 export const POIS: Poi[] = [
@@ -623,6 +813,21 @@ export const POIS: Poi[] = [
     z: STREETS_Z[2] + 7,
     color: "#c2453a",
     arrive: { x: -95.4, z: STREETS_Z[2] + 7.6, heading: Math.PI },
+  },
+  ...SITE_LIST.map((s): Poi => {
+    const at = plaqueSpot(s);
+    const look = siteFrame(s).yaw + Math.PI;
+    const p = sitePoint(s, s.plaque.lx, 2.4);
+    return { id: s.id, name: s.name, x: at.x, z: at.z, color: s.color, lost: true, arrive: { x: p.x, z: p.z, heading: look } };
+  }),
+  {
+    id: "skateplaza",
+    name: "Skate Plaza at the Tower",
+    x: (SKATE_PLAZA.minX + SKATE_PLAZA.maxX) / 2,
+    z: SKATE_PLAZA.minZ - 2,
+    color: "#ffd23a",
+    lost: true,
+    arrive: { x: (SKATE_PLAZA.minX + SKATE_PLAZA.maxX) / 2, z: STREETS_Z[7] + ROAD_HALF + 1.6, heading: 0 },
   },
 ];
 

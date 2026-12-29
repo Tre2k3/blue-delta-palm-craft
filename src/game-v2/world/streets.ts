@@ -7,6 +7,7 @@ import {
   YAW,
   bench,
   hydrant,
+  oldTreeRolls,
   streetLamp,
   streetSign,
   trashCan,
@@ -22,10 +23,14 @@ import {
   STREETS_X,
   STREETS_Z,
   MEMPHIAN,
+  SITES,
+  SITE_LIST,
   STREET_NAMES_Z,
   WALK,
   WORLD,
   crossName,
+  lot,
+  sitePoint,
   slab,
 } from "./map";
 
@@ -160,6 +165,7 @@ export function buildStreets(ctx: BuildCtx): SignalMats {
 
   // Lamps, trees and street furniture along every block face. Beale's own faces have its globe lamps and neon instead of trees.
   const y0 = CURB;
+  const LAMAR = sitePoint(SITES.lamar, (lot(SITES.lamar.col, SITES.lamar.row).maxX - lot(SITES.lamar.col, SITES.lamar.row).minX) / 2 - 9, 2);
   const bealeX = STREETS_X[3];
   const onBeale = (x: number, z: number) =>
     Math.abs(x - bealeX) < EDGE + 1 && z > STREETS_Z[3] && z < STREETS_Z[5];
@@ -172,7 +178,14 @@ export function buildStreets(ctx: BuildCtx): SignalMats {
         [s.minZ + 0.8, YAW.north],
         [s.maxZ - 0.8, YAW.south],
       ] as const) {
-        for (const t of [0.2, 0.8]) streetLamp(ctx, along(t, s.minX, s.maxX), z, yaw, y0);
+        // The old places put back have their signs on the street: no tree grows in front of one, and no
+        // lamp comes up through the Lamar's marquee. The rolls are kept, so nothing else moves.
+        const front = SITE_LIST.some((q) => q.col === col && q.row === row && (q.face === "north") === (yaw === YAW.north));
+        for (const t of [0.2, 0.8]) {
+          const lx = along(t, s.minX, s.maxX);
+          if (Math.abs(lx - LAMAR.x) < 11 && Math.abs(z - LAMAR.z) < 6) continue;
+          streetLamp(ctx, lx, z, yaw, y0);
+        }
         for (const t of [0.36, 0.64]) {
           let tx = along(t, s.minX, s.maxX);
           const tz = z + (yaw === YAW.north ? 0.5 : -0.5);
@@ -180,7 +193,8 @@ export function buildStreets(ctx: BuildCtx): SignalMats {
           // goes just past the end of it instead (still planted, so the rest of the street is unchanged).
           if (Math.abs(tx - MEMPHIAN.x) < 9 && Math.abs(tz - MEMPHIAN.z) < 5)
             tx = MEMPHIAN.x + (tx < MEMPHIAN.x ? -9.5 : 9.5);
-          tree(ctx, tx, tz, 0.9, y0, row === 7 && col === 3);
+          if (front) oldTreeRolls(ctx.rand);
+          else tree(ctx, tx, tz, 0.9, y0, row === 7 && col === 3);
         }
         if (ctx.rand() > 0.4) trashCan(ctx, along(0.5, s.minX, s.maxX), z, y0);
         if (ctx.rand() > 0.55)
