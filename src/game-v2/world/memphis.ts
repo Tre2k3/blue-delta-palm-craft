@@ -4,7 +4,7 @@ import { tex } from "../gfx/tex";
 import { arcadeRestaurant, centralStation, commerceSquare, firstHorizon, insteadOf, lincolnAmerican, northFront, stJude, stax, sterick, streetPieces, sunStudio, trolleyLine } from "./downtown";
 import { garage, house, lotSurface, midrise, shopRow, tower } from "./buildings";
 import { buildRinkExterior } from "./rink";
-import { appletreeCinema, cherokeeLanes, enchantedShoe, gibsonsDonuts, imperialLanes, lamarTheatre, mallOfMemphis, seessels, superDIkes, towerOnLamar } from "./lost";
+import { appletreeCinema, cherokeeLanes, enchantedShoe, gibsonsDonuts, imperialLanes, lamarTheatre, mallOfMemphis, mendenhallHouse, seessels, superDIkes, towerOnLamar } from "./lost";
 import {
   MAT,
   Frame,
@@ -88,6 +88,10 @@ export function buildMemphis(ctx: BuildCtx) {
     "4,8": (L) => insteadOf(ctx, (c) => filler(c, L, 4, 8), () => mallOfMemphis(ctx, L)),
     "2,8": (L) => insteadOf(ctx, (c) => filler(c, L, 2, 8), () => appletreeCinema(ctx, L)),
     "3,8": (L) => insteadOf(ctx, (c) => filler(c, L, 3, 8), () => gibsonsDonuts(ctx, L)),
+    "0,8": (L) => insteadOf(ctx, (c) => filler(c, L, 0, 8), () => {
+      houses(ctx, L, 8, true);
+      mendenhallHouse(ctx);
+    }),
     // Memphis parks.
     "8,8": (L) => insteadOf(ctx, (c) => filler(c, L, 8, 8), () => buildShell(ctx, L)),
     "9,5": (L) => insteadOf(ctx, (c) => filler(c, L, 9, 5), () => buildShelby(ctx, L)),
@@ -232,12 +236,13 @@ function parkingCorner(ctx: BuildCtx, p: Rect) {
 }
 
 /** Bungalows on both streets: Orange Mound past the four blocks Benji knows. */
-function houses(ctx: BuildCtx, L: Rect, seed: number) {
+function houses(ctx: BuildCtx, L: Rect, seed: number, gap = false) {
   lotSurface(ctx, L, "grass");
   const xs = [L.minX + 8, (L.minX + L.maxX) / 2, L.maxX - 8];
   let n = seed * 6;
   for (const x of xs) house(ctx, x, L.minZ + 9.6, YAW.north, n++);
-  for (const x of xs) house(ctx, x, L.maxZ - 9.6, YAW.south, n++);
+  // `gap` leaves the middle of the south side for something else.
+  for (const x of xs) if (!gap || x !== xs[1]) house(ctx, x, L.maxZ - 9.6, YAW.south, n++);
   const mid = (L.minZ + L.maxZ) / 2;
   ctx.solid.box(L.maxX - L.minX - 2, 1.5, 0.1, (L.minX + L.maxX) / 2, Y0 + 0.75, mid, MAT.wood());
   addSolid(ctx, L.minX + 1, L.maxX - 1, mid - 0.1, mid + 0.1);

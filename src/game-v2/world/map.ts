@@ -387,7 +387,8 @@ export type SiteId =
   | "mall"
   | "gibsons"
   | "lamar"
-  | "tower";
+  | "tower"
+  | "mendenhall";
 export type Site = {
   id: SiteId;
   name: string;
@@ -511,6 +512,17 @@ export const SITES: Record<SiteId, Site> = {
     face: "north",
     plaque: { lx: 30, lz: -0.9 },
     color: "#e0a24a",
+  },
+  mendenhall: {
+    id: "mendenhall",
+    name: "The South Mendenhall House",
+    kicker: "MEMPHIS MODERN",
+    text: "The house on South Mendenhall that makes people slow down: one grey shingled wall runs up to a point like a sail, the roofs swoop to the ground on both sides of it, and a wall of glass bends round the corner behind.",
+    col: 0,
+    row: 8,
+    face: "south",
+    plaque: { lx: 9.5, lz: -0.9 },
+    color: "#9aa7b4",
   },
 };
 export const SITE_LIST = Object.values(SITES);

@@ -1829,6 +1829,25 @@ try {
   check(residents.chat >= 5 && residents.sat >= 4 && residents.wrong.length === 0, "people stand and sit talking together, none of them in a wall or out in the road", residents);
   check(residents.before <= 1 && residents.during === residents.crowd && residents.later <= 1, "a crowd comes over for the street show and goes home after", residents);
   check(residents.prompt === "Put $2 in the hat" && residents.paid === 2, "the juggler's hat takes a tip", residents);
+  // The house on South Mendenhall: a ride drops him out front, and the plaque reads.
+  const house = await page.evaluate(() => {
+    const g = window.__GAME__;
+    const run = (n) => {
+      for (let i = 0; i < n; i++) g.tick(1 / 60, false);
+    };
+    g.save.dollars = 500;
+    g.taxi("mendenhall");
+    run(120);
+    const at = { x: +g.pos.x.toFixed(1), z: +g.pos.z.toFixed(1) };
+    g.warp(-307, 631.3, Math.PI);
+    run(3);
+    const prompt = g.prompt;
+    g.nearSpot?.act();
+    run(3);
+    const read = !!g.save.flags.lost_mendenhall;
+    return { at, prompt, read };
+  });
+  check(Math.hypot(house.at.x + 307, house.at.z - 633) < 4 && house.prompt.includes("Mendenhall") && house.read, "the South Mendenhall house is there to ride to and read about", house);
   // The park and its tables: the rules of each game, the regulars taking their turns, and what a win pays.
   const park = await page.evaluate(async () => {
     const g = window.__GAME__;

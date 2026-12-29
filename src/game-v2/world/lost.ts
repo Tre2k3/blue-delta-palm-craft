@@ -1546,3 +1546,200 @@ export function towerOnLamar(ctx: BuildCtx, L: Rect, plaza: Rect) {
   skatePlaza(ctx, f, plaza);
   plaque(ctx, s);
 }
+
+// ------------------------------------------------------------------ The South Mendenhall house
+
+/**
+ * A solid between an outline in front and the same outline moved, shrunk or bent behind it. Both
+ * go anticlockwise as seen from the street. Every face is flat, its texture laid out in metres.
+ */
+function loft(front: [number, number][], back: [number, number][], zf: number, zb: number, tile = 3) {
+  const pos: number[] = [];
+  const uv: number[] = [];
+  const tri = (pts: THREE.Vector3[], at: (p: THREE.Vector3) => [number, number]) => {
+    for (const p of pts) {
+      pos.push(p.x, p.y, p.z);
+      const [u, v] = at(p);
+      uv.push(u / tile, v / tile);
+    }
+  };
+  const F = front.map(([x, y]) => new THREE.Vector3(x, y, zf));
+  const B = back.map(([x, y]) => new THREE.Vector3(x, y, zb));
+  const flat = (p: THREE.Vector3): [number, number] => [p.x, p.y];
+  for (let i = 1; i < F.length - 1; i++) {
+    tri([F[0]!, F[i]!, F[i + 1]!], flat);
+    tri([B[0]!, B[i + 1]!, B[i]!], flat);
+  }
+  for (let i = 0; i < F.length; i++) {
+    const j = (i + 1) % F.length;
+    const along = F[j]!.clone().sub(F[i]!).normalize();
+    // Courses run front to back up a roof or a side wall.
+    const at = (p: THREE.Vector3): [number, number] => [p.z, p.clone().sub(F[i]!).dot(along)];
+    tri([F[i]!, B[i]!, B[j]!], at);
+    tri([F[i]!, B[j]!, F[j]!], at);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+  g.computeVertexNormals();
+  return g;
+}
+
+/** Grey shingles gone silver, in long level courses. */
+function greyShingle() {
+  return tex(512, 512, (g, w, h) => {
+    g.fillStyle = "#4c5057";
+    g.fillRect(0, 0, w, h);
+    const r = rng(1970);
+    const rows = 16;
+    const rh = h / rows;
+    for (let row = 0; row < rows; row++) {
+      let x = -r() * 60;
+      while (x < w) {
+        const len = 34 + r() * 74;
+        const v = 104 + r() * 42;
+        g.fillStyle = `rgb(${v - 9},${v + 3},${v + 8})`;
+        g.fillRect(x, row * rh, len - 1.5, rh - 2);
+        x += len;
+      }
+      g.fillStyle = "rgba(24,26,32,0.42)";
+      g.fillRect(0, row * rh + rh - 4, w, 4);
+    }
+  });
+}
+
+/** White boards standing upright, gone a little grey. */
+function uprightBoards() {
+  return tex(256, 256, (g, w, h) => {
+    const r = rng(38117);
+    for (let i = 0; i < 16; i++) {
+      const v = 206 + r() * 20;
+      g.fillStyle = `rgb(${v - 10},${v + 1},${v + 10})`;
+      g.fillRect(i * 16, 0, 16, h);
+      g.fillStyle = "rgba(70,78,90,0.5)";
+      g.fillRect(i * 16, 0, 1.6, h);
+    }
+    grime(g, w, h, 6, 300, 0.05);
+  });
+}
+
+/**
+ * From a photograph of it, front on: the shingled wall that climbs to a point at its left edge, a
+ * roof swooping down to a carport on the left and down past the front door on the right, a tall
+ * bay of glass behind with its corner rounded off in white boards, and a wing at the right under a
+ * big shingled roof, held up off the ground. What stands behind the front is not in the picture;
+ * it is kept plain here.
+ */
+export function mendenhallHouse(ctx: BuildCtx) {
+  const s = SITES.mendenhall;
+  const f = frameOf(ctx, s);
+  const zf = -13;
+  const shingle = new THREE.MeshStandardMaterial({ map: greyShingle(), roughness: 0.94 });
+  const boards = new THREE.MeshStandardMaterial({ map: uprightBoards(), roughness: 0.85 });
+  const trim = std(0x6d737c, 0.8);
+  const dark = std(0x23262c, 0.9);
+  const put = (front: [number, number][], back: [number, number][], z0: number, z1: number, mat: THREE.Material) => f.add(loft(front, back, z0, z1), mat, 0, Y0, 0);
+  // The sail. It leans away behind the point, so it is as sharp from the side as from the front.
+  put([[-6.2, 0], [0.35, 0], [0.35, 7.6], [-6.45, 13.6]], [[-6.2, 0], [0.35, 0], [0.35, 6.8], [-6.2, 7.6]], zf, zf - 8, shingle);
+  // Down to the right over the front door, the lower edge cut on the slant.
+  put([[0.35, 4.5], [5.5, 1.75], [6.9, 1.45], [0.35, 7.6]], [[0.35, 4.5], [5.5, 1.75], [6.9, 1.45], [0.35, 7.6]], zf, zf - 3.4, shingle);
+  // Down to the left over the cars.
+  put([[-12.7, 2.35], [-11.4, 2.55], [-6.2, 5.75], [-6.2, 8.4]], [[-12.7, 2.35], [-11.4, 2.55], [-6.2, 5.75], [-6.2, 7.9]], zf - 0.3, zf - 7.5, shingle);
+  // Pale boards along the edges that hang over.
+  for (const [x0, y0, x1, y1] of [[0.35, 4.5, 5.5, 1.75], [-11.4, 2.55, -6.2, 5.75]] as const) {
+    const len = Math.hypot(x1 - x0, y1 - y0);
+    f.add(new THREE.BoxGeometry(len, 0.16, 0.14), trim, (x0 + x1) / 2, Y0 + (y0 + y1) / 2, zf + 0.05, ctx.solid, 0, 0, Math.atan2(y1 - y0, x1 - x0));
+  }
+  f.box(0.62, 2.6, 0.62, -11.8, Y0 + 1.3, zf - 0.8, boards);
+  f.box(0.62, 2.6, 0.62, -11.8, Y0 + 1.3, zf - 7, boards);
+  f.box(6, 5.4, 0.2, -9.1, Y0 + 1.2, zf - 7.4, dark);
+  // The wall under the right-hand roof, and the grilled front door in it.
+  f.add(tiledBox(6.6, 5, 0.3, 3), boards, 3.6, Y0 + 2.5, zf - 3.2);
+  const warm = emissiveMat(ctx, 0xffd9a0, 0.1, 2);
+  f.box(1.35, 2.5, 0.1, 1.75, Y0 + 1.25, zf - 3.02, MAT.white());
+  f.wall(1.1, 2.3, 1.75, Y0 + 1.2, zf - 2.95, warm, ctx.solid);
+  for (let i = -2; i <= 2; i++) f.box(0.05, 2.3, 0.05, 1.75 + i * 0.22, Y0 + 1.2, zf - 2.9, dark);
+  for (const y of [0.5, 1.2, 1.9]) f.box(1.1, 0.05, 0.05, 1.75, Y0 + y, zf - 2.9, dark);
+  f.wall(0.4, 2.1, 2.75, Y0 + 1.2, zf - 3.03, warm, ctx.solid);
+  // The block behind, with the glass in the front of it and the corner turned in boards.
+  const zg = zf - 4.4;
+  const deep = 9;
+  f.add(tiledBox(6.9, 9.4, deep, 3), boards, 1.95, Y0 + 4.7, zg - deep / 2);
+  f.add(tiledBox(1.5, 9.4, deep - 1.5, 3), boards, 6.05, Y0 + 4.7, zg - 1.5 - (deep - 1.5) / 2);
+  const bend = new THREE.CylinderGeometry(1.5, 1.5, 9.4, 20, 1, true, 0, Math.PI / 2);
+  const buv = bend.attributes.uv as THREE.BufferAttribute;
+  for (let i = 0; i < buv.count; i++) buv.setXY(i, (buv.getX(i) * 2.36) / 3, (buv.getY(i) * 9.4) / 3);
+  f.add(bend, boards, 5.3, Y0 + 4.7, zg - 1.5);
+  f.box(8.5, 0.16, deep + 0.2, 2.55, Y0 + 9.48, zg - deep / 2 - 0.2, trim);
+  const sky = new THREE.MeshStandardMaterial({ color: 0x7f9fbe, emissive: 0xffd9a0, emissiveIntensity: 0.02, roughness: 0.12, metalness: 0.35 });
+  ctx.glow.emissive(sky, 0.02, 0.4);
+  f.wall(4.9, 5.4, 2.8, Y0 + 6.05, zg + 0.04, sky, ctx.solid);
+  for (let i = 0; i <= 4; i++) f.box(0.1, 5.5, 0.12, 0.35 + i * 1.225, Y0 + 6.05, zg + 0.08, MAT.white());
+  for (let i = 0; i <= 4; i++) f.box(5, 0.1, 0.12, 2.8, Y0 + 3.35 + i * 1.35, zg + 0.08, MAT.white());
+  // The wing: a long shingled roof over a boarded box, up off the ground on a post.
+  const zw = zg + 0.7;
+  put([[6.4, 4.9], [12.6, 4.9], [11.4, 9.5], [6.4, 9.5]], [[6.4, 4.9], [12.6, 4.9], [11.4, 9.5], [6.4, 9.5]], zw - 2.6, zw - 5.6, shingle);
+  f.add(wingSlope(6.4, 12.6, 11.4, 4.9, 9.5, zw + 0.25, zw - 2.6), shingle, 0, Y0, 0);
+  f.add(wingSlope(6.4, 12.6, 11.4, 4.9, 9.5, -(zw - 8.4), -(zw - 5.6), true), shingle, 0, Y0, 0);
+  f.add(tiledBox(6.4, 1.95, 8, 3), boards, 9.3, Y0 + 4, zw - 4);
+  f.wall(0.62, 1, 9.7, Y0 + 4.1, zw + 0.05, warm, ctx.solid);
+  f.box(0.78, 0.1, 0.08, 9.7, Y0 + 4.65, zw + 0.05, MAT.white());
+  f.box(0.78, 0.1, 0.08, 9.7, Y0 + 3.55, zw + 0.05, MAT.white());
+  f.add(tiledBox(4.6, 3.1, 6.4, 3), boards, 8.4, Y0 + 1.55, zw - 4.8);
+  f.box(0.22, 3.1, 0.22, 12.3, Y0 + 1.55, zw - 0.2, MAT.white());
+  f.box(0.22, 3.1, 0.22, 12.3, Y0 + 1.55, zw - 7.8, MAT.white());
+  f.solid(-6.3, 0.5, zf - 8, zf);
+  f.solid(-12.2, -6.2, zf - 7.6, zf - 0.4);
+  f.solid(0.3, 7, zf - 3.4, zf - 2.9);
+  f.solid(3.4, 7, zf - 3.4, zf);
+  f.solid(-1.6, 12.5, zg - deep, zg + 0.7);
+  // Two cars nosed in under the carport.
+  for (const [cx, paint, tall] of [[-10.3, 0x8d9299, 0.2], [-7.9, 0x3b2a28, 0.5]] as const) {
+    const body = std(paint, 0.35, 0.5);
+    f.box(1.75, 0.62, 4.1, cx, Y0 + 0.68, zf - 3.6, body);
+    f.box(1.55, 0.5 + tall, 2.4, cx, Y0 + 1.2 + tall / 2, zf - 4, std(0x1a2028, 0.15, 0.4));
+    for (const sx of [-0.62, 0.62]) {
+      f.box(0.3, 0.16, 0.05, cx + sx, Y0 + 0.78, zf - 1.52, emissiveMat(ctx, 0xc02018, 0.3, 0.7));
+      for (const z of [-2.4, -4.9]) f.add(new THREE.CylinderGeometry(0.34, 0.34, 0.24, 14).rotateZ(Math.PI / 2), dark, cx + sx * 1.2, Y0 + 0.34, zf + z);
+    }
+  }
+  // The drive across the front, and the bushes in front of the sail.
+  // Poured as its own lots, so the lawn is cut away for them.
+  for (const [x0, x1, z0, z1] of [[-12.7, 4.3, -11.2, -5.6], [-12.1, -6.3, -20.6, -11.2], [-12.7, -6.7, -5.6, 0], [0.95, 2.55, -16, -11.2]] as const)
+    lotSurface(ctx, { minX: f.wx(x0, 0), maxX: f.wx(x1, 0), minZ: f.wz(0, z0), maxZ: f.wz(0, z1) }, "concrete");
+  for (const [bx, bz, k] of [[-5.2, zf + 0.8, 0.9], [-3.6, zf + 0.9, 0.8], [-2, zf + 0.8, 1.1], [-0.4, zf + 0.9, 1], [6.8, zf + 1, 1.2], [8.6, zf + 0.5, 1.1], [10.4, zf + 0.2, 0.9]] as const)
+    bush(ctx, f.wx(bx, bz), f.wz(bx, bz), k, Y0);
+  tree(ctx, f.wx(-16.5, zf - 9), f.wz(-16.5, zf - 9), 1.5, Y0);
+  tree(ctx, f.wx(-12, zf - 14), f.wz(-12, zf - 14), 1.4, Y0);
+  tree(ctx, f.wx(17, zf - 10), f.wz(17, zf - 10), 1.1, Y0);
+  f.flat(6, 6, 1.75, Y0 + 0.03, zf - 0.6, poolMat(ctx, 0xffd9a0, 0.4), ctx.flat);
+  f.lamp(1.75, Y0 + 3, zf - 1.6, 0xffd9a0);
+  f.lamp(-9, Y0 + 2.8, zf - 1, 0xffe6c0);
+  plaque(ctx, s);
+}
+
+/** One slope of the wing's roof: wider at the eave than at the ridge. `flip` faces it the other way. */
+function wingSlope(x0: number, x1: number, top: number, y0: number, y1: number, z0: number, z1: number, flip = false) {
+  const m = flip ? -1 : 1;
+  const run = Math.hypot(y1 - y0, z1 - z0);
+  type P = [number, number, number, number, number];
+  const face: P[] = [
+    [x0, y0, m * z0, x0, 0],
+    [x1, y0, m * z0, x1, 0],
+    [top, y1, m * z1, top, run],
+    [x0, y1, m * z1, x0, run],
+  ];
+  // The end, closing the slope down to the wing under it.
+  const end: P[] = [
+    [x1, y0, m * z0, 0, 0],
+    [x1, y0, m * z1, Math.abs(z1 - z0), 0],
+    [top, y1, m * z1, Math.abs(z1 - z0), run],
+  ];
+  const order = [face[0]!, face[1]!, face[2]!, face[0]!, face[2]!, face[3]!, end[0]!, end[1]!, end[2]!];
+  if (flip) for (let i = 0; i < order.length; i += 3) [order[i + 1], order[i + 2]] = [order[i + 2]!, order[i + 1]!];
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(order.flatMap((p) => p.slice(0, 3)), 3));
+  g.setAttribute("uv", new THREE.Float32BufferAttribute(order.flatMap((p) => [p[3] / 3, p[4] / 3]), 2));
+  g.computeVertexNormals();
+  return g;
+}
