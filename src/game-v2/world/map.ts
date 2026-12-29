@@ -195,6 +195,8 @@ export const ROOM = {
   club: { x: 1000, z: 1000 },
   rink: { x: 1200, z: 1000 },
   mall: { x: 1400, z: 1000 },
+  tower: { x: 1600, z: 1000 },
+  pyramid: { x: 1800, z: 1000 },
 };
 
 /** Street circuit. Clockwise from the grid on Riverside Drive. */
@@ -517,6 +519,70 @@ export const TOWER_YARD = {
   wall: { lx0: -62, lx1: -16, lz: -44, h: 4.2, panels: 6 },
 };
 const towerSite = SITES.tower;
+/** The Tower's front doors, under the painted sign. */
+export const TOWER_DOOR = sitePoint(SITES.tower, TOWER_YARD.tower.lx, TOWER_YARD.tower.lz + TOWER_YARD.tower.half + 1.3);
+
+/** The way in at the Pyramid: the walk runs under the bridge to the doors in its south face. */
+export const PYRAMID_WALK = { minX: WORLD.maxX, maxX: 661, minZ: RIVER_Z + 0.6, maxZ: -134 };
+export const PYRAMID_DOOR = { x: 654.4, z: LANDMARKS.pyramid.z };
+
+/**
+ * The two places to look out over Memphis from: the roof of the Tower on Lamar, and the Lookout
+ * round the tip of the Pyramid. They stand at their true height in the real city. Nothing on the
+ * ground can be walked to inside these squares, so being inside one means being up on it.
+ */
+export type Deck = {
+  id: "tower" | "pyramid";
+  name: string;
+  x: number;
+  z: number;
+  half: number;
+  y: number;
+  /** What stands in the middle: the elevator house, or the glass tip. */
+  core: Rect;
+  /** The elevator doors, then where he steps out to and the first thing he sees. */
+  door: { x: number; z: number };
+  out: { x: number; z: number; heading: number };
+  scopes: { x: number; z: number }[];
+};
+const roof = sitePoint(SITES.tower, TOWER_YARD.tower.lx, TOWER_YARD.tower.lz);
+export const DECKS: Record<"tower" | "pyramid", Deck> = {
+  tower: {
+    id: "tower",
+    name: "Roof Deck at the Tower",
+    ...roof,
+    half: 6.5,
+    y: CURB + TOWER_YARD.tower.height + 0.6,
+    core: rect(roof.x - 4, roof.x, roof.z, roof.z + 4),
+    door: { x: roof.x - 2, z: roof.z - 1.6 },
+    out: { x: roof.x + 1.8, z: roof.z - 2.9, heading: 1.72 },
+    scopes: [
+      { x: roof.x + 5.3, z: roof.z - 5.3 },
+      { x: roof.x + 5.3, z: roof.z + 5.3 },
+    ],
+  },
+  pyramid: {
+    id: "pyramid",
+    name: "The Lookout",
+    x: LANDMARKS.pyramid.x,
+    z: LANDMARKS.pyramid.z,
+    half: 12.4,
+    y: 50,
+    core: rect(LANDMARKS.pyramid.x - 8, LANDMARKS.pyramid.x + 8, LANDMARKS.pyramid.z - 8, LANDMARKS.pyramid.z + 8),
+    door: { x: LANDMARKS.pyramid.x - 9.6, z: LANDMARKS.pyramid.z },
+    out: { x: LANDMARKS.pyramid.x - 10.4, z: LANDMARKS.pyramid.z + 2.6, heading: -0.26 },
+    scopes: [
+      { x: LANDMARKS.pyramid.x - 11.3, z: LANDMARKS.pyramid.z + 6 },
+      { x: LANDMARKS.pyramid.x - 11.3, z: LANDMARKS.pyramid.z - 6 },
+    ],
+  },
+};
+/** The deck this point is up on, if it is on one. */
+export function deckAt(x: number, z: number): Deck | null {
+  for (const d of [DECKS.tower, DECKS.pyramid])
+    if (Math.abs(x - d.x) < d.half && Math.abs(z - d.z) < d.half) return d;
+  return null;
+}
 export const TOWER_STAGE = sitePoint(towerSite, TOWER_YARD.stage.lx, TOWER_YARD.stage.lz);
 /** The skate plaza in the world. */
 export const SKATE_PLAZA = (() => {
@@ -673,7 +739,7 @@ export const POIS: Poi[] = [
     z: LANDMARKS.pyramid.z,
     color: "#bfe0ff",
     // Down the riverside road, the Pyramid standing up past the I-40 bridge.
-    arrive: { x: WORLD.maxX - 47, z: LANDMARKS.pyramid.z + 38, heading: 2.0 },
+    arrive: { x: 610, z: LANDMARKS.pyramid.z - 13, heading: 1.29 },
   },
   {
     id: "museum",
@@ -832,6 +898,8 @@ export const POIS: Poi[] = [
 ];
 
 export function districtAt(x: number, z: number) {
+  const up = deckAt(x, z);
+  if (up) return up.name;
   if (z < RIVER_Z + 1) return "On the River";
   if (inRect(WATERPARK.lot, x, z, 2)) return "Adventure River";
   if (x < STREETS_X[1] && z > STREETS_Z[5] - 8 && z < STREETS_Z[6]) return "Soulsville";

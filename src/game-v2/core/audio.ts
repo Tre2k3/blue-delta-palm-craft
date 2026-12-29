@@ -24,6 +24,8 @@ const SETS: Record<string, string[]> = {
   "club-soul": ["beale-rnb"],
   // Live at the Tower on Lamar: rap night, then the party set.
   tower: ["rap-night", "rap-party"],
+  // The other half of the bill at the Tower: the soul revue.
+  revue: ["beale-rnb", "beale-soul"],
 };
 
 export class Sound {

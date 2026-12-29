@@ -3,7 +3,8 @@ import { rng } from "../core/util";
 import { paintMat, tex } from "../gfx/tex";
 import { lotSurface } from "./buildings";
 import { Frame, MAT, bush, emissiveMat, neon, poolMat, std, storefront, tiledBox, tree, type BuildCtx } from "./kit";
-import { CURB, SITES, TOWER_YARD, siteFrame, type Rect, type Site } from "./map";
+import { dressDeck, towerFront } from "./ascend";
+import { DECKS, CURB, SITES, TOWER_YARD, siteFrame, type Rect, type Site } from "./map";
 
 const Y0 = CURB;
 const SCRIPT = '"Yellowtail", "Brush Script MT", "Segoe Script", cursive';
@@ -1460,6 +1461,8 @@ export function towerOnLamar(ctx: BuildCtx, L: Rect, plaza: Rect) {
   f.wall(tw - 0.6, 13.6, T.lx, Y0 + 24, T.lz + T.half + 0.05, ue, ctx.solid);
   f.wall(tw - 0.6, 13.6, T.lx - T.half - 0.05, Y0 + 24, T.lz, ue, ctx.solid, -Math.PI / 2);
   f.solid(T.lx - T.half, T.lx + T.half, T.lz - T.half, T.lz + T.half);
+  towerFront(ctx, f);
+  dressDeck(ctx, DECKS.tower);
   // The floors of the plan, lit up the side the painted signs leave clear.
   const floors = ["LIVE", "STUDIO", "STUDIO", "GATHER", "GALLERY", "GALLERY", "GALLERY", "TEACH", "CHILL", "CELEBRATE", "ROOF DECK"];
   floors.forEach((name, i) => {

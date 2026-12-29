@@ -221,7 +221,7 @@ export class Fishing implements Activity {
     }
     const u = Math.random() ** 1.7;
     const lb = Math.round(lerp(sp.min, sp.max, u) * 10) / 10;
-    this.fish = { name: sp.name, lb, pay: Math.round(sp.base + lb * sp.rate), rarity: sp.rarity, color: sp.color, img: fishImg(sp.id) };
+    this.fish = { name: sp.name, lb, pay: Math.round((sp.base + lb * sp.rate) * (this.g.save.flags.riverLure ? 1.2 : 1)), rarity: sp.rarity, color: sp.color, img: fishImg(sp.id) };
     this.strength = 0.55 + Math.min(1.25, lb / 24);
     this.fishSkin.color.set(sp.color);
     const size = clamp(0.5 + lb / 26, 0.5, 2.4);

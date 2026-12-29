@@ -10,7 +10,7 @@ import { BRIDGE, buildBridgeLights, type BridgeShow } from "./bridgelights";
 import { clearGround } from "./ground";
 import { Glow, makeCtx, resetKit, type Lamp } from "./kit";
 import { buildFarBank, buildHorizon, buildRiverboat, type Riverboat } from "./landmarks";
-import { FAIR, FAR_BANK_Z, RIVER_Z, WORLD } from "./map";
+import { FAIR, FAR_BANK_Z, PYRAMID_WALK, RIVER_Z, WORLD } from "./map";
 import { buildOpenSpots } from "./openspots";
 import { buildRiverfront, type Riverfront } from "./riverfront";
 import { buildHalle, type Halle } from "./moriah";
@@ -114,7 +114,11 @@ export function buildCity(): City {
   const solids = ctx.solids;
   const FAR = 3000;
   solids.push({ minX: -FAR, maxX: WORLD.minX, minZ: -FAR, maxZ: FAR });
-  solids.push({ minX: WORLD.maxX, maxX: FAR, minZ: -FAR, maxZ: FAR });
+  // North, the one way past the edge is the walk to the Pyramid's doors.
+  const W = PYRAMID_WALK;
+  solids.push({ minX: WORLD.maxX, maxX: FAR, minZ: -FAR, maxZ: W.minZ });
+  solids.push({ minX: WORLD.maxX, maxX: FAR, minZ: W.maxZ, maxZ: FAR });
+  solids.push({ minX: W.maxX, maxX: FAR, minZ: W.minZ, maxZ: W.maxZ });
   solids.push({ minX: -FAR, maxX: FAR, minZ: WORLD.maxZ, maxZ: FAR });
   solids.push({ minX: -FAR, maxX: FAR, minZ: -FAR, maxZ: WORLD.minZ });
   const carSolids = solids.filter((s) => s.maxX - s.minX > 0.9 && s.maxZ - s.minZ > 0.9);

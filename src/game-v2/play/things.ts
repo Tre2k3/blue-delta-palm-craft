@@ -8,7 +8,8 @@ import { Batch } from "../gfx/batch";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { Frame, MAT, PROPS, YAW, emissiveMat, neon, sign, std, type BuildCtx } from "../world/kit";
 import { MARKERS, NOTES, NOTE_AT, PLACES, TROLLEY_STOPS, MAIN_Z } from "../world/downtown";
-import { CURB, LANDMARKS, RIVER_Z, ROAD_HALF, STREETS_X } from "../world/map";
+import { VISTAS } from "../world/ascend";
+import { CURB, LANDMARKS, RIVER_Z, ROAD_HALF, STREETS_X, deckAt, type Deck } from "../world/map";
 
 const Y0 = CURB;
 
@@ -680,14 +681,27 @@ class Scope implements Activity {
   private at = { x: 0, z: 0 };
   private on = "";
   private held = 0;
+  /** What is out there from here, the height of the eyepiece, the way it faces, and what each find is saved under. */
+  private list: { name: string; x: number; y: number; z: number; say: string }[] = SIGHTS;
+  private eye = CURB + 1.62;
+  private face = 0;
+  private high = false;
+  private key = "sight_";
   private dir = new THREE.Vector3();
   private to = new THREE.Vector3();
   constructor(private g: Game) {}
 
-  start(x: number, z: number) {
+  /** Without a `deck` it is one of the telescopes on the river rail. */
+  start(x: number, z: number, deck: Deck | null = null) {
     this.at = { x, z };
     this.yaw = 0;
-    this.pitch = 0.05;
+    this.high = !!deck;
+    this.list = deck ? VISTAS.filter((v) => deckAt(v.x, v.z) !== deck && Math.hypot(v.x - deck.x, v.z - deck.z) > 30) : SIGHTS;
+    this.eye = deck ? deck.y + 1.62 : CURB + 1.62;
+    this.key = deck ? `view_${deck.id}_` : "sight_";
+    // Set pointing out over the rail, away from the middle of the deck.
+    this.face = deck ? Math.PI - Math.atan2(x - deck.x, z - deck.z) : 0;
+    this.pitch = deck ? -0.12 : 0.05;
     this.fov = 40;
     this.g.begin(this, "whack");
     this.g.sound.ui();
@@ -698,20 +712,23 @@ class Scope implements Activity {
     const i = g.input;
     const m = i.move();
     const slow = this.fov / 40;
-    this.yaw = clamp(this.yaw + (m.x * dt * 0.9 + i.takeLook() * 0.55) * slow, -1.62, 1.62);
-    this.pitch = clamp(this.pitch + (m.y * dt * 0.5 - i.takeLookY() * 0.45) * slow, -0.12, 0.5);
+    this.yaw = clamp(this.yaw + (m.x * dt * 0.9 + i.takeLook() * 0.55) * slow, this.high ? -99 : -1.62, this.high ? 99 : 1.62);
+    this.pitch = clamp(this.pitch + (m.y * dt * 0.5 - i.takeLookY() * 0.45) * slow, this.high ? -0.8 : -0.12, 0.5);
     this.fov += ((i.down("action") ? 9 : 30) - this.fov) * damp(4, dt);
     g.benji.visible = false;
     g.vel.x = g.vel.z = 0;
     const c = g.camera;
-    c.position.set(this.at.x, CURB + 1.62, this.at.z - 0.5);
-    this.dir.set(Math.sin(this.yaw) * Math.cos(this.pitch), Math.sin(this.pitch), -Math.cos(this.yaw) * Math.cos(this.pitch));
+    const yaw = this.face + this.yaw;
+    // Up on a deck the eye goes out past the rail and its plates.
+    const out = this.high ? 1.7 : 0.5;
+    c.position.set(this.at.x + Math.sin(this.face) * out, this.eye, this.at.z - Math.cos(this.face) * out);
+    this.dir.set(Math.sin(yaw) * Math.cos(this.pitch), Math.sin(this.pitch), -Math.cos(yaw) * Math.cos(this.pitch));
     c.lookAt(c.position.x + this.dir.x, c.position.y + this.dir.y, c.position.z + this.dir.z);
     c.fov = this.fov;
     c.updateProjectionMatrix();
     let best = "";
     let score = 0.13 * (this.fov / 30) + 0.035;
-    for (const s of SIGHTS) {
+    for (const s of this.list) {
       const x = s.name === "The riverboat" ? g.city.boat.group.position.x : s.x;
       this.to.set(x - c.position.x, s.y - c.position.y, s.z - c.position.z).normalize();
       const a = this.to.angleTo(this.dir);
@@ -724,22 +741,22 @@ class Scope implements Activity {
       g.push();
     }
     this.held += dt;
-    if (best && this.held > 0.8 && !g.save.flags[`sight_${best}`]) {
-      g.save.flags[`sight_${best}`] = true;
+    if (best && this.held > 0.8 && !g.save.flags[this.key + best]) {
+      g.save.flags[this.key + best] = true;
       const got = this.seen();
       g.sound.cash();
       g.earn(10, 1, { quiet: true });
-      if (got === SIGHTS.length) {
+      if (got === this.list.length) {
         g.earn(120, 8);
-        g.toast("You've seen the whole river. +$120", 4);
+        g.toast(this.high ? "You've picked out all of Memphis from up here. +$120" : "You've seen the whole river. +$120", 4);
         g.moment(1);
-      } else g.toast(`${best} spotted  ·  ${got} of ${SIGHTS.length}`, 2.6);
+      } else g.toast(`${best} spotted  ·  ${got} of ${this.list.length}`, 2.6);
       g.push();
     }
   }
 
   private seen() {
-    return SIGHTS.filter((s) => this.g.save.flags[`sight_${s.name}`]).length;
+    return this.list.filter((s) => this.g.save.flags[this.key + s.name]).length;
   }
 
   quit() {
@@ -748,12 +765,17 @@ class Scope implements Activity {
     g.pos.x = this.at.x;
     g.pos.z = this.at.z + 1;
     g.camYaw = Math.PI;
+    if (this.high) {
+      g.pos.x -= Math.sin(this.face) * 0.9;
+      g.pos.z += Math.cos(this.face) * 0.9 - 1;
+      g.camYaw = g.heading = Math.PI - this.face;
+    }
     g.end("walk");
   }
 
   hud(h: HudState) {
-    const s = SIGHTS.find((q) => q.name === this.on);
-    h.machine = { name: "Telescope", stats: [["Looking at", s ? s.name : "The river", s ? "#ffd23a" : undefined], ["Spotted", `${this.seen()} of ${SIGHTS.length}`]], call: s ? s.say : "", meter: false, act: "Zoom" };
+    const s = this.list.find((q) => q.name === this.on);
+    h.machine = { name: "Telescope", stats: [["Looking at", s ? s.name : this.high ? "Memphis" : "The river", s ? "#ffd23a" : undefined], ["Spotted", `${this.seen()} of ${this.list.length}`]], call: s ? s.say : "", meter: false, act: "Zoom" };
   }
 }
 

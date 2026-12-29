@@ -3,7 +3,7 @@ import type { OutfitId } from "../assets/cast";
 
 export type Facing = "front" | "back" | "left" | "right";
 
-export type Place = "street" | "home" | "hq" | "bowl" | "fun" | "laser" | "club" | "rink" | "mall";
+export type Place = "street" | "home" | "hq" | "bowl" | "fun" | "laser" | "club" | "rink" | "mall" | "tower" | "pyramid";
 
 export type Solid = {
   minX: number;

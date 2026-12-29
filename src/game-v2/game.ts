@@ -151,13 +151,22 @@ import {
   SITES,
   SITE_LIST,
   SKATE_PLAZA,
+  DECKS,
+  PYRAMID_DOOR,
+  TOWER_DOOR,
   TOWER_STAGE,
+  deckAt,
+  type Deck,
   TOWER_YARD,
   plaqueSpot,
   siteFrame,
   sitePoint,
   type Site,
 } from "./world/map";
+import { Lift } from "./play/lift";
+import { deckSolids } from "./world/ascend";
+import { buildPyramidRoom, type PyramidRoom } from "./world/pyramidroom";
+import { buildTowerRoom, type TowerRoom } from "./world/towerroom";
 import {
   LANE,
   buildBowlRoom,
@@ -191,6 +200,26 @@ export interface Activity {
 }
 
 type Npc = { id: CastId; card: Card; place: Place; x: number; z: number; home: number };
+
+/** The DJ's table on the Tower's stage: two decks and a mixer. */
+function djTable(x: number, y: number, z: number) {
+  const g = new THREE.Group();
+  const box = (w: number, h: number, d: number, px: number, py: number, c: number) => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshStandardMaterial({ color: c, roughness: 0.5 }));
+    m.position.set(px, py, 0);
+    g.add(m);
+  };
+  box(3, 0.95, 0.9, 0, 0.48, 0x2a1a3a);
+  box(2.9, 0.06, 0.02, 0, 0.8, 0xffd23a);
+  box(0.42, 0.12, 0.6, 0, 1.0, 0xb8bcc4);
+  for (const s of [-0.85, 0.85]) {
+    const d = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.34, 0.06, 20), new THREE.MeshStandardMaterial({ color: 0x0c0c0e, roughness: 0.3 }));
+    d.position.set(s, 0.99, 0);
+    g.add(d);
+  }
+  g.position.set(x, y, z);
+  return g;
+}
 
 /** Longest stretch of game time played in one go. */
 const STEP = 1 / 30;
@@ -358,6 +387,8 @@ export class Game {
     club: ClubRoom;
     rink: RinkRoom;
     mall: MallRoom;
+    tower: TowerRoom;
+    pyramid: PyramidRoom;
   };
   readonly live: Live = {
     fp: {
@@ -710,6 +741,8 @@ export class Game {
       club: buildClubRoom(),
       rink: buildRinkRoom(),
       mall: buildMallRoom(),
+      tower: buildTowerRoom(),
+      pyramid: buildPyramidRoom(),
     };
     for (const r of Object.values(this.rooms)) this.scene.add(r.group);
 
@@ -1341,6 +1374,82 @@ export class Game {
       const w = PEDS[(i * 3 + 4) % PEDS.length]!;
       mt.roam(w.art, w.height, mallStops);
     }
+
+    // ---- The Tower's hall: two acts sharing one stage, a floor full of people, somebody at each counter.
+    const hall = this.rooms.tower;
+    const tt = (this.troupes.tower = new Troupe(hall.group, hall.solids, hall.floorY + 0.03, 91));
+    hall.staff.forEach((p, i) => {
+      const w = PEDS[(i * 7 + 2) % PEDS.length]!;
+      tt.post(w.art, w.height, at(p.x, p.z, p.x, p.z - 3, "serve"));
+    });
+    const S9 = hall.stage;
+    hall.pit.forEach((p, i) => {
+      if (few && i % 2) return;
+      const w = PEDS[(i * 5 + 1) % PEDS.length]!;
+      tt.post(w.art, w.height, at(p.x, p.z, S9.x + (p.x - S9.x) * 0.3, S9.z, i % 4 === 1 ? "cheer" : "dance"));
+    });
+    const milling = [
+      ...hall.art.map((p) => at(p.x, p.z, p.fx, p.fz, "watch", { stay: [10, 22] })),
+      at(hall.merch.x - 1.6, hall.merch.z, hall.merch.x, hall.merch.z + 3, "watch", { stay: [8, 18] }),
+      at(hall.bar.x + 1.6, hall.bar.z, hall.bar.x, hall.bar.z + 3, "watch", { stay: [8, 18] }),
+      at(hall.desk.x + 3.4, hall.desk.z - 1, S9.x, S9.z, "dance", { stay: [10, 22] }),
+    ];
+    tt.stops(milling);
+    for (let i = 0; i < (few ? 2 : 4); i++) {
+      const w = PEDS[(i * 9 + 6) % PEDS.length]!;
+      tt.roam(w.art, w.height, milling);
+    }
+    this.hallBand = new StageBand(hall.group, S9.x, S9.z, 0, S9.top, S9.w, S9.d, 1.12);
+    this.rapSet = new THREE.Group();
+    hall.group.add(this.rapSet);
+    this.rappers = new Troupe(this.rapSet, [], hall.floorY + 0.03, 97);
+    for (const [dx, dz, act, n] of [
+      [-2.4, 1.1, "cheer", 4],
+      [2.2, 1.3, "dance", 13],
+      [0, -1.5, "dance", 8],
+    ] as const) {
+      const w = PEDS[n % PEDS.length]!;
+      this.rappers.post(w.art, w.height * 1.06, at(S9.x + dx, S9.z + dz, S9.x + dx * 0.5, S9.z + 12, act, { lift: S9.top }));
+    }
+    this.rapSet.add(djTable(S9.x, S9.top, S9.z - 0.6));
+
+    // ---- The Pyramid: the two counters, shoppers at the ponds, the tank, the boats.
+    const pyr = this.rooms.pyramid;
+    const pt = (this.troupes.pyramid = new Troupe(pyr.group, pyr.solids, pyr.floorY + 0.03, 103));
+    pyr.staff.forEach((p, i) => {
+      const w = PEDS[(i * 11 + 3) % PEDS.length]!;
+      pt.post(w.art, w.height, at(p.x, p.z, p.x + Math.sin(p.heading), p.z, "serve"));
+    });
+    const aisles = pt.stops(pyr.stops.map((p) => at(p.x, p.z, p.fx, p.fz, "watch", { stay: [8, 20] })));
+    for (let i = 0; i < (few ? 5 : 9); i++) {
+      const w = PEDS[(i * 3 + 7) % PEDS.length]!;
+      pt.roam(w.art, w.height, aisles);
+    }
+
+    // ---- And a few people up on each lookout, at the rail.
+    const lookouts = (["tower", "pyramid"] as const).map((id, n) => {
+      const d = DECKS[id];
+      const t = new Troupe(this.city.exterior, this.deckWalls[id].all, d.y + 0.03, 109 + n);
+      const e = d.half - 0.95;
+      const rail: Stop[] = [
+        [e, 0.35],
+        [e, -0.45],
+        [-0.4, e],
+        [0.45, -e],
+        [-e, id === "tower" ? 0.5 : 0.3],
+        [-0.5, -e],
+      ].map(([a, b]) => {
+        const x = Math.abs(a!) > 1 ? a! : a! * d.half;
+        const z = Math.abs(b!) > 1 ? b! : b! * d.half;
+        return at(d.x + x, d.z + z, d.x + x * 9, d.z + z * 9, "watch");
+      });
+      rail.slice(0, few ? 3 : 5).forEach((s, i) => {
+        const w = PEDS[(i * 7 + n * 4 + 2) % PEDS.length]!;
+        t.post(w.art, w.height, s);
+      });
+      return t;
+    });
+    this.deckFolk = { tower: lookouts[0]!, pyramid: lookouts[1]! };
 
     // ---- Out past downtown: the stand at Halle, the courts, Adventure River's pools and loungers.
     const ot = (this.outskirts = new Troupe(this.city.exterior, this.city.solids, null, 59));
@@ -2496,6 +2605,8 @@ export class Game {
         return { key: n.id, card: n.card, x: n.x, z: n.z, doing: "cast" };
     if (this.place !== "street")
       return this.troupes[this.place]?.nearest(x, z, r, `${this.place}-`) ?? null;
+    const up = this.deck;
+    if (up) return this.deckFolk[up.id].nearest(x, z, r, `deck-${up.id}-`);
     const a = this.people.nearest(x, z, r);
     const b = this.street.nearest(x, z, r, "t");
     if (a && b) return Math.hypot(a.x - x, a.z - z) <= Math.hypot(b.x - x, b.z - z) ? a : b;
@@ -2685,7 +2796,16 @@ export class Game {
   }
 
   get solids(): Solid[] {
-    return this.room ? this.room.solids : this.city.solids;
+    if (this.room) return this.room.solids;
+    const up = this.deck;
+    return up ? this.deckWalls[up.id].all : this.city.solids;
+  }
+
+  private deckWalls = { tower: deckSolids(DECKS.tower), pyramid: deckSolids(DECKS.pyramid) };
+
+  /** The lookout he is up on, if he is on one. */
+  get deck(): Deck | null {
+    return this.room ? null : deckAt(this.pos.x, this.pos.z);
   }
 
   get floorY(): number | null {
@@ -3611,6 +3731,12 @@ export class Game {
   /** The art wall at the Tower: which colours the next piece goes up in. */
   private sprayPalette = 0;
 
+  private lift = new Lift(this);
+  private hallBand!: StageBand;
+  private rapSet!: THREE.Group;
+  private rappers!: Troupe;
+  private deckFolk!: Record<"tower" | "pyramid", Troupe>;
+
   private lostSpots() {
     const read = (site: Site) => {
       const flag = `lost_${site.id}`;
@@ -3645,6 +3771,7 @@ export class Game {
       this.toast("A slice and a lemonade at the rail, watching the skaters go round.", 4);
       this.push();
     });
+    this.highPlaces();
     // Gibson's: a dozen, or just one, any hour.
     const gd = sitePoint(SITES.gibsons, GIBSONS_DOOR.lx, GIBSONS_DOOR.lz + 1.4);
     this.spot("street", gd.x, gd.z, 2, "A glazed donut at Gibson's · $2", () => {
@@ -3673,6 +3800,113 @@ export class Game {
     for (let i = 0; i < W.panels; i++) {
       const v = this.save.best[`wall${i}`];
       if (v) paintPiece(i, Math.floor(v / 100), v % 100);
+    }
+  }
+
+  /** Who is on at the Tower: 0 rap night, 1 the soul revue. */
+  bill = 0;
+
+  private towerBeat() {
+    return this.bill ? this.beatOf("club-soul") : (this.time * 88) / 60;
+  }
+
+  /** Up in the elevator to a lookout, or back down from it. */
+  ride(id: "tower" | "pyramid", up: boolean) {
+    const room = this.rooms[id];
+    const deck = DECKS[id];
+    this.transition(() => {
+      this.setPlace(id);
+      this.begin(this.lift, "whack");
+      this.lift.start(room.shaft, up, () =>
+        this.transition(() => {
+          const to = up ? deck.out : room.lift;
+          this.setPlace(up ? "street" : id);
+          room.shaft.cab.position.y = room.shaft.y0;
+          // Down at the bottom he has already walked a few steps out of the doors.
+          const step = up ? 0 : 4;
+          this.pos.x = to.x + Math.sin(to.heading) * step;
+          this.pos.z = to.z + Math.cos(to.heading) * step;
+          this.heading = this.camYaw = to.heading;
+          this.end("walk");
+          if (up && !this.save.flags[`deck_${id}`]) {
+            this.save.flags[`deck_${id}`] = true;
+            this.earn(0, 3, { quiet: true });
+            this.toast(id === "tower" ? "All of Memphis from Lamar. Find the landmarks through the viewfinders." : "The Lookout. River one way, the whole city the other.", 5);
+          }
+        }),
+      );
+    });
+  }
+
+  /** The Tower's hall and the Pyramid's store, and the lookouts over both. */
+  private highPlaces() {
+    const T = this.rooms.tower;
+    this.spot("street", TOWER_DOOR.x, TOWER_DOOR.z, 2.6, "Go in: live music at the Tower", () => this.enter("tower"));
+    this.spot("tower", T.exit.x, T.exit.z, 1.9, "Back out to Lamar", () => this.leave(TOWER_DOOR.x, TOWER_DOOR.z - 5, Math.PI));
+    this.spot("tower", T.lift.x, T.lift.z, 2.1, "Elevator to the roof deck", () => this.ride("tower", true));
+    this.spot("tower", T.desk.x, T.desk.z, 2, () => (this.bill ? "Bring on rap night" : "Bring on the soul revue"), () => {
+      this.bill = 1 - this.bill;
+      this.troupes.tower?.cheer(T.stage.x, T.stage.z, 30, 2);
+      this.sound.cheer();
+      this.toast(this.bill ? "The house band walks out. Soul revue!" : "The DJ drops it. Rap night!", 3.5);
+      this.push();
+    });
+    this.spot("tower", T.merch.x, T.merch.z, 2.1, "SackReligious at the merch table", () => {
+      this.troupes.tower?.serveAt(this.pos.x, this.pos.z);
+      this.openShop(null);
+    });
+    this.spot("tower", T.bar.x, T.bar.z, 2.1, "A cold lemonade · $4", () => {
+      if (!this.spend(4)) return;
+      this.troupes.tower?.serveAt(this.pos.x, this.pos.z);
+      this.feed(120);
+      this.toast("Cold, and just in time for the next song.", 3.5);
+      this.push();
+    });
+    const P = this.rooms.pyramid;
+    this.spot("street", PYRAMID_DOOR.x, PYRAMID_DOOR.z, 4.2, "Go in to the Pyramid", () => this.enter("pyramid"));
+    this.spot("pyramid", P.exit.x, P.exit.z, 2, "Back out to the riverfront", () => this.leave(PYRAMID_DOOR.x - 7, PYRAMID_DOOR.z, -Math.PI / 2));
+    this.spot("pyramid", P.lift.x, P.lift.z, 2.4, "Elevator to the Lookout", () => this.ride("pyramid", true));
+    this.spot(
+      "pyramid",
+      P.tackle.x,
+      P.tackle.z,
+      2.2,
+      () => (this.save.flags.riverLure ? "Talk fishing at the tackle counter" : "Buy the River King lure · $60"),
+      () => {
+        if (this.save.flags.riverLure) {
+          this.troupes.pyramid?.serveAt(this.pos.x, this.pos.z);
+          this.toast("Fish the end of the pier after dark, and let them run.", 4);
+          return this.push();
+        }
+        if (!this.spend(60)) return;
+        this.troupes.pyramid?.serveAt(this.pos.x, this.pos.z);
+        this.save.flags.riverLure = true;
+        this.toast("River King lure tied on. Every fish off the pier sells for 20% more.", 5);
+        this.persist();
+        this.push();
+      },
+    );
+    this.spot("pyramid", P.gators.x, P.gators.z, 2, "Feed the alligators · $3", () => {
+      if (!this.spend(3)) return;
+      P.snap();
+      this.sound.splash(0.9);
+      this.buzz([20, 40, 20]);
+      this.toast("Gone in one bite.", 2.5);
+      this.push();
+    });
+    this.spot("pyramid", P.grill.x, P.grill.z, 2.2, "Catfish plate at the Lodge Grill · $9", () => {
+      if (!this.spend(9)) return;
+      this.troupes.pyramid?.serveAt(this.pos.x, this.pos.z);
+      this.feed(240);
+      this.toast("Catfish, hushpuppies, slaw. That will hold you.", 4);
+      this.push();
+    });
+    for (const d of [DECKS.tower, DECKS.pyramid]) {
+      this.spot("street", d.door.x, d.door.z, 1.7, "Take the elevator down", () => this.ride(d.id, false));
+      for (const s of d.scopes) {
+        const k = 1 - 0.9 / Math.hypot(s.x - d.x, s.z - d.z);
+        this.spot("street", d.x + (s.x - d.x) * k, d.z + (s.z - d.z) * k, 1.5, "Look through the viewfinder", () => this.things.scope.start(s.x, s.z, d));
+      }
     }
   }
 
@@ -3752,6 +3986,8 @@ export class Game {
     if (this.place === "club") return [this.clubSong.id, "club", ...city];
     if (this.place === "rink") return ["jook", ...city];
     if (this.place === "mall") return ["club-soul", ...city];
+    if (this.place === "tower") return this.bill ? ["revue", "club-soul", ...city] : ["tower", "radio", ...city];
+    if (this.place === "pyramid" || this.deck?.id === "pyramid") return ["river", ...city];
     if (this.mode === "fish") return ["river", ...city];
     if (this.mode === "drive") return ["radio", ...city];
     // The stage at the Tower on Lamar: Memphis rap, as loud as the lawn in front of it.
@@ -4117,8 +4353,11 @@ export class Game {
     // What is in reach.
     let best: Spot | null = null;
     let bestD = 1e9;
+    const up = this.deck;
     for (const s of this.spots) {
       if (s.place !== this.place) continue;
+      // On a roof, only what is up there with him; on the street, only what is down here.
+      if (!this.room && deckAt(s.x, s.z) !== up) continue;
       if (s.when && !s.when()) continue;
       const d = Math.hypot(s.x - this.pos.x, s.z - this.pos.z);
       if (d < s.r && d < bestD) {
@@ -4218,7 +4457,8 @@ export class Game {
     const room = this.room;
     const v = VIEWS[this.view]!;
     // Indoors the walls decide how far back the lens can go; the close view still comes in.
-    const want = room ? room.boom * Math.min(1, v.boom / 6.4) : v.boom;
+    const up = this.deck;
+    const want = room ? room.boom * Math.min(1, v.boom / 6.4) : up ? Math.min(5.2, v.boom) : v.boom;
     const fx = Math.sin(this.camYaw);
     const fz = Math.cos(this.camYaw);
     // The lens looks at a point that trails him slightly and leads him slightly: he has room to move
@@ -4236,7 +4476,7 @@ export class Game {
     }
     const tx = this.focus.x;
     const tz = this.focus.z;
-    let t = sight(tx, tz, tx - fx * want, tz - fz * want, this.solids, 0.35);
+    let t = sight(tx, tz, tx - fx * want, tz - fz * want, this.deck ? this.deckWalls[this.deck.id].lens : this.solids, 0.35);
     if (room) {
       // Keep the lens inside the room.
       const b = room.bounds;
@@ -4264,17 +4504,17 @@ export class Game {
     const goal = want * clamp(t, 0.3, 1);
     this.boom = snap || goal < this.boom ? goal : this.boom + (goal - this.boom) * damp(3, dt);
     // Squeezed against a wall: go up and look down instead of sitting in his hair.
-    const near = 1 - this.boom / want;
+    const near = up ? 0 : 1 - this.boom / want;
     const y0 = this.focus.y + 1.25;
     _v.set(
       tx - fx * this.boom,
-      y0 + (room ? Math.min(0.95, v.up) : v.up) + near * (room ? 1.3 : 1.7),
+      y0 + (room || up ? Math.min(0.95, v.up) : v.up) + near * (room ? 1.3 : 1.7),
       tz - fz * this.boom,
     );
     if (snap) this.camera.position.copy(_v);
     else this.camera.position.lerp(_v, damp(18, dt));
     // Indoors the lens looks more level, so the walls are in the picture and not just the floor.
-    _look.set(tx + fx * 1.5, y0 + (room ? 0.5 : 0.25), tz + fz * 1.5);
+    _look.set(tx + fx * 1.5, y0 + (up ? 0.62 : room ? 0.5 : 0.25), tz + fz * 1.5);
     this.camera.lookAt(_look);
     // The frame opens up a little when he runs.
     const fov = room ? 52 : 46 + clamp((this.benji.speed - 6) * 1.25, 0, 7);
@@ -4463,7 +4703,7 @@ export class Game {
       // In the Memphian everybody moves to the band, and the stage lights go with it.
       const live = this.place === "club";
       const cb = live ? this.beatOf(this.clubSong.id) : -1;
-      this.troupes[this.place]?.update(dt, cam, this.tint, afoot, this.time, live ? cb / 1.58 : -1);
+      this.troupes[this.place]?.update(dt, cam, this.tint, afoot, this.time, live ? cb / 1.58 : this.place === "tower" ? this.towerBeat() / 1.58 : -1);
       if (live) {
         this.clubBand.update(dt, cam, this.tint, cb, this.leadOf(this.clubSong.id, cb));
         this.rooms.club.pulse(cb);
@@ -4472,6 +4712,14 @@ export class Game {
         this.rinkCrowd.update(dt, cam, this.tint);
         this.rooms.rink.pulse(this.sound.beat(), this.time);
       }
+      if (this.place === "tower") {
+        const tb = this.towerBeat();
+        this.rapSet.visible = this.bill === 0;
+        this.rappers.update(dt, cam, this.tint, null, this.time, tb / 1.58);
+        this.hallBand.update(dt, cam, this.tint, tb, this.leadOf("club-soul", tb), this.bill === 1);
+        this.rooms.tower.pulse(tb, this.bill);
+      }
+      if (this.place === "pyramid") this.rooms.pyramid.pulse(this.time, dt);
       if (this.place === "mall") {
         this.iceCrowd.update(dt, cam, this.tint);
         this.rooms.mall.pulse(this.time);
@@ -4499,6 +4747,13 @@ export class Game {
     this.sky.flash = out ? wx.flash : 0;
     _v.set(this.pos.x, 0, this.pos.z);
     this.sky.update(paused ? dt * 0.2 : dt, _v, this.camera);
+    const up = this.deck;
+    if (up && out) {
+      // From up there the whole city is in the picture: the haze stands further back.
+      const fog = this.scene.fog as THREE.Fog;
+      fog.near = fog.near * 2 + 60;
+      fog.far = Math.min(1380, fog.far * 1.5);
+    }
     this.rain.update(
       dt,
       this.camera,
@@ -4592,6 +4847,7 @@ export class Game {
         );
         this.gig.update(dt, cam, this.tint, afoot, this.time, gb / 1.58, reach, wheels);
         this.meet.update(dt, cam, this.tint, look.lights, afoot, reach);
+        for (const id of ["tower", "pyramid"] as const) this.deckFolk[id].update(dt, cam, this.tint, up?.id === id ? afoot : null, this.time, -1, reach);
       }
       this.city.glow.apply(look.lights, look.roadRough * (1 - 0.66 * wx.wet), wx.wet);
       this.city.glow.tick(this.time, look.lights);
@@ -4630,7 +4886,7 @@ export class Game {
     // Stood in front of a band it is louder, and Benji cannot keep still.
     const heard = this.tracks()[0]!;
     const near =
-      this.place === "club"
+      this.place === "club" || this.place === "tower"
         ? 1
         : heard === "jook"
           ? clamp(1 - (this.toCypher() - 5) / 9, 0.25, 1)
@@ -4796,9 +5052,11 @@ export class Game {
             club: "The Memphian",
             rink: "Crystal Palace",
             mall: "Mall of Memphis",
+            tower: "The Tower on Lamar",
+            pyramid: "The Pyramid",
           }[this.room.id as Exclude<Place, "street">]
         : districtAt(this.pos.x, this.pos.z),
-      street: this.room ? "" : nearestStreet(this.pos.x, this.pos.z),
+      street: this.room || this.deck ? "" : nearestStreet(this.pos.x, this.pos.z),
       phase: this.sky.phase,
       clock: this.sky.watch(),
       rain: this.weather.want > 0,

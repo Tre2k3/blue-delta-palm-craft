@@ -3,7 +3,8 @@ import { steamer } from "./steamer";
 import { tex } from "../gfx/tex";
 import { MAT, emissiveMat, facade, lambert, std, type BuildCtx } from "./kit";
 import { BRIDGE } from "./bridgelights";
-import { FAR_BANK_Z, LANDMARKS, WORLD } from "./map";
+import { dressDeck, pyramidApproach } from "./ascend";
+import { DECKS, FAR_BANK_Z, LANDMARKS, WORLD } from "./map";
 
 /**
  * Across the river is Arkansas: low, flat and dark, a line of shore lights, warehouses, trees and a
@@ -95,6 +96,8 @@ function buildPyramid(ctx: BuildCtx, x: number, z: number) {
   // Beacon at the tip.
   ctx.solid.add(new THREE.SphereGeometry(1.4, 10, 8), emissiveMat(ctx, 0xffffff, 0.6, 5), x, height + 1.2, z);
   ctx.solid.box(base + 6, 3, base + 6, x, 1, z, lambert(0x2a2c30));
+  pyramidApproach(ctx);
+  dressDeck(ctx, DECKS.pyramid);
 }
 
 /** The M bridge: two steel arches over the river. Its lights are in `bridgelights.ts`. */
