@@ -1871,8 +1871,10 @@ try {
   await page
     .waitForFunction(() => document.querySelector('[data-testid="tinyy-live"] audio')?.duration > 200, undefined, { timeout: 30000 })
     .catch(() => {});
+  await page.click('[data-testid="tinyy-cheer"]');
+  tinyy.cheered = await page.textContent('[data-testid="tinyy-cheer"]');
   tinyy.second = await page.evaluate(() => document.querySelector('[data-testid="tinyy-live"] audio').duration);
-  await page.keyboard.press("Escape");
+  await page.click('[data-testid="tinyy-exit"]');
   await page.waitForTimeout(400);
   tinyy.out = await page.evaluate(() => {
     const g = window.__GAME__;
@@ -1883,7 +1885,7 @@ try {
     "Tinyy is on at the New Daisy, by her own name and handle",
     tinyy,
   );
-  check(tinyy.length > 100 && tinyy.second > 200 && !tinyy.out.overlay && tinyy.out.gone && !tinyy.out.pad, "both of her sets load, and Escape puts him back on Beale", tinyy);
+  check(tinyy.length > 100 && tinyy.second > 200 && tinyy.cheered.includes("1") && !tinyy.out.overlay && tinyy.out.gone && !tinyy.out.pad, "both of her sets load, the buttons answer a click, and leaving puts him back on Beale", tinyy);
   // The park and its tables: the rules of each game, the regulars taking their turns, and what a win pays.
   const park = await page.evaluate(async () => {
     const g = window.__GAME__;
