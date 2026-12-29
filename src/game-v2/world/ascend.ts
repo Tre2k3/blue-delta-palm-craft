@@ -26,6 +26,7 @@ export const VISTAS: { name: string; x: number; z: number; y: number; say: strin
   { name: "Sun Studio", x: 139, z: 419, y: 6, say: "Where the rock started rolling" },
   { name: "Crystal Palace", x: -345, z: 148, y: 8, say: "Skate night on South Third" },
   { name: "Mid-South Fair", x: 20, z: 760, y: 18, say: "The lights at the Fairgrounds" },
+  { name: "The Memphis Zoo", x: 360, z: 740, y: 8, say: "Lions, tigers and bears in Overton Park" },
   { name: "Adventure River", x: 478, z: 580, y: 12, say: "Geronimo, from a safe distance" },
   { name: "Halle Stadium", x: -203, z: 584, y: 4, say: "Track and field out on Mt. Moriah" },
   { name: "The Big Shoe", x: 376, z: 490, y: 4, say: "Lamar Avenue's biggest size" },

@@ -26,6 +26,7 @@ import {
   STREET_NAMES_Z,
   TRUCKS,
   WORLD,
+  ZOO,
   slab,
 } from "../world/map";
 
@@ -115,6 +116,12 @@ export function drawMap(
     "#5a4a3a",
   );
   box(FAIR.rodeo.minX, FAIR.rodeo.minZ, FAIR.rodeo.maxX, FAIR.rodeo.maxZ, "#7a5a3a");
+  // The zoo: its lawns, the plaza, the hippos' river and the sea lions' tank.
+  box(ZOO.minX, ZOO.minZ, ZOO.maxX, ZOO.maxZ, "#2c4a26");
+  box(328, 677, 392, 714, "#6a5c44");
+  box(335, 674, 385, 677, "#d8b070");
+  box(266, 764, 328, 796, "#24566a");
+  box(363, 766, 382, 784, "#24566a");
   g.fillStyle = "#c0262a";
   g.beginPath();
   g.arc(X(FAIR.ferris.x), Z(FAIR.ferris.z), Math.max(2, FAIR.ferris.r * S), 0, Math.PI * 2);

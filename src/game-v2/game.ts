@@ -80,6 +80,7 @@ import {
   TalentShow,
   type RideKind,
 } from "./play/fair";
+import { EXHIBITS } from "./world/zoo";
 import { PinballTable, PrizeWheel, SkeeLane } from "./play/floor";
 import {
   POSTCARDS,
@@ -123,6 +124,7 @@ import { CORNHOLE, HOLES, PUTT_PAR, PUTT_STAND, TENNIS_GATE } from "./world/rec-
 import {
   BEALE_STAGE,
   FAIR,
+  ZOO,
   WATERPARK,
   BOWL,
   COURT,
@@ -650,6 +652,7 @@ export class Game {
   readonly striker: HighStriker;
   readonly talent: TalentShow;
   private fairFolk!: Troupe;
+  private zooFolk!: Troupe;
   /** Out past downtown: Halle, Adventure River, the new riverfront. Swimmers, fans and loungers. */
   private outskirts!: Troupe;
   /** Which court the basketball menu was opened at. "moriah" is the north court at Halle. */
@@ -1511,6 +1514,13 @@ export class Game {
       const w = pick();
       ff.roam(w.art, w.height, fairStops);
     }
+    // The zoo: people at every rail, and more wandering between.
+    const zf = (this.zooFolk = new Troupe(this.city.exterior, this.city.solids, null, 131));
+    const zooStops = zf.stops(this.city.zoo.stops.map((st) => at(st.x, st.z, st.fx, st.fz, st.act, { stay: [8, 24] })));
+    for (let i = 0; i < (few ? 8 : 18); i++) {
+      const w = pick();
+      zf.roam(w.art, w.height, zooStops);
+    }
     const wpk = this.city.waterpark;
     const pool: Stop[] = [
       ...wpk.swim.map((p) =>
@@ -1775,6 +1785,8 @@ export class Game {
       const stand = fs[`food-${f.id}`]!;
       this.spot("street", stand.x, stand.z, 2, `${f.name} · $${f.price}`, () => this.eatFair(f.id));
     }
+
+    this.zooSpots();
 
     // Adventure River.
     const wp = this.city.waterpark;
@@ -2608,7 +2620,7 @@ export class Game {
     const up = this.deck;
     if (up) return this.deckFolk[up.id].nearest(x, z, r, `deck-${up.id}-`);
     const a = this.people.nearest(x, z, r);
-    const b = this.street.nearest(x, z, r, "t");
+    const b = this.street.nearest(x, z, r, "t") ?? this.zooFolk.nearest(x, z, r, "zoo-") ?? this.fairFolk.nearest(x, z, r, "fair-");
     if (a && b) return Math.hypot(a.x - x, a.z - z) <= Math.hypot(b.x - x, b.z - z) ? a : b;
     return a ?? b;
   }
@@ -3665,6 +3677,90 @@ export class Game {
       this.begin(act, "whack");
       act.start();
     });
+  }
+
+  /** The zoo: a card to fill in, one stamp an exhibit, and the things to do there. */
+  private zooSpots() {
+    const zoo = this.city.zoo;
+    const s = zoo.spots;
+    for (const e of EXHIBITS) {
+      const flag = `zoo_${e.id}`;
+      this.spot(
+        "street",
+        s[e.id]!.x,
+        s[e.id]!.z,
+        1.8,
+        () => (this.save.flags[flag] ? `Read about: ${e.name}` : `Stamp the safari card: ${e.name}`),
+        () => {
+          this.say(e.name, e.say);
+          if (e.id === "lions") this.sound.roar();
+          if (this.save.flags[flag]) return;
+          this.save.flags[flag] = true;
+          const got = EXHIBITS.filter((x) => this.save.flags[`zoo_${x.id}`]).length;
+          if (got === EXHIBITS.length) {
+            const paid = this.earn(200, 15, { quiet: true });
+            this.moment(3);
+            this.sound.fanfare();
+            this.toast(`Safari card full! All ${got} at the Memphis Zoo · +$${paid}`, 6);
+          } else {
+            this.earn(5, 1, { quiet: true });
+            this.sound.ui();
+            this.toast(`Safari card · ${got} of ${EXHIBITS.length} stamped`, 3.5);
+          }
+          this.persist();
+        },
+      );
+    }
+    this.spot("street", s.giraffe!.x, s.giraffe!.z, 1.9, "Feed the giraffe · $5", () => {
+      if (!this.spend(5)) return;
+      this.earn(0, 1, { quiet: true });
+      this.buzz([20, 30, 20]);
+      this.toast("One long purple tongue, and the lettuce is gone.", 3.5);
+      this.push();
+    });
+    this.spot("street", s.show!.x, s.show!.z, 3, "Start the sea lion show", () => {
+      if (zoo.showtime()) return;
+      this.sound.bark();
+      this.sound.cheer();
+      this.zooFolk.cheer(s.show!.x, s.show!.z, 16, 3);
+      this.toast("Showtime! Up out of the tank and through the hoop.", 3.5);
+    });
+    this.spot(
+      "street",
+      s.geyser!.x,
+      s.geyser!.z,
+      2.6,
+      () => {
+        const t = zoo.geyserIn();
+        return t ? `Old Faithful goes up in ${t}` : "There she goes!";
+      },
+      () => this.say("Old Faithful", "A stand-in for the real one out in Yellowstone. It goes up twenty-five feet, and it is a lot more punctual."),
+    );
+    this.spot("street", s.natch!.x, s.natch!.z, 2, "Read about Natch", () =>
+      this.say("Natch", "A black bear, and a Memphis ball club's mascot till he got too big for it. They kept him on a chain in Overton Park, folks felt sorry for him, and in 1906 the city built him a proper home. That was the start of the zoo."),
+    );
+    this.spot("street", s.cafe!.x, s.cafe!.z, 2.2, "Burger and a frozen lemonade at the Cathouse Cafe · $8", () => {
+      if (!this.spend(8)) return;
+      this.feed(200);
+      this.toast("Eat it here. The birds have a plan for your fries.", 4);
+      this.push();
+    });
+  }
+
+  private zooCall = 12;
+  private wasUp = false;
+  /** The lion, now and then, and the rush of the geyser. */
+  private zooSounds(dt: number) {
+    const near = !this.room && Math.hypot(this.pos.x - ZOO.gate.x, this.pos.z - 740) < 120;
+    const up = this.city.zoo.geyserIn() === 0;
+    const g = this.city.zoo.spots.geyser!;
+    if (near && up && !this.wasUp && Math.hypot(this.pos.x - g.x, this.pos.z - g.z) < 45) this.sound.splash(1);
+    this.wasUp = up;
+    if (!near) return;
+    this.zooCall -= dt;
+    if (this.zooCall > 0) return;
+    this.zooCall = 35 + Math.random() * 30;
+    this.sound.roar();
   }
 
   /** Fair food: paid for, eaten, and good for a while. */
@@ -4835,6 +4931,8 @@ export class Game {
             this.toast("WAVE HORN! Big waves in the wave pool for ten seconds.", 3);
         }
         this.fairFolk.update(dt, cam, this.tint, afoot, this.time, -1, reach, wheels);
+        this.zooFolk.update(dt, cam, this.tint, afoot, this.time, -1, reach, wheels);
+        this.zooSounds(dt);
         // The band in Handy Park, and everyone who came out for it.
         const gb = this.beatOf("beale");
         this.bealeBand.update(

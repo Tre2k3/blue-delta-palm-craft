@@ -10,13 +10,14 @@ import { BRIDGE, buildBridgeLights, type BridgeShow } from "./bridgelights";
 import { clearGround } from "./ground";
 import { Glow, makeCtx, resetKit, type Lamp } from "./kit";
 import { buildFarBank, buildHorizon, buildRiverboat, type Riverboat } from "./landmarks";
-import { FAIR, FAR_BANK_Z, PYRAMID_WALK, RIVER_Z, WORLD } from "./map";
+import { FAIR, FAR_BANK_Z, PYRAMID_WALK, RIVER_Z, WORLD, ZOO } from "./map";
 import { buildOpenSpots } from "./openspots";
 import { buildRiverfront, type Riverfront } from "./riverfront";
 import { buildHalle, type Halle } from "./moriah";
 import { buildWaterpark, type Waterpark } from "./waterpark";
 import { buildRiverside, type Riverside } from "./riverside";
 import { buildFair, type Fair } from "./fair";
+import { buildZoo, type Zoo } from "./zoo";
 import {
   applySignals,
   buildStreets,
@@ -48,6 +49,8 @@ export type City = {
   riverside: Riverside;
   /** The Mid-South Fair on the Fairgrounds. */
   fair: Fair;
+  /** The Memphis Zoo in Overton Park. */
+  zoo: Zoo;
   anchors: BlockAnchors & Omit<Riverfront, "hoops" | "nets" | "rims">;
   signals: SignalState;
   /** `eye` is where the camera is: the fair's moving parts are only drawn from nearby. */
@@ -81,6 +84,7 @@ export function buildCity(): City {
   buildSkyline(ctx);
   dressBeale(ctx);
   buildHorizon(ctx);
+  const zoo = buildZoo(ctx);
 
   const small: THREE.Mesh[] = [];
   const keepSmall = (list: THREE.Mesh[]) => {
@@ -102,6 +106,7 @@ export function buildCity(): City {
     exterior.add(m);
   exterior.add(waterpark.group);
   exterior.add(fair.group);
+  exterior.add(zoo.group);
 
   const water = makeWater(-1000, 1100, FAR_BANK_Z - 4, RIVER_Z + 0.2, FAR_BANK_Z, BRIDGE);
   exterior.add(water.mesh);
@@ -145,6 +150,7 @@ export function buildCity(): City {
     waterpark,
     riverside,
     fair,
+    zoo,
     anchors: {
       ...blocks,
       hqDoor: river.hqDoor,
@@ -178,6 +184,9 @@ export function buildCity(): City {
         fair.held.size > 0;
       fair.group.visible = near;
       if (near) fair.update(dt, time);
+      const atZoo = !eye || Math.hypot(eye.x - (ZOO.minX + ZOO.maxX) / 2, eye.z - (ZOO.minZ + ZOO.maxZ) / 2) < 260;
+      zoo.group.visible = atZoo;
+      if (atZoo) zoo.update(dt, time, eye ?? ZOO.gate);
     },
   };
   return city;

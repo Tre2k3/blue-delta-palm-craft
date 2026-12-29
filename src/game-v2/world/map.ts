@@ -327,6 +327,16 @@ export const FAIR = {
   krystal: { x: 80, z: 722 },
 } as const;
 
+/**
+ * The Memphis Zoo in Overton Park, out north-east of downtown (up and to the right with the river
+ * at the top). The Egyptian temple front looks down Jefferson; inside, a plaza, with Cat Country
+ * just to the left, the way it is.
+ */
+export const ZOO = {
+  ...rect(263, 459, 650, 834),
+  gate: { x: 360, z: 675.5 },
+} as const;
+
 /** Beale Street Landing, at the foot of Beale on the river, with a riverboat tied up beside it. */
 // South of the MEMPHIS letters and the bait shop at the foot of Beale, so the sign stands clear;
 // the riverboat moors downstream of it, away from the fishing pier.
@@ -808,6 +818,14 @@ export const POIS: Poi[] = [
     arrive: { x: WATERPARK.gate.x, z: WATERPARK.lot.minZ - 2.4, heading: 0 },
   },
   {
+    id: "zoo",
+    name: "Memphis Zoo",
+    x: ZOO.gate.x,
+    z: ZOO.gate.z,
+    color: "#e8b04a",
+    arrive: { x: ZOO.gate.x, z: 651.5, heading: 0 },
+  },
+  {
     id: "landing",
     name: "Beale Street Landing",
     x: LANDING.x,
@@ -904,6 +922,7 @@ export function districtAt(x: number, z: number) {
   if (inRect(WATERPARK.lot, x, z, 2)) return "Adventure River";
   if (x < STREETS_X[1] && z > STREETS_Z[5] - 8 && z < STREETS_Z[6]) return "Soulsville";
   if (x > STREETS_X[10] + 4 && z > STREETS_Z[5] - 6 && z < STREETS_Z[6]) return "St. Jude";
+  if (inRect(ZOO, x, z, 1)) return "Memphis Zoo · Overton Park";
   if (inRect(FAIR, x, z, 1)) return x < 40 ? "Libertyland" : "Mid-South Fair";
   if (z > STREETS_Z[8] + ROAD_HALF && x < STREETS_X[3]) return "Mt. Moriah";
   if (x < STREETS_X[1] && z > STREETS_Z[3] && z < STREETS_Z[6]) return "South Memphis";

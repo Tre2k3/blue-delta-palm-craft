@@ -31,6 +31,7 @@ import {
   STREETS_Z,
   SKATE_PLAZA,
   WORLD,
+  ZOO,
   lot,
   rect,
   type Rect,
@@ -291,6 +292,12 @@ function beyond(ctx: BuildCtx) {
     // The Fairgrounds have that stretch.
     if (x > FAIR.minX - 9 && x < FAIR.maxX + 9) {
       k++;
+      continue;
+    }
+    // So has the zoo, and the houses past it keep the look they had.
+    if (x > ZOO.minX - 9 && x < ZOO.maxX + 9) {
+      const n = k++;
+      insteadOf(ctx, (c) => house(c, x, z, YAW.north, n), () => {});
       continue;
     }
     house(ctx, x, z, YAW.north, k++);

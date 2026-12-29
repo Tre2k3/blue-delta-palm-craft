@@ -28,6 +28,7 @@ import {
   STREET_NAMES_Z,
   WALK,
   WORLD,
+  ZOO,
   crossName,
   lot,
   sitePoint,
@@ -65,6 +66,8 @@ export function buildStreets(ctx: BuildCtx): SignalMats {
   const X1 = LANDMARKS.pyramid.x - LANDMARKS.pyramid.base / 2 - 8;
   const Z1 = WORLD.maxZ + 40;
   const north = STREETS_Z[0] - ROAD_HALF;
+  // Two streets run up to the zoo and stop there.
+  const endOf = (x: number) => (x > ZOO.minX && x < ZOO.maxX ? ZOO.minZ : Z1);
 
   // Base under the city, so a gap never shows sky. It stops at the bank: the river is water, not floor.
   ctx.ground.flat(1400, 810, 0, -0.06, RIVER_Z + 405, MAT.darkConcrete());
@@ -76,7 +79,7 @@ export function buildStreets(ctx: BuildCtx): SignalMats {
   for (const x of STREETS_X) {
     for (let j = 0; j <= STREETS_Z.length; j++) {
       const a = j === 0 ? north : STREETS_Z[j - 1]! + ROAD_HALF;
-      const b = j === STREETS_Z.length ? Z1 : STREETS_Z[j]! - ROAD_HALF;
+      const b = j === STREETS_Z.length ? endOf(x) : STREETS_Z[j]! - ROAD_HALF;
       if (j === 0) continue;
       ctx.ground.flat(ROAD_HALF * 2, b - a, x, 0, (a + b) / 2, asphalt, 0, 8);
     }
@@ -95,7 +98,8 @@ export function buildStreets(ctx: BuildCtx): SignalMats {
   for (const x of STREETS_X) {
     for (let j = 0; j < STREETS_Z.length; j++) {
       const a = STREETS_Z[j]! + EDGE + 1.2;
-      const b = j === STREETS_Z.length - 1 ? Z1 : STREETS_Z[j + 1]! - EDGE - 1.2;
+      const b = j === STREETS_Z.length - 1 ? endOf(x) : STREETS_Z[j + 1]! - EDGE - 1.2;
+      if (b <= a) continue;
       for (const off of [-dashGap, dashGap])
         ctx.flat.flat(0.12, b - a, x + off, 0.012, (a + b) / 2, yellow);
     }
@@ -162,6 +166,8 @@ export function buildStreets(ctx: BuildCtx): SignalMats {
   slabAt(eastEdge, X1, southEdge, Z1);
   for (let col = 0; col < COLS; col++)
     slabAt(STREETS_X[col]! + ROAD_HALF, STREETS_X[col + 1]! - ROAD_HALF, southEdge, Z1);
+
+  for (const x of STREETS_X) if (endOf(x) < Z1) slabAt(x - ROAD_HALF, x + ROAD_HALF, endOf(x), Z1);
 
   // Lamps, trees and street furniture along every block face. Beale's own faces have its globe lamps and neon instead of trees.
   const y0 = CURB;

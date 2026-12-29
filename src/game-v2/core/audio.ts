@@ -581,6 +581,25 @@ export class Sound {
       this.tone(f * 2, "sine", t, 0.08, 0.003, 0.3, o);
     });
   }
+  /** A lion across the grounds: a long rough note, then two short ones after it. */
+  roar() {
+    this.one("roar", (t, o) => {
+      for (const [at, len, f] of [[0, 1.3, 98], [1.45, 0.5, 84], [2.1, 0.4, 78]] as const) {
+        this.tone(f, "sawtooth", t + at, 0.16, 0.12, len, o, 0.6);
+        this.tone(f * 1.52, "sawtooth", t + at, 0.07, 0.1, len, o, 0.6);
+        this.hiss(t + at, 0.3, 0.12, len, 420, 0.9, o, "lowpass");
+      }
+    });
+  }
+  /** A sea lion. */
+  bark() {
+    this.one("bark", (t, o) => {
+      for (const at of [0, 0.3, 0.6]) {
+        this.tone(330, "sawtooth", t + at, 0.12, 0.01, 0.16, o, 0.7);
+        this.hiss(t + at, 0.12, 0.01, 0.15, 900, 1.4, o);
+      }
+    });
+  }
   whoosh() {
     this.one("whoosh", (t, o) => this.hiss(t, 0.2, 0.08, 0.3, 600, 1.2, o, "bandpass", 5));
   }
