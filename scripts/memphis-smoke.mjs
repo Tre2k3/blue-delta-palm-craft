@@ -4779,12 +4779,32 @@ try {
 
   // One starts a crew from the screen and reads the code off it; the other types it in.
   // Two windows share one browser and only the one in front is sure to draw: a click waits on the page drawing.
-  // The HUD is pushed by hand, so the button is there before the click looks for it.
-  const chip = (d) =>
-    on(d, () => {
-      window.__GAME__.push();
-      return !!document.querySelector("[data-crew-chip]");
+  // Neither draws the city while the buttons are being pressed: with software drawing, the first frame of a
+  // page just brought to the front can hold it up for longer than a click will wait.
+  for (const d of [page, friend])
+    await d.evaluate(() => {
+      const g = window.__GAME__;
+      window.__draw = g.stage.render;
+      g.stage.render = () => {};
     });
+  const chip = async (d) => {
+    try {
+      await d.waitForFunction(
+        () => {
+          window.__GAME__.push();
+          return !!document.querySelector("[data-crew-chip]");
+        },
+        undefined,
+        { timeout: 90000, polling: 100 },
+      );
+    } catch (e) {
+      const at = await d.evaluate(() => {
+        const g = window.__GAME__;
+        return { mode: g.mode, overlay: g.overlay, place: g.place, page: document.body.innerText.slice(0, 200) };
+      });
+      throw new Error(`no crew button on ${d === page ? "the first" : "the second"} device: ${JSON.stringify(at)}`, { cause: e });
+    }
+  };
   await page.bringToFront();
   await chip(page);
   await page.click("[data-crew-chip]");
@@ -4798,6 +4818,7 @@ try {
   await friend.click("[data-crew-join]");
   await on(page, () => window.__GAME__.crew.linked().length === 1);
   await on(friend, () => window.__GAME__.crew.linked().length === 1);
+  for (const d of [page, friend]) await d.evaluate(() => void (window.__GAME__.stage.render = window.__draw));
   await page.waitForTimeout(300);
   const crewed = {
     code,
