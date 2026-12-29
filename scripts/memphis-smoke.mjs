@@ -1686,7 +1686,7 @@ try {
     "fireworks go up when night falls and a rainbow follows daytime rain",
     { show: round.city.show, bow: round.city.bow },
   );
-  // Benji walks: two strides for each side he is seen from, with the standing drawing between them.
+  // Benji walks: a full eight-step turn of the legs for each side he is seen from.
   const walk = await page.evaluate(async () => {
     const g = window.__GAME__;
     const draw = g.stage.render;
@@ -1709,8 +1709,8 @@ try {
     }
     g.wear(wore);
     g.stage.render = draw;
-    // Every stride is a real picture, not a missing file.
-    const files = ["back-a", "back-b", "front-a", "front-b", "left-a", "left-b"];
+    // Every step of every fit is a real picture, on foot and on the bike, and each is loaded once.
+    const files = [...new Set(["starter", "tour_red", "claw"].flatMap((f) => ["walk", "ride"].flatMap((m) => ["back", "front", "left", "right"].flatMap((v) => Array.from({ length: 8 }, (_, i) => `${f}/go/${m}-${v}-${i}`)))))];
     const sizes = await Promise.all(
       files.map(
         (n) =>
@@ -1718,24 +1718,61 @@ try {
             const img = new Image();
             img.onload = () => done(img.naturalHeight);
             img.onerror = () => done(0);
-            img.src = `/game-v2/characters/benji-fits/starter/walk-${n}.webp`;
+            img.src = `/game-v2/characters/benji-fits/${n}.webp`;
           }),
       ),
     );
-    return { seen, loaded: sizes.every((h) => h > 600) };
+    return { seen, loaded: sizes.filter((h) => h > 300).length, files: files.length };
   });
-  const strides = (list, view) =>
-    list.includes(`walk-${view}-a.webp`) && list.includes(`walk-${view}-b.webp`);
+  const steps = (list, view) => list.filter((n) => n.startsWith(`walk-${view}-`)).length;
   check(
-    walk.loaded &&
-      strides(walk.seen.up, "back") &&
-      walk.seen.up.includes("back.png") &&
-      strides(walk.seen.left, "left") &&
-      strides(walk.seen.down, "front") &&
-      strides(walk.seen.right, "left"),
-    "Benji walks with two strides from behind, from the side and from in front",
-    walk,
+    walk.loaded === walk.files && steps(walk.seen.up, "back") >= 7 && steps(walk.seen.left, "left") >= 7 && steps(walk.seen.down, "front") >= 7 && steps(walk.seen.right, "right") >= 7,
+    "Benji walks through all his steps from behind, from both sides and from in front",
+    { loaded: walk.loaded, up: steps(walk.seen.up, "back"), left: steps(walk.seen.left, "left"), down: steps(walk.seen.down, "front"), right: steps(walk.seen.right, "right") },
   );
+  // On the bike his feet go round with the pedals; and the city is full of people in the middle of something.
+  const busy = await page.evaluate(async () => {
+    const g = window.__GAME__;
+    const draw = g.stage.render;
+    g.stage.render = () => {};
+    g.warp(0, -150, 0);
+    g.camYaw = 0;
+    g.rides.on("bike");
+    g.benji.readyRide();
+    await new Promise((r) => setTimeout(r, 1500));
+    g.input.hold("up", true);
+    const turned = new Set();
+    for (let i = 0; i < 120; i++) {
+      g.tick(1 / 60);
+      const n = (g.benji.current || "").split("/").pop();
+      if (n.startsWith("ride-")) turned.add(n);
+    }
+    g.input.hold("up", false);
+    g.rides.off();
+    g.tick(1 / 60);
+    const off = !(g.benji.current || "").includes("/ride-");
+    const before = g.doings.audit();
+    for (let i = 0; i < 120; i++) g.tick(1 / 60);
+    const after = g.doings.audit();
+    const kinds = [...new Set(after.map((d) => d.doing))].sort();
+    const moved = after.filter((d, i) => ["ride", "jog", "dog", "skate"].includes(d.doing) && Math.hypot(d.x - before[i].x, d.z - before[i].z) > 0.8).length;
+    const goers = after.filter((d) => ["ride", "jog", "dog", "skate"].includes(d.doing)).length;
+    // Walk up to somebody with a dog and speak: they stop to answer.
+    const who = g.doings.all.find((d) => d.doing === "dog");
+    g.warp(who.x + Math.sin(who.face) * 1.6, who.z + Math.cos(who.face) * 1.6, 0);
+    g.tick(1 / 60);
+    const found = g.doings.nearest(g.pos.x, g.pos.z, 3);
+    if (found) g.talkTo(found, "Somebody");
+    const x = who.x + who.z;
+    for (let i = 0; i < 60; i++) g.tick(1 / 60);
+    const stopped = Math.abs(who.x + who.z - x) < 0.05;
+    const said = g.dialogue[0] && g.dialogue[0].text;
+    g.stage.render = draw;
+    return { turned: turned.size, off, people: after.length, stuck: after.filter((d) => d.stuck), kinds, moved, goers, stopped, said: !!said };
+  });
+  check(busy.turned >= 7 && busy.off, "his feet go round with the pedals on the bike, and he is back on them after", { turned: busy.turned, off: busy.off });
+  check(busy.people >= 45 && busy.kinds.length >= 11 && busy.stuck.length === 0 && busy.moved >= busy.goers - 3, "people all over the city are busy doing something, and nobody is stood inside a wall", busy);
+  check(busy.stopped && busy.said, "somebody walking the dog stops to talk", busy);
   // The park and its tables: the rules of each game, the regulars taking their turns, and what a win pays.
   const park = await page.evaluate(async () => {
     const g = window.__GAME__;
@@ -1915,11 +1952,15 @@ try {
     g.board.sit("chess");
     g.board.start(1);
     g.stage.render = draw;
-    await new Promise((r) => setTimeout(r, 300));
+    // Frames are drawn in software here and can take longer than a person's tap: let real frames go by before each one.
+    const frames = async (n) => {
+      for (let i = 0; i < n; i++) await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
+      await new Promise((r) => setTimeout(r, 400));
+    };
+    await frames(4);
     const squares = document.querySelectorAll("[data-sq]").length;
-    // Frames are drawn in software here and can take longer than a person's tap: give each tap time to land.
     document.querySelector(`[data-sq="${sq("e2")}"]`)?.click();
-    await new Promise((r) => setTimeout(r, 1200));
+    await frames(4);
     document.querySelector(`[data-sq="${sq("e4")}"]`)?.click();
     for (let i = 0; i < 40 && g.board.game.view().cells[sq("e2")] !== ""; i++) await new Promise((r) => setTimeout(r, 100));
     const cells = g.board.game.view().cells;

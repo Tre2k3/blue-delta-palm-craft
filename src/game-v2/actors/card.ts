@@ -11,6 +11,10 @@ export type CardArt = {
   right?: string;
   /** Stride frames per view. Shown in a loop while the character moves. */
   walk?: Partial<Record<View, string[]>>;
+  /** A whole walk, drawn: two steps, played straight through. Used in place of `walk` where there is one. */
+  cycle?: Partial<Record<View, string[]>>;
+  /** On a bike: one turn of the pedals, starting with the near foot (his left, from behind) at the top. */
+  ride?: Partial<Record<View, string[]>>;
   /** One-off poses by name: shoot, ready. A pose can have its own drawing for each side it is seen from. */
   poses?: Record<string, string | Partial<Record<View, string>>>;
   /** How tall a drawing stands next to the standing one, by file: arms up is taller, a crouch is shorter. */
@@ -138,6 +142,8 @@ export class Card {
   /** Off the ground: the legs hold the stride they left in. */
   airborne = false;
   pose: string | null = null;
+  /** On a bike: how far round the left pedal is from the top, radians. Null off it. */
+  pedal: number | null = null;
   /** Lean of the whole drawing about the soles, radians, as the lens sees it: on a swing, down a slide. */
   tilt = 0;
   /** Seconds into a song playing nearby, or -1. Standing still, the character bops to it. */
@@ -197,10 +203,15 @@ export class Card {
       a.back,
       a.left,
       a.right,
-      ...Object.values(a.walk ?? {}).flat(),
+      ...Object.values(a.cycle ?? a.walk ?? {}).flat(),
       ...poses,
     ])
       if (src) cutout(src);
+  }
+
+  /** Fetches the riding drawings, so the first turn of the pedals is not a blank. */
+  readyRide() {
+    for (const src of Object.values(this.art.ride ?? {}).flat()) cutout(src);
   }
 
   /** The drawing of them from in front: what a talk card shows of them. */
@@ -264,6 +275,8 @@ export class Card {
     this.idle += dt;
     let src = this.art[view] ?? this.art.front;
     const strides = this.art.walk?.[view];
+    const cycle = this.art.cycle?.[view];
+    const ride = this.pedal === null ? undefined : (this.art.ride?.[seen] ?? this.art.ride?.[view] ?? this.art.ride?.left);
     const pose = this.pose ? this.art.poses?.[this.pose] : undefined;
     // A pose drawn for some sides only is not shown from the others.
     const posed =
@@ -275,12 +288,24 @@ export class Card {
               ? pose[abs > Math.PI / 2 ? "back" : "front"]
               : undefined))
           : undefined;
-    if (posed) src = posed;
+    if (ride?.length) {
+      // The foot nearer the lens is his left from the left and from behind, his right otherwise.
+      const near = seen === "right" || seen === "front" ? Math.PI : 0;
+      const n = Math.round(((this.pedal! + near) / (Math.PI * 2)) * ride.length);
+      src = ride[((n % ride.length) + ride.length) % ride.length]!;
+    } else if (posed) src = posed;
+    else if ((moving || this.airborne) && cycle?.length) {
+      const n = this.airborne ? 0 : Math.floor((this.phase / 2) * cycle.length + 0.5);
+      src = cycle[n % cycle.length]!;
+    }
     else if ((moving || this.airborne) && strides?.length) {
       // Alternate the standing drawing with each stride frame: stand, step, stand, step.
       const slot = this.airborne ? 1 : Math.floor(this.phase * 2) % (strides.length * 2);
       if (slot % 2 === 1) src = strides[(slot - 1) / 2]!;
     }
+    // A frame still on its way: hold the last one rather than blink.
+    const ready = (cutout(src).image as { width?: number } | null)?.width;
+    if (src !== this.current && !ready && this.current && (cycle || ride)) src = this.current;
     if (src !== this.current) {
       this.current = src;
       this.mat.map = cutout(src);
@@ -288,8 +313,8 @@ export class Card {
     }
     const img = this.mat.map?.image as { width?: number; height?: number } | undefined;
     const aspect = img?.width && img?.height ? img.width / img.height : 0.4;
-    const step = moving && !this.airborne ? Math.abs(Math.sin(this.phase * Math.PI)) : 0;
-    const breathe = moving ? 0 : Math.sin(this.idle * 1.6) * 0.006;
+    const step = moving && !ride && !this.airborne ? Math.abs(Math.sin(this.phase * Math.PI)) : 0;
+    const breathe = moving || ride ? 0 : Math.sin(this.idle * 1.6) * 0.006;
     // About 95 beats a minute: dip on the beat, sway across two.
     const bop =
       !moving && this.groove >= 0
@@ -304,7 +329,7 @@ export class Card {
     this.mesh.rotation.set(
       0,
       toCam - g.rotation.y,
-      (moving && !this.airborne ? Math.sin(this.phase * Math.PI) * 0.035 : Math.sin(this.idle * 1.3) * 0.008 + sway) +
+      (ride ? 0 : moving && !this.airborne ? Math.sin(this.phase * Math.PI) * (cycle ? 0.014 : 0.035) : Math.sin(this.idle * 1.3) * 0.008 + sway) +
         this.tilt,
     );
     // Pull the card a touch toward the lens so a curb never clips the shoes.

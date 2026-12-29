@@ -2,16 +2,21 @@ import * as THREE from "three";
 import type { Game } from "../game";
 import { clamp, damp, dampAngle, wrapAngle } from "../core/util";
 import type { Solid } from "../core/types";
+import { BENJI_HEIGHT, RIDE_CRANK } from "../assets/cast";
 import { FAR_BANK_Z, RIVER_Z } from "../world/map";
 
 export type RideKind = "bike" | "board" | "hover";
 export const RIDE_KINDS: RideKind[] = ["bike", "board", "hover"];
 export const RIDE_NAME: Record<RideKind, string> = { bike: "Bike", board: "Skateboard", hover: "Hoverboard" };
 
+const CRANK_Y = 0.3;
+/** How far off the ground a riding drawing stands so its feet are on the pedals. */
+export const rideLift = CRANK_Y - RIDE_CRANK * BENJI_HEIGHT;
+
 /** top and fast in m/s; turn in radians a second; grip is how fast the way it is going catches up with the way it points. */
 type Feel = { top: number; fast: number; push: number; turn: number; grip: number; jump: number; fall: number; stand: number; lean: number };
 const FEEL: Record<RideKind, Feel> = {
-  bike: { top: 13, fast: 17, push: 1.5, turn: 2.3, grip: 12, jump: 6.4, fall: 22, stand: 0.3, lean: 0.24 },
+  bike: { top: 13, fast: 17, push: 1.5, turn: 2.3, grip: 12, jump: 6.4, fall: 22, stand: rideLift, lean: 0.24 },
   board: { top: 12, fast: 15, push: 1.7, turn: 2.6, grip: 8, jump: 7.6, fall: 23, stand: 0.11, lean: 0.2 },
   hover: { top: 17, fast: 23, push: 1.3, turn: 2.2, grip: 2.6, jump: 9, fall: 15, stand: 0.5, lean: 0.3 },
 };
@@ -44,50 +49,74 @@ function wheel(r: number, tyre: THREE.Material, rim: THREE.Material) {
   return w;
 }
 
-/** Nose along +Z, wheels on the ground. `turn` holds the fork, the bars and the front wheel. */
-export function bikeMesh(color = 0x39c41a) {
+/** Where a rider's drawing puts the seat and the grips: `z` is ahead of the crank. */
+export type BikeFit = { seat: number; bars: number; reach: number };
+/** Benji sits up on a cruiser with the bars swept back to him; the neighbours lean to theirs. */
+export const FIT_BENJI: BikeFit = { seat: 0.63, bars: 1.02, reach: 0.06 };
+export const FIT_CITY: BikeFit = { seat: 0.7, bars: 0.98, reach: 0.33 };
+
+/** Nose along +Z, wheels on the ground, the crank over the origin. `turn` holds the fork, the bars and the front wheel. */
+export function bikeMesh(color = 0x39c41a, fit: BikeFit = FIT_BENJI) {
   const g = new THREE.Group();
   const paint = m(color, 0.3, 0.35);
   const black = m(0x121214, 0.7);
   const steel = m(0xc2c7ce, 0.25, 0.85);
   const R = 0.33;
   const back = wheel(R, black, steel);
-  back.position.z = -0.5;
+  back.position.z = -0.45;
   const turn = new THREE.Group();
-  turn.position.z = 0.34;
+  turn.position.z = 0.39;
   const front = wheel(R, black, steel);
   front.position.z = 0.18;
   turn.add(front);
   for (const s of [-0.055, 0.055]) turn.add(rod([s, R, 0.18], [s, 0.72, 0.03], 0.014, paint));
-  turn.add(rod([0, 0.7, 0.04], [0, 1, -0.05], 0.018, steel));
-  turn.add(rod([-0.3, 1.02, -0.09], [0.3, 1.02, -0.09], 0.013, steel));
-  for (const s of [-1, 1]) turn.add(rod([s * 0.2, 1.02, -0.09], [s * 0.32, 1.02, -0.11], 0.021, black));
-  const seat = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.05, 0.26), black);
-  seat.position.set(0, 0.88, -0.24);
+  turn.add(rod([0, 0.7, 0.04], [0, 0.84, -0.01], 0.02, steel));
+  // The bars rise from the stem and sweep back to wherever the rider's hands are.
+  const grip = fit.reach - 0.39;
+  for (const s of [-1, 1])
+    turn.add(
+      rod([0, 0.83, -0.01], [s * 0.2, fit.bars, -0.02], 0.013, steel),
+      rod([s * 0.2, fit.bars, -0.02], [s * 0.24, fit.bars, grip + 0.06], 0.013, steel),
+      rod([s * 0.24, fit.bars, grip + 0.06], [s * 0.25, fit.bars - 0.01, grip - 0.06], 0.021, black),
+    );
+  const sz = -0.24;
+  const seat = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.05, 0.27), black);
+  seat.position.set(0, fit.seat, sz);
+  const nose = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.045, 0.14), black);
+  nose.position.set(0, fit.seat - 0.002, sz + 0.19);
+  const post = fit.seat - 0.13;
   g.add(
     back,
     turn,
-    rod([0, 0.3, -0.05], [0, 0.86, -0.23], 0.018, paint),
-    rod([0, 0.3, -0.05], [0, 0.74, 0.36], 0.022, paint),
-    rod([0, 0.76, -0.2], [0, 0.84, 0.34], 0.02, paint),
-    rod([0.05, R, -0.5], [0.02, 0.3, -0.05], 0.012, paint),
-    rod([-0.05, R, -0.5], [-0.02, 0.3, -0.05], 0.012, paint),
-    rod([0.05, R, -0.5], [0.02, 0.76, -0.2], 0.011, paint),
-    rod([-0.05, R, -0.5], [-0.02, 0.76, -0.2], 0.011, paint),
+    rod([0, CRANK_Y, 0], [0, fit.seat - 0.02, sz], 0.018, paint),
+    rod([0, CRANK_Y, 0], [0, 0.7, 0.41], 0.022, paint),
+    rod([0, post, sz + 0.06], [0, 0.78, 0.39], 0.02, paint),
+    rod([0.05, R, -0.45], [0.02, CRANK_Y, 0], 0.012, paint),
+    rod([-0.05, R, -0.45], [-0.02, CRANK_Y, 0], 0.012, paint),
+    rod([0.05, R, -0.45], [0.02, post, sz + 0.06], 0.011, paint),
+    rod([-0.05, R, -0.45], [-0.02, post, sz + 0.06], 0.011, paint),
     seat,
+    nose,
   );
   const crank = new THREE.Group();
-  crank.position.set(0, 0.3, -0.05);
-  crank.add(new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.012, 18).rotateZ(Math.PI / 2), steel));
+  crank.position.y = CRANK_Y;
+  crank.add(new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.012, 18).rotateZ(Math.PI / 2), steel));
+  const pedals: THREE.Mesh[] = [];
   for (const s of [-1, 1]) {
-    crank.add(rod([s * 0.07, 0, 0], [s * 0.07, s * 0.16, 0], 0.011, steel));
-    const p = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.02, 0.08), black);
-    p.position.set(s * 0.13, s * 0.16, 0);
+    crank.add(rod([s * 0.06, 0, 0], [s * 0.06, s * 0.105, 0], 0.011, steel));
+    const p = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.02, 0.09), black);
+    p.position.set(s * 0.11, s * 0.105, 0);
     crank.add(p);
+    pedals.push(p);
   }
   g.add(crank);
   g.traverse((o) => (o.castShadow = true));
-  return { group: g, turn, spin: [back, front], crank };
+  /** Turns the cranks to an angle from the top, the pedals staying level under his feet. */
+  const pedalTo = (a: number) => {
+    crank.rotation.x = a;
+    for (const p of pedals) p.rotation.x = -a;
+  };
+  return { group: g, turn, spin: [back, front], pedalTo };
 }
 
 /** The deck he skates on at the plaza too. */
@@ -188,6 +217,7 @@ export class Rides {
   last: RideKind = "bike";
   speed = 0;
   readonly walls: Solid[];
+  private pushing = false;
   private y = 0;
   private vy = 0;
   private air = false;
@@ -195,6 +225,8 @@ export class Rides {
   private did = false;
   private roll = 0;
   private bar = 0;
+  /** How far round his left pedal is. */
+  private foot = 0;
   private wake = 0;
   private bike = bikeMesh();
   private board = deckMesh();
@@ -255,6 +287,7 @@ export class Rides {
     this.y = this.vy = this.trick = this.roll = 0;
     this.air = false;
     this.show(kind);
+    if (kind === "bike") g.benji.readyRide();
     g.sound.ui();
     g.toast(kind === "hover" ? "Hoverboard. This one works on water." : `${RIDE_NAME[kind]}. Space jumps, B swaps rides, E gets off.`, 3);
     this.pose(0);
@@ -275,6 +308,7 @@ export class Rides {
     this.air = false;
     g.benji.lift = g.benji.tilt = 0;
     g.benji.side = false;
+    g.benji.pedal = null;
     g.benji.speed = 0;
     g.push();
     return true;
@@ -288,6 +322,7 @@ export class Rides {
     const input = g.input;
     const gas = held ? 0 : move.y;
     const steer = held ? 0 : move.x;
+    this.pushing = gas > 0.05 || (Math.abs(steer) > 0.3 && this.speed < 3);
     const top = input.down("run") ? f.fast : f.top;
     if (gas > 0.05) this.speed += (top * Math.max(0.45, gas) - this.speed) * damp(f.push, dt);
     else if (gas < -0.05) this.speed = Math.max(-3.5, this.speed - (this.speed > 0.3 ? 20 : 7) * dt);
@@ -388,7 +423,9 @@ export class Rides {
     if (kind === "bike") {
       const r = (this.speed * dt) / 0.33;
       for (const w of this.bike.spin) w.rotation.x += r;
-      this.bike.crank.rotation.x += r * 0.42;
+      // He pedals to go, and coasts with his feet still when he lets off or is in the air.
+      if (!this.air && (this.pushing || this.speed < 0)) this.foot += r * (Math.abs(this.speed) > 8 ? 0.3 : 0.42);
+      this.bike.pedalTo(this.foot);
       this.bike.turn.rotation.y = this.bar + turn;
     }
     if (kind === "hover") {
@@ -404,6 +441,7 @@ export class Rides {
     // Side on, the way anybody stands on a board. On the bike his legs go round.
     b.side = kind !== "bike";
     b.tilt = this.roll;
-    b.speed = kind === "bike" ? Math.min(5, Math.abs(this.speed) * 0.5) : 0;
+    b.pedal = kind === "bike" ? this.foot : null;
+    b.speed = 0;
   }
 }

@@ -11,6 +11,33 @@ const turn = (folder: string): CardArt => ({
 
 const FITS = "/game-v2/characters/benji-fits";
 
+export const BENJI_HEIGHT = characters.benji.height;
+
+/**
+ * Walking and riding, eight drawings to a turn, made from his own standing drawings by
+ * scripts/art/build.py. A walking frame is 620 px of canvas to 600 px of him and a riding one 644.
+ */
+const WALK_TALL = 620 / 600;
+export const RIDE_TALL = 644 / 600;
+/** From the bottom of a riding drawing up to the middle of the crank, as a share of standing height. */
+export const RIDE_CRANK = 69 / 600;
+function going(id: string): Required<Pick<CardArt, "cycle" | "ride" | "scale">> {
+  const scale: Record<string, number> = {};
+  const set = (kind: "walk" | "ride", tall: number) => {
+    const side = (v: string) =>
+      Array.from({ length: 8 }, (_, k) => {
+        const src = `${FITS}/${id}/go/${kind}-${v}-${k}.webp`;
+        scale[src] = tall;
+        return src;
+      });
+    return { front: side("front"), back: side("back"), left: side("left"), right: side("right") };
+  };
+  return { cycle: set("walk", WALK_TALL), ride: set("ride", RIDE_TALL), scale };
+}
+
+/** Fits whose standing drawings were mended: the line round him put back, the green screen taken out. */
+const MENDED = ["blue_901", "doll", "nightmare", "claw"];
+
 /** How tall each court drawing stands next to the standing one: the stance, the drive, the jumper from in front, the jumper from behind. */
 type Sizes = readonly [number, number, number, number];
 
@@ -37,10 +64,12 @@ function moves(f: (n: string) => string, size: Sizes, stance: "left" | "right" =
 function fit(id: string, size: Sizes = [0.92, 0.97, 1.2, 1.2], cheer = 0): CardArt {
   const f = (n: string) => `${FITS}/${id}/${n}.webp`;
   const m = moves(f, size);
-  const art: CardArt = { front: f("front"), back: f("back"), left: f("left"), right: f("right"), ...m };
+  const go = going(id);
+  const st = (v: View) => f(MENDED.includes(id) ? `go/stand-${v}` : v);
+  const art: CardArt = { front: st("front"), back: st("back"), left: st("left"), right: st("right"), ...m, ...go, scale: { ...m.scale, ...go.scale } };
   if (cheer) {
     art.poses = { ...m.poses, cheer: { front: f("cheer-front") } };
-    art.scale = { ...m.scale, [f("cheer-front")]: cheer };
+    art.scale = { ...art.scale, [f("cheer-front")]: cheer };
   }
   return art;
 }
@@ -49,27 +78,7 @@ export type OutfitId = "starter" | "tour_white" | "tour_black" | "tour_red" | "f
 
 const starterCourt = moves((n) => `${FITS}/starter/${n}.webp`, [0.92, 0.97, 1.17, 1.17], "left");
 
-/** How tall each stride stands next to the standing drawing: back a and b, front a and b, side a and b. */
-type Strides = readonly [number, number, number, number, number, number];
-
-/**
- * Benji walking in a fit: two strides from behind, from in front and from the side. The side
- * strides are drawn walking left and mirrored for walking right.
- */
-function strides(id: string, size: Strides): Pick<CardArt, "walk" | "scale"> {
-  const f = (n: string) => `${FITS}/${id}/walk-${n}.webp`;
-  const names = ["back-a", "back-b", "front-a", "front-b", "left-a", "left-b"] as const;
-  const scale: Record<string, number> = {};
-  names.forEach((n, i) => (scale[f(n)] = size[i]!));
-  scale[`flip:${f("left-a")}`] = size[4];
-  scale[`flip:${f("left-b")}`] = size[5];
-  return {
-    walk: { back: [f("back-a"), f("back-b")], front: [f("front-a"), f("front-b")], left: [f("left-a"), f("left-b")], right: [`flip:${f("left-a")}`, `flip:${f("left-b")}`] },
-    scale,
-  };
-}
-
-const starterWalk = strides("starter", [1.045, 1.03, 1.0, 0.995, 1.005, 0.97]);
+const starterGo = going("starter");
 
 /**
  * What Benji does in the green tee besides walk and shoot: the dunk, reeling a fish in, the
@@ -139,7 +148,7 @@ const starterJook = ((): Required<Pick<CardArt, "poses" | "scale">> => {
 export const OUTFITS: Record<OutfitId, { name: string; art: CardArt; perk: string; from: string }> = {
   starter: {
     name: "Starter Green Tee",
-    art: { ...turn("benji"), poses: { ...starterCourt.poses, ...starterMoves.poses, ...starterJook.poses }, walk: starterWalk.walk, scale: { ...starterCourt.scale, ...starterWalk.scale, ...starterMoves.scale, ...starterJook.scale } },
+    art: { ...turn("benji"), poses: { ...starterCourt.poses, ...starterMoves.poses, ...starterJook.poses }, cycle: starterGo.cycle, ride: starterGo.ride, scale: { ...starterCourt.scale, ...starterGo.scale, ...starterMoves.scale, ...starterJook.scale } },
     perk: "The original. No perk, all Memphis.",
     from: "Yours",
   },
@@ -156,7 +165,6 @@ export const OUTFITS: Record<OutfitId, { name: string; art: CardArt; perk: strin
   claw: { name: "Striped Sweater", art: fit("claw", [0.945, 1.015, 1.28, 1.285]), perk: "Bowling ball hooks harder.", from: "Fun House prize" },
 };
 
-export const BENJI_HEIGHT = characters.benji.height;
 
 /**
  * The two who hold the cypher down on Beale. They are only ever drawn dancing: the glide is
@@ -217,14 +225,17 @@ const SIT: Record<string, [number, number]> = {
  * People on the street: drawn from the front and from behind, standing, in two strides, and
  * jumping with both hands up. `cheer` is how tall the jump stands next to the standing drawing.
  */
-const ped = (name: string, height: number, cheer = 1.12): { art: CardArt; height: number } => {
+const ped = (name: string, height: number, cheer = 1.12, like = name): { art: CardArt; height: number } => {
   const f = (n: string) => `/game-v2/characters/pedestrians/${name}${n}`;
-  const [back, side] = SIT[name]!;
+  const [back, side] = SIT[like]!;
+  const again = like !== name;
+  const ride = Array.from({ length: 8 }, (_, k) => f(`-ride-${k}.webp`));
   return {
     art: {
-      front: f(`.png${V}`),
+      front: again ? f(".webp") : f(`.png${V}`),
       back: f("-back.webp?v=2"),
-      walk: { front: [f(`-walk.png${V}`), f("-walk-b.webp")], back: [f("-walk-back.webp?v=2"), f("-walk-back-b.webp")] },
+      walk: { front: [again ? f("-walk.webp") : f(`-walk.png${V}`), f("-walk-b.webp")], back: [f("-walk-back.webp?v=2"), f("-walk-back-b.webp")] },
+      ride: { left: ride, right: ride.map((r) => `flip:${r}`) },
       poses: {
         cheer: { front: f("-cheer-front.webp"), back: f("-cheer-back.webp") },
         // Sat on a park stool, which is part of the drawing.
@@ -237,6 +248,8 @@ const ped = (name: string, height: number, cheer = 1.12): { art: CardArt; height
         [f("-sit-back.webp")]: SAT * back,
         [f("-sit-side.webp")]: SAT * side,
         [`flip:${f("-sit-side.webp")}`]: SAT * side,
+        // Riding drawings are all to one scale, whoever is on the bike.
+        ...Object.fromEntries(ride.flatMap((r) => [[r, (RIDE_TALL * BENJI_HEIGHT) / height], [`flip:${r}`, (RIDE_TALL * BENJI_HEIGHT) / height]])),
       },
     },
     height,
@@ -294,6 +307,19 @@ export const PEDS = [
   walker("male-08", 1.8, [0.995, 1.003, 1.0]),
   walker("male-09", 1.64, [0.997, 1.006, 1.008]),
 ];
+
+/** Six more neighbours, with the full set of drawings: scripts/art/neighbours.py. */
+export const NEIGHBOURS = [
+  ped("male-10", 1.8, 1.12, "male-01"),
+  ped("female-11", 1.67, 1.06, "female-03"),
+  ped("male-11", 1.72, 1.12, "male-02"),
+  ped("female-12", 1.65, 1.12, "female-04"),
+  ped("female-10", 1.69, 1.15, "female-02"),
+  ped("male-12", 1.77, 1.12, "male-01"),
+];
+
+/** Everyone who can turn up on a street corner. */
+export const EVERYONE = [...PEDS, ...NEIGHBOURS];
 
 /** The first eight are the ones with a seated drawing: whoever holds a park table is one of them. */
 export const SITTERS = PEDS.slice(0, 8);

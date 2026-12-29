@@ -62,6 +62,17 @@ const DOING: Record<string, string[]> = {
   dance: ["That's my song! Come on, two-step with me.", "DJ been on one all night.", "You can't stand still to this. Don't even try.", "Beale taught me this one."],
   cheer: ["Let's go! You see that?", "I been yelling all day. I got no voice left.", "That's what I came out here for!"],
   throw: ["Watch this arm.", "Three balls, six bottles. Easy money.", "Take one out the bottom row and they all come down."],
+  ride: ["Can't stop long, I got my rhythm going.", "Got this bike fixed up myself. New chain and everything.", "Shelby Farms got a trail all the way round the lake. Try it.", "On your left! Nah, you good. What's up?"],
+  jog: ["Three miles down. Two to go.", "Don't let me stop, my legs will notice.", "Race you to the corner. Nah, I'm playing. Unless?", "Run in the morning, wings at night. That's balance."],
+  dog: ["He's friendly. He just thinks everybody got snacks.", "This dog walks me, not the other way round.", "He know every tree on this block by name.", "Go on, say hey. He likes you."],
+  catch: ["Go long! Go long!", "Arm still works. Ask anybody.", "Watch this one hang.", "Drop it and you buying lunch."],
+  rope: ["You better have quick feet if you jumping in here.", "Turn it faster! She ain't even breathing hard.", "Double dutch is a sport, baby. Respect it.", "Wait for the rope, then go. Don't think about it."],
+  fish: ["Shhh. They listen.", "Catfish down there big as you.", "Been here since six. River don't rush.", "Somebody just took my worm and said thank you."],
+  kite: ["Wind off the river is perfect today.", "Let the string out slow. That's the trick.", "Look how high she is! Don't look away now."],
+  cook: ["Low and slow. You can't rush ribs.", "Dry rub. Don't let nobody tell you different.", "Smell that? That's how you know you in Memphis.", "Grab a plate, there's plenty."],
+  plate: ["Whoever's on that grill needs a restaurant.", "I'm on my third plate. Don't tell nobody.", "Family reunion. You look like a cousin. Sit down."],
+  skate: ["Watch the rail, it's fresh waxed.", "Landed it nine times today. Fell twelve.", "Bend your knees and commit. That's it."],
+  dribble: ["Left hand, right hand. Every day.", "Court OG said I got handles. For real.", "Give me one open lane, that's all I need."],
   stand: ["Just taking it all in.", "I'm waiting on somebody. They always late.", "Good spot to watch the city go by."],
 };
 

@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { PEDS } from "../assets/cast";
+import { EVERYONE } from "../assets/cast";
 import { rng } from "../core/util";
 import { COURT, KART_TRACK, PIER, RACE_MEET, STREETS_X, STREETS_Z, WALK, slab, type Rect } from "../world/map";
 import { Card } from "./card";
@@ -63,7 +63,7 @@ export class People {
       const sl = slab(col, row);
       const inset = WALK / 2;
       const ring = { minX: sl.minX + inset, maxX: sl.maxX - inset, minZ: sl.minZ + inset, maxZ: sl.maxZ - inset };
-      const kind = PEDS[i % PEDS.length]!;
+      const kind = EVERYONE[i % EVERYONE.length]!;
       const card = new Card(kind.art, kind.height);
       this.group.add(card.group);
       this.walkers.push({ card, ring, s: rand() * 400, dir: rand() > 0.5 ? 1 : -1, pace: 1.15 + rand() * 0.5, wait: 0, ox: 0, oz: 0, hop: 0, x: 0, z: 0, hail: 0 });
@@ -72,7 +72,7 @@ export class People {
     let n = 0;
     let at = "court";
     const stand = (x: number, z: number, fx: number, fz: number) => {
-      const kind = PEDS[(n * 3 + 1 + Math.floor(rand() * 3)) % PEDS.length]!;
+      const kind = EVERYONE[(n * 3 + 1 + Math.floor(rand() * 3)) % EVERYONE.length]!;
       const card = new Card(kind.art, kind.height * (0.94 + rand() * 0.1));
       const jx = (rand() - 0.5) * 0.5;
       const jz = (rand() - 0.5) * 0.5;

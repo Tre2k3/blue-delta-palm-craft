@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { Card } from "./actors/card";
 import { StageBand } from "./actors/stageband";
 import { Troupe, type Act, type Stop, type Talker } from "./actors/crowd";
+import { Doings } from "./actors/doings";
 import { People } from "./actors/people";
 import { Traffic } from "./actors/traffic";
 import { CarModel, Driver, STREET, type DriveTune } from "./actors/vehicle";
@@ -14,6 +15,7 @@ import {
   CAST,
   COACH,
   JOOKERS,
+  EVERYONE,
   PEDS,
   OUTFITS,
   BENJI_HEIGHT,
@@ -670,6 +672,8 @@ export class Game {
   private fairFolk!: Troupe;
   private zooFolk!: Troupe;
   private parkFolk!: Troupe;
+  /** People in the middle of something: bikes, dogs, ropes, kites, a grill. */
+  doings!: Doings;
   private shellBand!: StageBand;
   /** A lap of Hyde Lake: the next gate, and the clock. */
   private lap = { next: -1, t: 0 };
@@ -948,6 +952,7 @@ export class Game {
       this.rooms.bowl.strikeSpot.heading,
     );
     this.populate();
+    this.doings = new Doings(this.city.exterior, this.city.solids, this.stage.quality === "low");
   }
 
   /**
@@ -956,7 +961,7 @@ export class Game {
    */
   private populate() {
     let k = 0;
-    const who = () => PEDS[(k++ * 5 + 2) % PEDS.length]!;
+    const who = () => EVERYONE[(k++ * 5 + 2) % EVERYONE.length]!;
     const at = (
       x: number,
       z: number,
@@ -1486,7 +1491,7 @@ export class Game {
     const ot = (this.outskirts = new Troupe(this.city.exterior, this.city.solids, null, 59));
     const halle = this.city.halle;
     let nOut = 0;
-    const pick = () => PEDS[(nOut++ * 7 + 5) % PEDS.length]!;
+    const pick = () => EVERYONE[(nOut++ * 5 + 5) % EVERYONE.length]!;
     for (const seat of halle.seats.filter((_, i) => i % (few ? 3 : 2) === 0)) {
       const w = pick();
       ot.post(
@@ -2680,7 +2685,7 @@ export class Game {
     const up = this.deck;
     if (up) return this.deckFolk[up.id].nearest(x, z, r, `deck-${up.id}-`);
     const a = this.people.nearest(x, z, r);
-    const b = this.street.nearest(x, z, r, "t") ?? this.zooFolk.nearest(x, z, r, "zoo-") ?? this.fairFolk.nearest(x, z, r, "fair-") ?? this.parkFolk.nearest(x, z, r, "park-");
+    const b = this.street.nearest(x, z, r, "t") ?? this.zooFolk.nearest(x, z, r, "zoo-") ?? this.fairFolk.nearest(x, z, r, "fair-") ?? this.parkFolk.nearest(x, z, r, "park-") ?? this.doings.nearest(x, z, r + 0.5);
     if (a && b) return Math.hypot(a.x - x, a.z - z) <= Math.hypot(b.x - x, b.z - z) ? a : b;
     return a ?? b;
   }
@@ -2713,6 +2718,7 @@ export class Game {
       turn,
     );
     if (who.key[0] === "w" || who.key[0] === "s") this.people.hail(who.key, 5);
+    else if (who.key.startsWith("do-")) this.doings.hail(who.key, 5);
     else if (who.key[0] === "t") this.street.hail(who.key, "t", 5);
     else if (this.place !== "street") this.troupes[this.place]?.hail(who.key, `${this.place}-`, 5);
     this.dialogue.length = 0;
@@ -5250,6 +5256,7 @@ export class Game {
         this.zooFolk.update(dt, cam, this.tint, afoot, this.time, -1, reach, wheels);
         this.zooSounds(dt);
         this.parkFolk.update(dt, cam, this.tint, afoot, this.time, -1, reach, wheels);
+        this.doings.update(dt, cam, this.tint, this.pos, reach, wheels);
         const atShell = Math.hypot(cam.x - SHELL.cx, cam.z - SHELL.stageZ) < reach;
         const sb = this.beatOf("beale");
         this.shellBand.update(dt, cam, this.tint, sb, this.leadOf("beale", sb), atShell);
