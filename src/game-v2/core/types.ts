@@ -52,6 +52,7 @@ export type Overlay =
   | "food"
   | "results"
   | "video"
+  | "tinyy"
   | "court"
   | "photo"
   | "garage"

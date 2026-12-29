@@ -142,6 +142,7 @@ import {
   FUN,
   HQ,
   MEMPHIAN,
+  NEW_DAISY,
   OM,
   PARK,
   PARK_TABLES,
@@ -1778,6 +1779,9 @@ export class Game {
       this.barTea(),
     );
 
+    // Tinyy at the New Daisy, the last front on Beale.
+    this.spot("street", NEW_DAISY.x - 1.3, NEW_DAISY.z, 2.4, "Watch Tinyy live · @diaryoftinyy", () => this.seeTinyy());
+
     // The Crystal Palace on South Third.
     const rink = this.rooms.rink;
     this.spot("street", RINK.doorX, RINK.frontZ - 1.4, 2.4, "Enter the Crystal Palace", () =>
@@ -2787,6 +2791,18 @@ export class Game {
     this.webOn = on;
     this.input.padOff = on;
     this.sound.hush(on);
+  }
+
+  /** Take a seat for Tinyy's sets. The show has the screen, the speakers and the pad until he leaves. */
+  seeTinyy() {
+    const first = !this.save.flags.sawTinyy;
+    if (first) {
+      this.save.flags.sawTinyy = true;
+      this.earn(0, 2, { quiet: true });
+      this.persist();
+    }
+    this.open("tinyy");
+    this.webPlay(true);
   }
 
   /** Another tab in the cabinet's browser. */

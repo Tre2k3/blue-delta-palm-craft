@@ -1848,6 +1848,42 @@ try {
     return { at, prompt, read };
   });
   check(Math.hypot(house.at.x + 307, house.at.z - 633) < 4 && house.prompt.includes("Mendenhall") && house.read, "the South Mendenhall house is there to ride to and read about", house);
+  // Tinyy at the New Daisy: the ride, the door, her show with sound, the second set, and back out to Beale.
+  await page.evaluate(() => {
+    const g = window.__GAME__;
+    g.save.dollars = 500;
+    g.taxi("tinyy");
+    for (let i = 0; i < 120; i++) g.tick(1 / 60, false);
+    g.warp(-56.4, 212.4, Math.PI / 2);
+    for (let i = 0; i < 3; i++) g.tick(1 / 60, false);
+    window.__door = g.prompt;
+    g.nearSpot?.act();
+  });
+  await page.waitForSelector('[data-testid="tinyy-live"] canvas', { timeout: 20000 });
+  await page
+    .waitForFunction(() => document.querySelector('[data-testid="tinyy-live"] audio')?.duration > 100, undefined, { timeout: 30000 })
+    .catch(() => {});
+  const tinyy = await page.evaluate(() => {
+    const el = document.querySelector('[data-testid="tinyy-live"]');
+    return { door: window.__door, words: el.textContent, link: el.querySelector("a")?.href, length: el.querySelector("audio").duration, trouble: !!el.querySelector('[role="alert"]') };
+  });
+  await page.click('[data-testid="tinyy-switch"]');
+  await page
+    .waitForFunction(() => document.querySelector('[data-testid="tinyy-live"] audio')?.duration > 200, undefined, { timeout: 30000 })
+    .catch(() => {});
+  tinyy.second = await page.evaluate(() => document.querySelector('[data-testid="tinyy-live"] audio').duration);
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(400);
+  tinyy.out = await page.evaluate(() => {
+    const g = window.__GAME__;
+    return { overlay: g.overlay, gone: !document.querySelector('[data-testid="tinyy-live"]'), pad: g.input.padOff };
+  });
+  check(
+    tinyy.door === "Watch Tinyy live · @diaryoftinyy" && tinyy.words.includes("Tinyy") && tinyy.words.includes("@diaryoftinyy") && tinyy.link === "https://www.tiktok.com/@diaryoftinyy" && !tinyy.trouble,
+    "Tinyy is on at the New Daisy, by her own name and handle",
+    tinyy,
+  );
+  check(tinyy.length > 100 && tinyy.second > 200 && !tinyy.out.overlay && tinyy.out.gone && !tinyy.out.pad, "both of her sets load, and Escape puts him back on Beale", tinyy);
   // The park and its tables: the rules of each game, the regulars taking their turns, and what a win pays.
   const park = await page.evaluate(async () => {
     const g = window.__GAME__;
@@ -5940,6 +5976,8 @@ try {
   // The Mid-South Fair: a ride to the end, the games and the shows, the food, and the fair hidden from across town.
   const fair = await page.evaluate(() => {
     const g = window.__GAME__;
+    const draw = g.stage.render;
+    g.stage.render = () => {};
     const run = (s) => {
       for (let i = 0; i < s * 30; i++) g.tick(1 / 30);
     };
@@ -6028,6 +6066,7 @@ try {
     out.mode = g.mode;
     g.warp(0, -150, 0);
     run(1);
+    g.stage.render = draw;
     return out;
   });
   check(

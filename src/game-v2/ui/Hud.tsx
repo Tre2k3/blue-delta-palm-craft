@@ -1,3 +1,4 @@
+import { TinyyLive } from "./TinyyLive";
 import { Party } from "./Party";
 import { Photo } from "./Photo";
 import { TableScreen } from "./Tables";
@@ -526,6 +527,7 @@ export function Hud({ game, hud }: { game: Game; hud: HudState }) {
       {hud.overlay === "prizes" && <Prizes game={game} hud={hud} />}
       {hud.overlay === "food" && <FoodMenu game={game} hud={hud} />}
       {hud.overlay === "video" && <VideoScreen game={game} />}
+      {hud.overlay === "tinyy" && <TinyyLive game={game} />}
       {hud.overlay === "court" && <CourtMenu game={game} hud={hud} />}
       {hud.overlay === "garage" && <Garage game={game} hud={hud} />}
       {hud.overlay === "table" && <TableScreen game={game} hud={hud} />}

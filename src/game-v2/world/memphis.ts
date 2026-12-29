@@ -26,6 +26,7 @@ import {
   CURB,
   FAIR,
   LANDMARKS,
+  NEW_DAISY,
   RIVER_Z,
   ROAD_HALF,
   STREETS_X,
@@ -61,7 +62,10 @@ DESIGNED.add("9,8");
 export function buildMemphis(ctx: BuildCtx) {
   const special: Record<string, (L: Rect) => void> = {
     "2,3": (L) => bealeRow(ctx, L, "east", BEALE_SOUTH),
-    "3,4": (L) => bealeRow(ctx, L, "west", BEALE_NORTH),
+    "3,4": (L) => {
+      bealeRow(ctx, L, "west", BEALE_NORTH);
+      tinyyTonight(ctx);
+    },
     "2,4": (L) => fedex(ctx, L),
     "4,3": (L) => peabody(ctx, L),
     "5,4": (L) => ballpark(ctx, L),
@@ -385,6 +389,91 @@ function bealeRow(ctx: BuildCtx, L: Rect, face: "east" | "west", names: [string,
     "brickDark",
     { variant: 1 },
   );
+}
+
+/** Out front of the New Daisy: Tinyy's name on the marquee, and a poster for each of her sets. */
+function tinyyTonight(ctx: BuildCtx) {
+  const f = new Frame(ctx, NEW_DAISY.x, NEW_DAISY.z, YAW.west);
+  const deep = 1.8;
+  const y = Y0 + 4.2;
+  f.box(9, 1.36, deep, 0, y, deep / 2, MAT.black());
+  f.box(9.1, 0.07, deep + 0.05, 0, y + 0.7, deep / 2, emissiveMat(ctx, 0xff5f88, 0.5, 1.5));
+  f.box(8.6, 0.06, deep - 0.2, 0, y - 0.7, deep / 2, emissiveMat(ctx, 0xffd090, 0.3, 0.9));
+  const board = (w: number, wide: boolean) => {
+    const m = new THREE.MeshBasicMaterial({
+      map: tex(w, 256, (g, W, H) => {
+        g.fillStyle = "#160a22";
+        g.fillRect(0, 0, W, H);
+        g.textAlign = "center";
+        g.textBaseline = "middle";
+        g.font = '400 236px "Bebas Neue", Impact, sans-serif';
+        g.shadowColor = "#ff2f6e";
+        g.shadowBlur = 18;
+        g.fillStyle = "#ff9ab8";
+        g.fillText("TINYY", wide ? W * 0.27 : W / 2, H / 2 + 12, wide ? W * 0.46 : W - 30);
+        if (!wide) return;
+        g.shadowBlur = 10;
+        g.shadowColor = "#ffb400";
+        g.fillStyle = "#ffe7b0";
+        g.font = '400 112px "Bebas Neue", Impact, sans-serif';
+        g.fillText("LIVE TONIGHT", W * 0.75, H * 0.33, W * 0.44);
+        g.shadowColor = "#3aa0ff";
+        g.fillStyle = "#c9f1ff";
+        g.font = '800 82px "DM Sans", sans-serif';
+        g.fillText("@diaryoftinyy", W * 0.75, H * 0.73, W * 0.44);
+      }, { repeat: false, aniso: 8 }),
+      toneMapped: false,
+    });
+    ctx.glow.basic(m, 0.85, 0.8);
+    return m;
+  };
+  f.wall(8.8, 1.24, 0, y, deep + 0.02, board(1536, true), ctx.flat);
+  const side = board(384, false);
+  f.wall(deep - 0.1, 1.24, 4.52, y, deep / 2, side, ctx.flat, Math.PI / 2);
+  f.wall(deep - 0.1, 1.24, -4.52, y, deep / 2, side, ctx.flat, -Math.PI / 2);
+  // The doors, and a poster in a lit frame on either side of them.
+  f.box(2.5, 2.9, 0.12, 0, Y0 + 1.45, 0.1, std(0x5a1530, 0.5));
+  for (const x of [-0.58, 0.58]) {
+    f.wall(1, 2.4, x, Y0 + 1.3, 0.17, emissiveMat(ctx, 0xffb46a, 0.35, 1.5), ctx.solid);
+    f.box(0.05, 0.6, 0.08, x * 0.35, Y0 + 1.25, 0.22, MAT.gold());
+  }
+  for (const [x, look, low, high] of [[-2.7, "red", "#3a1050", "#e0305e"], [2.7, "gray", "#10204e", "#6a4ad0"]] as const) {
+    f.box(1.72, 2.52, 0.1, x, Y0 + 1.75, 0.1, MAT.gold());
+    const c = document.createElement("canvas");
+    c.width = 384;
+    c.height = 576;
+    const map = new THREE.CanvasTexture(c);
+    map.colorSpace = THREE.SRGBColorSpace;
+    const paint = (who?: HTMLImageElement) => {
+      const g = c.getContext("2d")!;
+      const sky = g.createLinearGradient(0, 0, 0, 576);
+      sky.addColorStop(0, low);
+      sky.addColorStop(1, high);
+      g.fillStyle = sky;
+      g.fillRect(0, 0, 384, 576);
+      g.textAlign = "center";
+      g.textBaseline = "middle";
+      g.fillStyle = "#ffe7b0";
+      g.font = '400 128px "Bebas Neue", Impact, sans-serif';
+      g.fillText("TINYY", 192, 72, 360);
+      if (who) g.drawImage(who, 192 - 145, 112, 290, (290 * who.height) / who.width);
+      g.fillStyle = "rgba(10,6,20,0.82)";
+      g.fillRect(0, 512, 384, 64);
+      g.fillStyle = "#ffffff";
+      g.font = '800 38px "DM Sans", sans-serif';
+      g.fillText("@diaryoftinyy", 192, 546, 360);
+      map.needsUpdate = true;
+    };
+    paint();
+    const img = new Image();
+    img.onload = () => paint(img);
+    img.src = `/game-v2/tinyy/poster-${look}.webp`;
+    const mat = new THREE.MeshBasicMaterial({ map });
+    ctx.glow.basic(mat, 0.85, 1.1);
+    f.wall(1.58, 2.37, x, Y0 + 1.75, 0.16, mat, ctx.flat);
+  }
+  f.flat(9, 5, 0, Y0 + 0.025, 2, poolMat(ctx, 0xff7a9a, 0.5), ctx.flat);
+  f.lamp(0, Y0 + 3.2, 2, 0xffa0b0);
 }
 
 /** The neon arches that span Beale at 2nd and at 4th, and its globe lamps, so the street reads as Beale from either end. */

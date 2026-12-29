@@ -225,6 +225,9 @@ export const HANDY = { col: 3, row: 3 };
 /** The stage in Handy Park: the middle of its boards, how big they are and how high. It faces 2nd Street, up the square. */
 export const BEALE_STAGE = { x: -32, z: 101, w: 16, d: 8, top: CURB + 1 };
 
+/** The New Daisy's doors on Beale, the last front before 4th, where Tinyy is playing. The front faces the street. */
+export const NEW_DAISY = { x: -55, z: 212.45 };
+
 /**
  * The cypher in Handy Park: a sheet of lino taped down inside the Beale Street arch, a speaker,
  * and whoever is jookin on it. `r` is how far the lino reaches from its middle.
@@ -763,6 +766,14 @@ export const POIS: Poi[] = [
     z: BEALE_STAGE.z - 8,
     color: "#ff4fd8",
     arrive: { x: BEALE_STAGE.x, z: BEALE_STAGE.z - 12, heading: 0 },
+  },
+  {
+    id: "tinyy",
+    name: "Tinyy Live on Beale",
+    x: NEW_DAISY.x - 1.6,
+    z: NEW_DAISY.z,
+    color: "#ff5f88",
+    arrive: { x: NEW_DAISY.x - 3, z: NEW_DAISY.z, heading: Math.PI / 2 },
   },
   // Memphis itself: places to see, on the map and a ride away.
   {
