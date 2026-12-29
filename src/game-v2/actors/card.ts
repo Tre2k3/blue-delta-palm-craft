@@ -19,6 +19,10 @@ export type CardArt = {
   poses?: Record<string, string | Partial<Record<View, string>>>;
   /** How tall a drawing stands next to the standing one, by file: arms up is taller, a crouch is shorter. */
   scale?: Record<string, number>;
+  /** Their face for a talk card, where the standing drawing is part of a sheet. */
+  portrait?: string;
+  /** Fetched the first time they are near enough to be seen, not when the city is built. */
+  lazy?: boolean;
 };
 
 const loader = new THREE.TextureLoader();
@@ -29,6 +33,11 @@ export function cutout(src: string) {
   let t = cache.get(src);
   if (!t && src.startsWith("tint:")) {
     t = tinted(src);
+    cache.set(src, t);
+    return t;
+  }
+  if (!t && src.startsWith("cell:")) {
+    t = cell(src);
     cache.set(src, t);
     return t;
   }
@@ -56,6 +65,58 @@ export function cutout(src: string) {
     t.minFilter = THREE.LinearFilter;
     t.magFilter = THREE.LinearFilter;
     cache.set(src, t);
+  }
+  return t;
+}
+
+/** How a sheet of one person's drawings is laid out: see scripts/art/residents.py. */
+export const SHEET = { across: 8, aspect: 196 / 344, tall: 344 / 330 };
+const sheets = new Map<string, THREE.Texture>();
+const waiting = new Map<string, THREE.Texture[]>();
+
+/**
+ * `cell:<column>,<row>,<rows>[-]:<url>`: one drawing off a sheet, turned round if there is a
+ * minus. Every cell of a sheet shares the one picture, so it goes to the graphics card once.
+ */
+function cell(key: string) {
+  const [, at, url] = key.split(":") as [string, string, string];
+  const flip = at.endsWith("-");
+  const [col, row, rows] = at.replace("-", "").split(",").map(Number) as [number, number, number];
+  const t = new THREE.Texture();
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.generateMipmaps = false;
+  t.minFilter = THREE.LinearFilter;
+  t.magFilter = THREE.LinearFilter;
+  t.repeat.set((flip ? -1 : 1) / SHEET.across, 1 / rows);
+  t.offset.set((col + (flip ? 1 : 0)) / SHEET.across, 1 - (row + 1) / rows);
+  t.userData.aspect = SHEET.aspect;
+  const share = (base: THREE.Texture) => {
+    t.source = base.source;
+    t.version++;
+  };
+  const base = sheets.get(url);
+  if (base) share(base);
+  else if (waiting.has(url)) waiting.get(url)!.push(t);
+  else {
+    const line = [t];
+    waiting.set(url, line);
+    loader.load(
+      url,
+      (sheet) => {
+        sheets.set(url, sheet);
+        waiting.delete(url);
+        for (const c of line) {
+          c.source = sheet.source;
+          c.version++;
+        }
+      },
+      undefined,
+      // Lost on the way: the next one to ask tries again.
+      () => {
+        waiting.delete(url);
+        for (const [k, v] of cache) if (line.includes(v)) cache.delete(k);
+      },
+    );
   }
   return t;
 }
@@ -172,7 +233,7 @@ export class Card {
   ) {
     this.art = art;
     this.mat = new THREE.MeshBasicMaterial({
-      map: cutout(art.front),
+      map: art.lazy ? null : cutout(art.front),
       alphaTest: 0.4,
       side: THREE.DoubleSide,
     });
@@ -184,7 +245,7 @@ export class Card {
     this.shadow.renderOrder = 1;
     this.group.add(this.shadow, this.mesh);
     this.idle = Math.random() * 10;
-    this.preload();
+    if (!art.lazy) this.preload();
   }
 
   setArt(art: CardArt) {
@@ -193,7 +254,8 @@ export class Card {
     this.preload();
   }
 
-  private preload() {
+  /** Fetches every drawing they have. */
+  preload() {
     const a = this.art;
     const poses = Object.values(a.poses ?? {}).flatMap((p) =>
       typeof p === "string" ? [p] : Object.values(p),
@@ -216,7 +278,7 @@ export class Card {
 
   /** The drawing of them from in front: what a talk card shows of them. */
   get face() {
-    return this.art.front;
+    return this.art.portrait ?? this.art.front;
   }
 
   /** How tall a pose's drawing stands, in metres. */
@@ -305,14 +367,16 @@ export class Card {
     }
     // A frame still on its way: hold the last one rather than blink.
     const ready = (cutout(src).image as { width?: number } | null)?.width;
-    if (src !== this.current && !ready && this.current && (cycle || ride)) src = this.current;
+    if (src !== this.current && !ready && this.current && (cycle || ride || this.art.lazy)) src = this.current;
     if (src !== this.current) {
       this.current = src;
       this.mat.map = cutout(src);
       this.mat.needsUpdate = true;
     }
     const img = this.mat.map?.image as { width?: number; height?: number } | undefined;
-    const aspect = img?.width && img?.height ? img.width / img.height : 0.4;
+    // Nothing to draw yet: nobody there, rather than a black card.
+    this.mesh.visible = !!img?.width;
+    const aspect = (this.mat.map?.userData.aspect as number | undefined) ?? (img?.width && img?.height ? img.width / img.height : 0.4);
     const step = moving && !ride && !this.airborne ? Math.abs(Math.sin(this.phase * Math.PI)) : 0;
     const breathe = moving || ride ? 0 : Math.sin(this.idle * 1.6) * 0.006;
     // About 95 beats a minute: dip on the beat, sway across two.

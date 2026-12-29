@@ -73,6 +73,13 @@ const DOING: Record<string, string[]> = {
   plate: ["Whoever's on that grill needs a restaurant.", "I'm on my third plate. Don't tell nobody.", "Family reunion. You look like a cousin. Sit down."],
   skate: ["Watch the rail, it's fresh waxed.", "Landed it nine times today. Fell twelve.", "Bend your knees and commit. That's it."],
   dribble: ["Left hand, right hand. Every day.", "Court OG said I got handles. For real.", "Give me one open lane, that's all I need."],
+  chat: ["We been standing here an hour. Ain't nobody in a hurry.", "Settle this for us. Dry rub or wet?", "I'm telling them about the time the river froze. They don't believe me.", "You just missed the good part of the story.", "Come on in, we got room for one more."],
+  sat: ["Pull up a stool. Tea's cold.", "Sweet tea and good company. That's the whole plan today.", "We solving all the city's problems. Give us till lunch.", "Best seat in Memphis, and it's free."],
+  photo: ["Hold that pose. Right there. Got it.", "Beale after dark is the best light in the South.", "Chin up a little. That's the one. That's the cover.", "Everybody in this city got a face worth a picture."],
+  shop: ["Just left the boutique. I said one thing. I got four.", "K Blanco picked this out for me. Look at that bag.", "I'm going back in. Don't tell my bank."],
+  board: ["Skate plaza's cool, but the court got the better crowd.", "New deck. Ain't even scratched yet. Give it an hour.", "I'm just resting my ankles. I ain't scared of that ledge.", "They won't let me push across the floor. I asked."],
+  juggle: ["Three's easy. Watch for the five.", "Never dropped one. Today.", "Hat's right there if you feeling generous.", "Eyes up top, hands do the rest."],
+  crowd: ["Hush, this the good part.", "How they keep all them in the air?", "I was just walking by. Now look at me.", "Put something in the hat. That's hard work."],
   stand: ["Just taking it all in.", "I'm waiting on somebody. They always late.", "Good spot to watch the city go by."],
 };
 

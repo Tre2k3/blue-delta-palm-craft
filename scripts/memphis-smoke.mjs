@@ -1773,6 +1773,62 @@ try {
   check(busy.turned >= 7 && busy.off, "his feet go round with the pedals on the bike, and he is back on them after", { turned: busy.turned, off: busy.off });
   check(busy.people >= 45 && busy.kinds.length >= 11 && busy.stuck.length === 0 && busy.moved >= busy.goers - 3, "people all over the city are busy doing something, and nobody is stood inside a wall", busy);
   check(busy.stopped && busy.said, "somebody walking the dog stops to talk", busy);
+  // The residents: a walk for every side of all of them, people talking and sat together, and a street show that draws a crowd.
+  const residents = await page.evaluate(async () => {
+    const g = window.__GAME__;
+    const all = Object.values(g.tables.RESIDENTS);
+    const sheets = await Promise.all(
+      all.map(async (r) => {
+        const url = r.art.front.split(":")[2];
+        const img = new Image();
+        img.src = url;
+        const face = new Image();
+        face.src = r.art.portrait;
+        try {
+          await Promise.all([img.decode(), face.decode()]);
+        } catch {
+          return url;
+        }
+        const rows = Number(r.art.front.split(":")[1].split(",")[2]);
+        return img.width === 8 * 196 && img.height === rows * 344 ? null : url;
+      }),
+    );
+    const steps = all.filter((r) => ["front", "back", "left", "right"].every((v) => r.art.cycle[v].length >= 4)).length;
+    const D = g.doings;
+    const was = D.time;
+    const run = (s) => {
+      for (let i = 0; i < s * 30; i++) D.update(1 / 30, g.camera.position, g.tint, g.pos, 0);
+    };
+    const show = D.scenes.find((s) => s.folk[0].doing === "juggle");
+    const near = () => show.folk.slice(1).filter((f) => Math.hypot(f.x - show.x, f.z - show.z) < 5.2).length;
+    // The rest between two sets, then most of the way through the next.
+    D.time = 84;
+    run(1);
+    for (const f of show.folk.slice(1)) Object.assign(f, f.home);
+    const before = near();
+    run(26);
+    const during = near();
+    run(56);
+    const later = near();
+    const wrong = D.audit().filter((d) => d.stuck || d.road);
+    // The hat: two dollars in, and the crowd likes it.
+    const dollars = g.save.dollars;
+    g.save.dollars = 50;
+    const hat = D.shows[0];
+    g.warp(hat.x, hat.z, 0);
+    g.tick(1 / 60);
+    const prompt = g.prompt;
+    g.nearSpot?.act();
+    const paid = 50 - g.save.dollars;
+    g.save.dollars = dollars;
+    D.time = was;
+    const doing = (k) => D.scenes.filter((s) => s.folk[0].doing === k).length;
+    return { people: all.length, broken: sheets.filter(Boolean), steps, crowd: show.folk.length - 1, before, during, later, wrong, prompt, paid, chat: doing("chat"), sat: doing("sat") };
+  });
+  check(residents.people === 34 && residents.broken.length === 0 && residents.steps === 34, "all 34 residents have their drawings and a walk from every side", residents);
+  check(residents.chat >= 5 && residents.sat >= 4 && residents.wrong.length === 0, "people stand and sit talking together, none of them in a wall or out in the road", residents);
+  check(residents.before <= 1 && residents.during === residents.crowd && residents.later <= 1, "a crowd comes over for the street show and goes home after", residents);
+  check(residents.prompt === "Put $2 in the hat" && residents.paid === 2, "the juggler's hat takes a tip", residents);
   // The park and its tables: the rules of each game, the regulars taking their turns, and what a win pays.
   const park = await page.evaluate(async () => {
     const g = window.__GAME__;

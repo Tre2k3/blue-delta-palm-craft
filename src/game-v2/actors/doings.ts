@@ -1,16 +1,17 @@
 import * as THREE from "three";
-import { EVERYONE, NEIGHBOURS, PEDS, SITTERS } from "../assets/cast";
+import { EVERYONE, NEIGHBOURS, PEDS, RESIDENTS, SITTERS } from "../assets/cast";
 import type { Solid } from "../core/types";
 import { rng, wrapAngle } from "../core/util";
 import { FIT_CITY, bikeMesh, deckMesh, rideLift } from "../play/rides";
 import { skateHeight, skateLayout } from "../world/lost";
-import { GARDEN, HOME, HYDE, LANDMARKS, PARK, PLAZA, RIVER_Z, SHELL, SKATE_PLAZA, slab, type Rect } from "../world/map";
+import { COURT, FUN, GARDEN, HOME, HQ, HYDE, LANDMARKS, PARK, PLAZA, RIVER_Z, ROAD_HALF, SHELL, SKATE_PLAZA, STREETS_X, STREETS_Z, slab, type Rect } from "../world/map";
 import { Card } from "./card";
 import { stepClear, type Moving, type Talker } from "./crowd";
 
 /**
  * People in the middle of something: out on a bike, running, walking the dog, throwing a ball,
- * turning double dutch, fishing, flying a kite, skating, working a grill. Each scene looks
+ * turning double dutch, fishing, flying a kite, skating, working a grill, sat over a cold drink
+ * talking, taking pictures, or stopped to watch somebody juggle. Each scene looks
  * after its own people and things and does nothing at all when nobody is near enough to see it.
  */
 type Doer = {
@@ -40,6 +41,13 @@ type Scene = {
 
 const std = (color: number, roughness = 0.7, metalness = 0) => new THREE.MeshStandardMaterial({ color, roughness, metalness });
 const _p = { x: 0, z: 0 };
+
+/** Out in the street, or within `pad` of it. */
+const inRoad = (x: number, z: number, pad: number) => {
+  const w = ROAD_HALF + pad;
+  if (z < STREETS_Z[0] - w || z > STREETS_Z[STREETS_Z.length - 1]! + w) return false;
+  return STREETS_Z.some((s) => Math.abs(z - s) < w) || STREETS_X.some((s) => Math.abs(x - s) < w);
+};
 
 /** A loop somebody goes round: a point `s` metres along it. */
 type Loop = { length: number; at: (s: number, out: { x: number; z: number }) => void };
@@ -168,6 +176,8 @@ function cord(r: number, color: number) {
 export class Doings {
   private scenes: Scene[] = [];
   private all: Doer[] = [];
+  /** The hats out for the street shows, and what putting something in one does. */
+  readonly shows: { x: number; z: number; tip: () => void }[] = [];
   private time = 0;
   private rand = rng(901);
 
@@ -192,8 +202,10 @@ export class Doings {
     // Runners and dogs, on the sidewalks.
     const inside = (c: number, r: number, by: number) => blockLoop(grow(slab(c, r), -by), 1.2);
     const runner = PEDS[10]!;
-    const run = [runner, NEIGHBOURS[3]!, SITTERS[7]!, runner];
-    [inside(3, 0, 2.3), inside(2, 3, 2.3), lakeLoop(4.4), lakeLoop(4.4)].forEach((loop, i) => this.jogger(run[i]!, loop, i * 47 + 20, 3.1 + i * 0.15));
+    const R = RESIDENTS;
+    const walk = blockLoop({ minX: LANDMARKS.tomLee.x - 34, maxX: LANDMARKS.tomLee.x + 34, minZ: RIVER_Z + 4.6, maxZ: RIVER_Z + 8.4 }, 1.8);
+    const run = [runner, NEIGHBOURS[3]!, R.runner, runner, R.jogger];
+    [inside(3, 0, 2.3), inside(2, 3, 2.3), lakeLoop(4.4), lakeLoop(4.4), walk].forEach((loop, i) => this.jogger(run[i]!, loop, i * 47 + 20, 3.1 + i * 0.15));
     const dogs = [
       [0x8a5a30, 0x4c2f18, 1],
       [0xe8e0d0, 0x8a5a30, 0.8],
@@ -235,11 +247,42 @@ export class Doings {
     for (const [k, who] of [c, SITTERS[2]!, a].entries()) if (!few || k < 2) this.skater(P, 0.28 + k * 0.24, who, k * 7);
     this.dribbler(HOME.x - 13, HOME.z - 13, SITTERS[2]!);
     this.dribbler(48, -157, a);
+    this.residents(few);
+  }
+
+  /** The people with a spot of their own, everybody's favourite corner to talk on, and the street shows. */
+  private residents(few: boolean) {
+    const R = RESIDENTS;
+    // The four with a beat: the skater by the court, the photographer on Beale, the shopper outside the boutique.
+    this.stroll(R.skater, "board", [{ x: COURT.cx - 15, z: COURT.cz + 12 }, { x: COURT.cx - 15, z: COURT.cz - 6 }], COURT);
+    this.stroll(R.shopper, "shop", [{ x: HQ.doorX - 7, z: HQ.frontZ + 5 }, { x: HQ.doorX + 9, z: HQ.frontZ + 5 }], { cx: HQ.doorX, cz: HQ.frontZ });
+    this.photographer(-47, 60, R.photographer);
+    // Standing about talking.
+    this.talkers(PLAZA.maxX - 30, -160, [R.suit, R.pixie, R.student]);
+    this.talkers(-52, 82, [R.locs, R.windbreaker, R.lavender]);
+    this.talkers(FUN.doorX + 9, FUN.frontZ - 4, [R.headphones, R.braids, R.jersey]);
+    this.talkers(HOME.x + 26, HOME.z - 14, [R.flatcap, R.guayabera]);
+    this.talkers(PARK.minX + 26, PARK.minZ + 9, [R.uncle, R.floral, R.littleGirl]);
+    if (!few) {
+      this.talkers(LANDMARKS.lorraine.x - 6, LANDMARKS.lorraine.z - 12, [R.churchHat, R.sundaySuit, R.pinkHat]);
+      this.talkers(GARDEN.cx + 12, GARDEN.minZ + 22, [R.nurse, R.reader]);
+      this.talkers(LANDMARKS.courtSquare.x - 8, LANDMARKS.courtSquare.z + 12, [R.mechanic, R.puffer, R.groceries]);
+    }
+    // Sat down over something cold.
+    const [a, b, c, d, e, f] = NEIGHBOURS as [Look, Look, Look, Look, Look, Look];
+    this.seated(PLAZA.maxX - 22, -171, 0.2, SITTERS[1]!, a);
+    this.seated(-20, 78, 0, SITTERS[5]!, f);
+    this.seated(LANDMARKS.tomLee.x + 51, LANDMARKS.tomLee.z + 5, 0.4, c, d);
+    this.seated(GARDEN.cx - 16, GARDEN.minZ + 24, -0.3, b, SITTERS[6]!);
+    if (!few) this.seated(SHELL.cx - 20, SHELL.stageZ - 30, 0.5, e, SITTERS[0]!);
+    // Street shows, and whoever is passing.
+    this.show(LANDMARKS.tomLee.x - 16, LANDMARKS.tomLee.z + 2, 0, R.guitarPatch, [R.sundress, SITTERS[2]!, R.camo, R.bomber, d, R.cornrows, SITTERS[5]!, R.greenDress, a].slice(0, few ? 5 : 9), 0);
+    this.show(PLAZA.minX + 14, -156, 0, R.flannel, [SITTERS[7]!, R.puffer, b, R.floral, SITTERS[0]!, R.student, f, R.lavender, R.uncle].slice(0, few ? 5 : 9), 34);
   }
 
   /** The nearest place to a point with nothing in the way for `r` metres round. */
   private clear(x: number, z: number, r: number) {
-    const free = (px: number, pz: number) => !this.solids.some((s) => px > s.minX - r && px < s.maxX + r && pz > s.minZ - r && pz < s.maxZ + r);
+    const free = (px: number, pz: number) => !inRoad(px, pz, Math.min(r, 1.7)) && !this.solids.some((s) => px > s.minX - r && px < s.maxX + r && pz > s.minZ - r && pz < s.maxZ + r);
     for (let d = 0; d < 26; d += 1)
       for (let k = 0; k < (d ? 16 : 1); k++) {
         const px = x + Math.cos((k / 16) * Math.PI * 2) * d;
@@ -556,6 +599,250 @@ export class Doings {
     });
   }
 
+  /** Back and forth between two places, stopping at each end to look at `see`. */
+  private stroll(look: Look, doing: string, ends: { x: number; z: number }[], see: { cx: number; cz: number }) {
+    const stops = ends.map((e) => this.clear(e.x, e.z, 0.6));
+    const who = this.person(look, doing, stops[0]!.x, stops[0]!.z);
+    let to = 1;
+    let wait = 3;
+    this.add(who.x, who.z, [who], (s) => (dt, _t, held) => {
+      const goal = stops[to]!;
+      const dx = goal.x - who.x;
+      const dz = goal.z - who.z;
+      const d = Math.hypot(dx, dz);
+      who.speed = 0;
+      if (held) return;
+      if (wait > 0) {
+        wait -= dt;
+        who.face = turnTo(who.face, Math.atan2(see.cx - who.x, see.cz - who.z), dt);
+      } else if (d < 0.1) {
+        to = (to + 1) % stops.length;
+        wait = 5 + this.rand() * 6;
+      } else {
+        const v = Math.min(1.15, d / Math.max(dt, 1e-3));
+        who.x += (dx / d) * v * dt;
+        who.z += (dz / d) * v * dt;
+        who.face = turnTo(who.face, Math.atan2(dx, dz), dt);
+        who.speed = v;
+      }
+      s.x = who.x;
+      s.z = who.z;
+    });
+  }
+
+  /** Turns on the spot for the next picture; when Benji walks up, that is the picture. */
+  private photographer(x: number, z: number, look: Look) {
+    const p = this.clear(x, z, 0.9);
+    const who = this.person(look, "photo", p.x, p.z);
+    const flash = new THREE.Sprite(new THREE.SpriteMaterial({ map: glint(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0 }));
+    let next = 2;
+    let want = 0;
+    let pop = 0;
+    this.add(p.x, p.z, [who], (s) => {
+      s.group.add(flash);
+      return (dt) => {
+        next -= dt;
+        pop = Math.max(0, pop - dt * 5);
+        if (next < 0) {
+          pop = 1;
+          next = 3.5 + this.rand() * 4;
+          want = this.rand() * Math.PI * 2;
+        }
+        // Frames it for a moment, then the flash.
+        who.face = turnTo(who.face, want, dt);
+        after.push(() => {
+          const g = who.card.group.position;
+          const h = who.card.heading;
+          flash.visible = pop > 0;
+          flash.position.set(g.x + Math.sin(h) * 0.34, g.y + who.card.height * 0.66, g.z + Math.cos(h) * 0.34);
+          flash.scale.setScalar(0.4 + pop * 2.2);
+          flash.material.opacity = pop;
+        });
+      };
+    });
+  }
+
+  /** Two or three stood together, taking it in turns to talk. */
+  private talkers(x: number, z: number, looks: Look[]) {
+    const p = this.clear(x, z, 1.7);
+    const r = looks.length > 2 ? 0.95 : 0.7;
+    const turn = this.rand() * Math.PI * 2;
+    const folk = looks.map((l, i) => {
+      const a = turn + (i / looks.length) * Math.PI * 2;
+      return this.person(l, "chat", p.x + Math.sin(a) * r, p.z + Math.cos(a) * r, a + Math.PI);
+    });
+    this.add(p.x, p.z, folk, (s) => this.conversation(s, folk, 0));
+  }
+
+  /** A little round table, two cold drinks and two people on stools. */
+  private seated(x: number, z: number, turn: number, one: Look, two: Look) {
+    const p = this.clear(x, z, 1.9);
+    const c = Math.cos(turn);
+    const n = Math.sin(turn);
+    const gap = 0.92;
+    const folk = [this.person(one, "sat", p.x - c * gap, p.z + n * gap, Math.atan2(c, -n)), this.person(two, "sat", p.x + c * gap, p.z - n * gap, Math.atan2(-c, n))];
+    for (const f of folk) {
+      f.fixed = true;
+      f.card.pose = "sit";
+    }
+    const table = new THREE.Group();
+    const put = (geo: THREE.BufferGeometry, mat: THREE.Material, px: number, py: number, pz: number) => {
+      const o = new THREE.Mesh(geo, mat);
+      o.position.set(px, py, pz);
+      o.castShadow = o.receiveShadow = true;
+      table.add(o);
+    };
+    const iron = std(0x1d2a22, 0.45, 0.5);
+    put(new THREE.CylinderGeometry(0.44, 0.44, 0.035, 32), std(0x2f6b3c, 0.4, 0.2), 0, 0.72, 0);
+    put(new THREE.CylinderGeometry(0.03, 0.03, 0.7, 12), iron, 0, 0.36, 0);
+    put(new THREE.CylinderGeometry(0.2, 0.26, 0.03, 24), iron, 0, 0.02, 0);
+    for (const [sx, tint] of [[-0.22, 0xc9772a], [0.22, 0xe8c23a]] as const) {
+      const glass = new THREE.MeshStandardMaterial({ color: tint, roughness: 0.15, transparent: true, opacity: 0.86 });
+      put(new THREE.CylinderGeometry(0.045, 0.036, 0.15, 16), glass, sx, 0.815, sx * 0.3);
+      put(new THREE.CylinderGeometry(0.005, 0.005, 0.12, 6), std(0xff3b3b), sx + 0.015, 0.93, sx * 0.3);
+    }
+    table.rotation.y = turn;
+    this.solids.push({ minX: p.x - 0.4, maxX: p.x + 0.4, minZ: p.z - 0.4, maxZ: p.z + 0.4 });
+    this.add(p.x, p.z, folk, (s) => {
+      s.group.add(table);
+      const talk = this.conversation(s, folk, -0.34);
+      return (dt, t, held) => {
+        talk(dt, t, held);
+        after.push(() => table.position.set(p.x, folk[0]!.card.group.position.y, p.z));
+      };
+    });
+  }
+
+  /** Who has the floor, with a bubble over them, and the rest nodding along. */
+  private conversation(s: Scene, folk: Doer[], drop: number): Scene["step"] {
+    const bubble = new THREE.Sprite(new THREE.SpriteMaterial({ map: bubbles()[0], transparent: true, depthWrite: false }));
+    bubble.scale.set(0.52, 0.42, 1);
+    bubble.renderOrder = 5;
+    s.group.add(bubble);
+    let speaker = 0;
+    let left = 2 + this.rand() * 2;
+    let said = 0;
+    return (dt, t, held) => {
+      left -= dt;
+      said += dt;
+      if (left < 0) {
+        speaker = (speaker + 1 + Math.floor(this.rand() * (folk.length - 1))) % folk.length;
+        left = 2.2 + this.rand() * 2.6;
+        said = 0;
+      }
+      folk.forEach((f, i) => {
+        // The one talking moves with it; now and then somebody laughs.
+        f.card.lift = i === speaker ? Math.abs(Math.sin(t * 5.2)) * 0.018 : Math.max(0, Math.sin(t * 1.7 + i * 2) - 0.86) * 0.12;
+      });
+      // Quiet for a beat between one and the next, and while Benji has their ear.
+      const on = !held && said > 0.35;
+      bubble.visible = on;
+      if (!on) return;
+      bubble.material.map = bubbles()[Math.floor(said * 3) % 3]!;
+      after.push(() => {
+        const c = folk[speaker]!.card;
+        const g = c.group.position;
+        bubble.position.set(g.x, g.y + c.height + 0.3 + drop, g.z);
+      });
+    };
+  }
+
+  /**
+   * A street show: a juggler on a chalk ring who does a minute and takes a rest. People drift
+   * over when the act starts, stand round it, throw their hands up at the big finish and go
+   * back to what they were doing.
+   */
+  private show(x: number, z: number, face: number, act: Look, crowd: Look[], from: number) {
+    const p = this.clear(x, z, 5.2);
+    const who = this.person(act, "juggle", p.x, p.z, face);
+    const free = (px: number, pz: number) => !inRoad(px, pz, 0.8) && !this.solids.some((s) => px > s.minX - 0.5 && px < s.maxX + 0.5 && pz > s.minZ - 0.5 && pz < s.maxZ + 0.5);
+    const folk = crowd.map((l, i) => {
+      // Two rows round the front of the ring, the second standing in the gaps of the first.
+      const back = i % 2;
+      // An open aisle down the middle, so whoever walks up can see and get to the hat.
+      const lane = i - (crowd.length - 1) / 2;
+      const a = face + (lane / crowd.length) * 3.3 + (lane < 0 ? -0.34 : 0.34);
+      const r = back ? 4.6 : 3.5;
+      const spot = { x: p.x + Math.sin(a) * r, z: p.z + Math.cos(a) * r };
+      // Straight out from the ring, as far as there is open ground to come across.
+      let far = r;
+      while (far < 11 + (i % 3) * 1.6 && free(p.x + Math.sin(a) * (far + 0.4), p.z + Math.cos(a) * (far + 0.4))) far += 0.4;
+      const home = { x: p.x + Math.sin(a) * far, z: p.z + Math.cos(a) * far };
+      return { ...this.person(l, "crowd", home.x, home.z, a + Math.PI), spot, home, out: this.rand() * Math.PI * 2 };
+    });
+    const hues = [0x39ff14, 0xff3fa8, 0x2ac8ff, 0xffd23a, 0xff7a1f];
+    const balls = hues.map((c) => {
+      const b = new THREE.Mesh(new THREE.SphereGeometry(0.1, 18, 14), new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 0.45, roughness: 0.4 }));
+      b.castShadow = true;
+      return b;
+    });
+    const ring = new THREE.Mesh(new THREE.RingGeometry(2.05, 2.15, 56).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xf4f0e2, transparent: true, opacity: 0.7, depthWrite: false }));
+    const hat = new THREE.Group();
+    const felt = std(0x2a2430, 0.9);
+    hat.add(new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.12, 0.13, 20, 1, true), new THREE.MeshStandardMaterial({ color: 0x2a2430, roughness: 0.9, side: THREE.DoubleSide })), new THREE.Mesh(new THREE.RingGeometry(0.15, 0.25, 24).rotateX(-Math.PI / 2), felt), new THREE.Mesh(new THREE.CircleGeometry(0.13, 20).rotateX(-Math.PI / 2), std(0x4fae5a, 0.8)));
+    hat.children[1]!.position.y = 0.065;
+    hat.children[2]!.position.y = 0.02;
+    this.shows.push({ x: p.x + Math.sin(face) * 1.7, z: p.z + Math.cos(face) * 1.7, tip: () => (thanks = 2.6) });
+    let thanks = 0;
+    const ON = 58;
+    const ROUND = 86;
+    this.add(p.x, p.z, [who, ...folk], (s) => {
+      s.group.add(ring, hat, ...balls);
+      return (dt, t) => {
+        const k = (t + from) % ROUND;
+        const on = k < ON;
+        const big = on && k > ON - 9;
+        const roar = k > ON - 1 && k < ON + 2.6;
+        thanks = Math.max(0, thanks - dt);
+        const talking = who.hail > 0;
+        folk.forEach((f, i) => {
+          const come = k > 0.6 + i * 1.3 && k < ON + 3 + i * 0.9;
+          const goal = come ? f.spot : f.home;
+          const dx = goal.x - f.x;
+          const dz = goal.z - f.z;
+          const d = Math.hypot(dx, dz);
+          f.speed = 0;
+          f.card.pose = null;
+          f.card.lift = 0;
+          if (f.hail > 0) return;
+          if (d > 0.08) {
+            const v = Math.min(come ? 1.7 : 1.2, d / Math.max(dt, 1e-3));
+            f.x += (dx / d) * v * dt;
+            f.z += (dz / d) * v * dt;
+            f.face = turnTo(f.face, Math.atan2(dx, dz), dt);
+            f.speed = v;
+          } else if (come) {
+            f.face = turnTo(f.face, Math.atan2(p.x - f.x, p.z - f.z), dt);
+            const up = roar || thanks > 0 || (big && Math.sin(t * 1.3 + i * 1.9) > 0.55);
+            if (up) {
+              f.card.lift = Math.abs(Math.sin(t * 8 + i)) * 0.18;
+              f.card.pose = f.card.has("cheer") ? "cheer" : null;
+            }
+          } else f.face = turnTo(f.face, f.out, dt);
+        });
+        const n = big ? 5 : 3;
+        const high = big ? 1.75 : 1.05;
+        const rate = big ? 1.5 : 1.25;
+        who.card.lift = talking ? 0 : on ? Math.abs(Math.sin(t * rate * Math.PI)) * 0.03 : roar ? 0.12 * Math.abs(Math.sin(t * 7)) : 0;
+        after.push(() => {
+          const g = who.card.group.position;
+          const h = who.card.heading;
+          ring.position.set(p.x, g.y + 0.015, p.z);
+          hat.position.set(p.x + Math.sin(face) * 1.7, g.y + 0.07, p.z + Math.cos(face) * 1.7);
+          balls.forEach((b, i) => {
+            b.visible = on && !talking && i < n;
+            if (!b.visible) return;
+            // A cascade: up from one hand, across, down into the other.
+            const u = (t * rate + (i / n) * 2) % 2;
+            const v = u % 1;
+            const side = (u < 1 ? -1 : 1) * (0.3 - 0.6 * v);
+            b.position.set(g.x + Math.sin(h) * 0.38 + Math.cos(h) * side, g.y + who.card.height * 0.6 + 4 * high * v * (1 - v), g.z + Math.cos(h) * 0.38 - Math.sin(h) * side);
+          });
+        });
+      };
+    });
+  }
+
   private skater(P: Rect, lane: number, look: Look, seed: number) {
     const who = this.person(look, "skate");
     who.fixed = true;
@@ -689,12 +976,66 @@ export class Doings {
       doing: f.doing,
       x: Math.round(f.x * 10) / 10,
       z: Math.round(f.z * 10) / 10,
+      road: !["ride", "jog", "dog"].includes(f.doing) && inRoad(f.x, f.z, 0),
       stuck: this.solids.some((s) => f.x > s.minX && f.x < s.maxX && f.z > s.minZ && f.z < s.maxZ),
     }));
   }
 }
 
 type Look = (typeof EVERYONE)[number];
+
+/** A step of a turn toward a heading. */
+const turnTo = (from: number, to: number, dt: number) => from + wrapAngle(to - from) * Math.min(1, dt * 6);
+
+let dots: THREE.Texture[] | null = null;
+/** A speech bubble with one, two and three dots in it. */
+function bubbles() {
+  return (dots ??= [1, 2, 3].map((n) => {
+    const c = document.createElement("canvas");
+    c.width = 128;
+    c.height = 104;
+    const g = c.getContext("2d")!;
+    g.fillStyle = "#ffffff";
+    g.strokeStyle = "#15131a";
+    g.lineWidth = 7;
+    g.lineJoin = "round";
+    g.beginPath();
+    g.roundRect(8, 8, 112, 66, 28);
+    g.stroke();
+    g.fill();
+    g.beginPath();
+    g.moveTo(48, 72);
+    g.lineTo(58, 97);
+    g.lineTo(76, 72);
+    g.stroke();
+    g.fill();
+    g.fillRect(45, 62, 36, 11);
+    for (let i = 0; i < n; i++) {
+      g.fillStyle = "#15131a";
+      g.beginPath();
+      g.arc(38 + i * 26, 41, 8, 0, Math.PI * 2);
+      g.fill();
+    }
+    const t = new THREE.CanvasTexture(c);
+    t.colorSpace = THREE.SRGBColorSpace;
+    return t;
+  }));
+}
+
+/** A camera flash: white in the middle, gone at the edge. */
+function glint() {
+  const c = document.createElement("canvas");
+  c.width = c.height = 128;
+  const g = c.getContext("2d")!;
+  const r = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+  r.addColorStop(0, "rgba(255,255,255,1)");
+  r.addColorStop(0.18, "rgba(255,255,255,.9)");
+  r.addColorStop(0.45, "rgba(205,228,255,.25)");
+  r.addColorStop(1, "rgba(180,210,255,0)");
+  g.fillStyle = r;
+  g.fillRect(0, 0, 128, 128);
+  return new THREE.CanvasTexture(c);
+}
 
 /** Things that sit against a person once the person has been stood on the ground this frame. */
 const after: (() => void)[] = [];

@@ -17,6 +17,7 @@ import {
   JOOKERS,
   EVERYONE,
   PEDS,
+  RESIDENTS,
   OUTFITS,
   BENJI_HEIGHT,
   SITTERS,
@@ -473,6 +474,7 @@ export class Game {
   readonly tables = {
     OUTFITS,
     PEDS,
+    RESIDENTS,
     BALLERS,
     CAST,
     VENDORS,
@@ -1827,6 +1829,21 @@ export class Game {
     this.spot("street", fs.striker!.x, fs.striker!.z, 2, "Test your strength · $2", () =>
       this.playFair("striker"),
     );
+    for (const show of this.doings.shows)
+      this.spot("street", show.x, show.z, 1.5, "Put $2 in the hat", () => {
+        if (!this.spend(2)) return;
+        show.tip();
+        this.sound.cash();
+        this.sound.cheer();
+        const first = !this.save.flags.tippedShow;
+        if (first) {
+          this.save.flags.tippedShow = true;
+          this.earn(0, 1, { quiet: true });
+          this.persist();
+        }
+        this.toast(first ? "The whole crowd claps for you. +1 Respect" : "\"'Preciate you!\"", 3);
+        this.push();
+      });
     this.spot("street", fs.stage!.x, fs.stage!.z, 2.6, "Perform in the Youth Talent Contest", () =>
       this.playFair("talent"),
     );

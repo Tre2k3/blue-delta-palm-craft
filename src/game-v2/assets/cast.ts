@@ -1,4 +1,4 @@
-import type { CardArt, View } from "../actors/card";
+import { SHEET, type CardArt, type View } from "../actors/card";
 import { characters } from "./characters";
 
 const V = "?v=9";
@@ -318,8 +318,79 @@ export const NEIGHBOURS = [
   ped("male-12", 1.77, 1.12, "male-01"),
 ];
 
-/** Everyone who can turn up on a street corner. */
-export const EVERYONE = [...PEDS, ...NEIGHBOURS];
+/**
+ * The residents: drawn standing from all four sides, with a walk from each cut from those
+ * drawings, all on one sheet a person. scripts/art/residents.py makes the sheets and says how
+ * they are laid out. `sided` is someone carrying a thing on one side, with a walk drawn each way.
+ */
+const resident = (name: string, who: "male" | "female", height: number, sided = false): { art: CardArt; height: number } => {
+  const url = `/game-v2/characters/residents/${name}.webp`;
+  const rows = sided ? 4 : 3;
+  const at = (k: number, flip = false) => `cell:${k % 8},${Math.floor(k / 8)},${rows}${flip ? "-" : ""}:${url}`;
+  const run = (from: number, n: number, flip = false) => Array.from({ length: n }, (_, i) => at(from + i, flip));
+  const cycle = { front: run(4, 4), back: run(8, 4), left: run(12, 8), right: sided ? run(20, 8) : run(12, 8, true) };
+  const all = [...run(0, 4), ...Object.values(cycle).flat()];
+  return {
+    art: {
+      front: at(0),
+      back: at(1),
+      left: at(2),
+      right: at(3),
+      cycle,
+      scale: Object.fromEntries(all.map((c) => [c, SHEET.tall])),
+      portrait: `/game-v2/characters/residents/${who}-${name}.webp`,
+      lazy: true,
+    },
+    height,
+  };
+};
+
+export const RESIDENTS = {
+  runner: resident("bald_beard_runner", "male", 1.82),
+  braids: resident("braids_teen_girl", "female", 1.62),
+  camo: resident("camo_hoodie_man", "male", 1.72),
+  churchHat: resident("church_hat_lady", "female", 1.62),
+  cornrows: resident("cornrows_tank_man", "male", 1.8),
+  photographer: resident("denim_photographer", "male", 1.76),
+  flannel: resident("dreads_flannel_man", "male", 1.8),
+  flatcap: resident("flatcap_grandpa", "male", 1.74),
+  floral: resident("floral_grandma", "female", 1.58),
+  student: resident("glasses_backpack_student", "male", 1.7),
+  greenDress: resident("green_wrap_dress_woman", "female", 1.7),
+  guayabera: resident("guayabera_elder", "male", 1.76),
+  guitarPatch: resident("guitar_patch_man", "male", 1.74),
+  headphones: resident("headphones_teen", "male", 1.68),
+  groceries: resident("headwrap_grocery_woman", "female", 1.72),
+  jersey: resident("jersey_teen_boy", "male", 1.62),
+  lavender: resident("lavender_tracksuit_woman", "female", 1.68),
+  locs: resident("locs_leather_woman", "female", 1.68),
+  mechanic: resident("mechanic_coverall_man", "male", 1.82),
+  shopper: resident("olive_shopper", "female", 1.68, true),
+  sundress: resident("orange_sundress_woman", "female", 1.68),
+  pinkHat: resident("pink_church_grandma", "female", 1.54),
+  pixie: resident("pixie_blonde_woman", "female", 1.7),
+  puffer: resident("puffer_vest_man", "male", 1.76),
+  littleGirl: resident("puffs_little_girl", "female", 1.22),
+  uncle: resident("red_shirt_uncle", "male", 1.84),
+  windbreaker: resident("red_windbreaker_man", "male", 1.76),
+  jogger: resident("river_jogger", "female", 1.68),
+  nurse: resident("scrubs_nurse", "female", 1.66),
+  reader: resident("silver_locs_reader", "female", 1.64),
+  suit: resident("suit_briefcase_man", "male", 1.82),
+  sundaySuit: resident("sunday_suit_elder", "male", 1.76),
+  skater: resident("sunset_skater", "male", 1.72, true),
+  bomber: resident("turquoise_bomber_woman", "female", 1.66),
+};
+
+/** The ones with a spot of their own, and the little one, who does not go about by herself. */
+const SETTLED: (typeof RESIDENTS)[keyof typeof RESIDENTS][] = [RESIDENTS.photographer, RESIDENTS.shopper, RESIDENTS.skater, RESIDENTS.jogger, RESIDENTS.littleGirl];
+const ABOUT = Object.values(RESIDENTS).filter((r) => !SETTLED.includes(r));
+
+/** Everyone who can turn up on a street corner, old faces and new by turns. */
+export const EVERYONE = ABOUT.flatMap((r, i) => {
+  const old = [...PEDS, ...NEIGHBOURS][i];
+  return old ? [old, r] : [r];
+});
 
 /** The first eight are the ones with a seated drawing: whoever holds a park table is one of them. */
 export const SITTERS = PEDS.slice(0, 8);
