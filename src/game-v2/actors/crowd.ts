@@ -178,7 +178,7 @@ export class Troupe {
    * Whoever is nearest a point and free to be spoken to. Not the ones working a counter or sat at
    * a game (they have their own business with Benji), nor anyone out of reach on a trampoline.
    */
-  nearest(x: number, z: number, r: number, tag: string): Talker | null {
+  nearest(x: number, z: number, r: number, tag: string, skip?: (key: string) => boolean): Talker | null {
     let best = -1;
     let bestD = r;
     this.members.forEach((m, i) => {
@@ -190,7 +190,7 @@ export class Troupe {
       )
         return;
       const d = Math.hypot(m.x - x, m.z - z);
-      if (d < bestD) {
+      if (d < bestD && !skip?.(`${tag}${i}`)) {
         bestD = d;
         best = i;
       }

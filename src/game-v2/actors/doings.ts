@@ -4,7 +4,7 @@ import type { Solid } from "../core/types";
 import { rng, wrapAngle } from "../core/util";
 import { FIT_CITY, bikeMesh, deckMesh, rideLift } from "../play/rides";
 import { skateHeight, skateLayout } from "../world/lost";
-import { COURT, FUN, GARDEN, HOME, HQ, HYDE, LANDMARKS, PARK, PLAZA, RIVER_Z, ROAD_HALF, SHELL, SKATE_PLAZA, STREETS_X, STREETS_Z, slab, type Rect } from "../world/map";
+import { COURT, FUN, GARDEN, HOME, HQ, HYDE, LANDMARKS, PARK, PLAZA, RIVER_Z, SHELL, SKATE_PLAZA, inRoad, slab, type Rect } from "../world/map";
 import { Card } from "./card";
 import { stepClear, type Moving, type Talker } from "./crowd";
 
@@ -41,13 +41,6 @@ type Scene = {
 
 const std = (color: number, roughness = 0.7, metalness = 0) => new THREE.MeshStandardMaterial({ color, roughness, metalness });
 const _p = { x: 0, z: 0 };
-
-/** Out in the street, or within `pad` of it. */
-const inRoad = (x: number, z: number, pad: number) => {
-  const w = ROAD_HALF + pad;
-  if (z < STREETS_Z[0] - w || z > STREETS_Z[STREETS_Z.length - 1]! + w) return false;
-  return STREETS_Z.some((s) => Math.abs(z - s) < w) || STREETS_X.some((s) => Math.abs(x - s) < w);
-};
 
 /** A loop somebody goes round: a point `s` metres along it. */
 type Loop = { length: number; at: (s: number, out: { x: number; z: number }) => void };
@@ -713,7 +706,11 @@ export class Doings {
     });
   }
 
-  /** Who has the floor, with a bubble over them, and the rest nodding along. */
+  /**
+   * Who has the floor, with a bubble over them, and the rest nodding along. It comes to an end:
+   * after a few turns each they say goodbye, the ones on their feet wander off for a bit and the
+   * ones sat down enjoy the quiet, and later on somebody starts a new one.
+   */
   private conversation(s: Scene, folk: Doer[], drop: number): Scene["step"] {
     const bubble = new THREE.Sprite(new THREE.SpriteMaterial({ map: bubbles()[0], transparent: true, depthWrite: false }));
     bubble.scale.set(0.52, 0.42, 1);
@@ -722,9 +719,54 @@ export class Doings {
     let speaker = 0;
     let left = 2 + this.rand() * 2;
     let said = 0;
+    const seat = folk.map((f) => ({ x: f.x, z: f.z, face: f.face }));
+    const apart = folk.map((f) => {
+      if (f.fixed) return null;
+      // Straight back from the middle of the group, as far as there is room.
+      let d = 0;
+      while (d < 4.2 && !inRoad(f.x - Math.sin(f.face) * (d + 0.6), f.z - Math.cos(f.face) * (d + 0.6), 0.5) && !this.solids.some((q) => f.x - Math.sin(f.face) * (d + 0.6) > q.minX - 0.4 && f.x - Math.sin(f.face) * (d + 0.6) < q.maxX + 0.4 && f.z - Math.cos(f.face) * (d + 0.6) > q.minZ - 0.4 && f.z - Math.cos(f.face) * (d + 0.6) < q.maxZ + 0.4)) d += 0.3;
+      return { x: f.x - Math.sin(f.face) * d, z: f.z - Math.cos(f.face) * d, face: f.face + Math.PI };
+    });
+    /** Turns left before goodbye, and seconds left of keeping to themselves. */
+    let turns = 5 + Math.floor(this.rand() * 5);
+    let quiet = 0;
     return (dt, t, held) => {
-      left -= dt;
-      said += dt;
+      if (!held) quiet = Math.max(0, quiet - dt);
+      const away = quiet > 5;
+      let back = true;
+      folk.forEach((f, i) => {
+        const to = away ? apart[i] : seat[i]!;
+        if (f.fixed || !to) return;
+        const dx = to.x - f.x;
+        const dz = to.z - f.z;
+        const d = Math.hypot(dx, dz);
+        f.speed = 0;
+        if (d > 0.06) {
+          back = false;
+          if (f.hail > 0) return;
+          const v = Math.min(1.15, d / Math.max(dt, 1e-3));
+          f.x += (dx / d) * v * dt;
+          f.z += (dz / d) * v * dt;
+          f.speed = v;
+          f.face = turnTo(f.face, Math.atan2(dx, dz), dt);
+        } else f.face = turnTo(f.face, to.face, dt);
+      });
+      if (quiet > 0 || !back) {
+        for (const f of folk) f.card.lift = 0;
+        bubble.visible = false;
+        return;
+      }
+      if (!held) {
+        left -= dt;
+        said += dt;
+      }
+      if (left < 0 && --turns <= 0) {
+        turns = 5 + Math.floor(this.rand() * 5);
+        quiet = 18 + this.rand() * 16;
+        left = 1.5;
+        said = 0;
+        return;
+      }
       if (left < 0) {
         speaker = (speaker + 1 + Math.floor(this.rand() * (folk.length - 1))) % folk.length;
         left = 2.2 + this.rand() * 2.6;
@@ -914,13 +956,13 @@ export class Doings {
   }
 
   /** Whoever is nearest a point: someone Benji could speak to. */
-  nearest(x: number, z: number, r: number): Talker | null {
+  nearest(x: number, z: number, r: number, skip?: (key: string) => boolean): Talker | null {
     let found: Talker | null = null;
     let best = r;
     this.all.forEach((f, i) => {
       if (!f.card.visible) return;
       const d = Math.hypot(f.x + f.ox - x, f.z + f.oz - z);
-      if (d < best) {
+      if (d < best && !skip?.(`do-${i}`)) {
         best = d;
         found = { key: `do-${i}`, card: f.card, x: f.x + f.ox, z: f.z + f.oz, doing: f.doing };
       }

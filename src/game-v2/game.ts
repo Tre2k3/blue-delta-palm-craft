@@ -102,7 +102,7 @@ import {
 import { TableGames } from "./play/tables";
 import { Account } from "./net/account";
 import { Crew } from "./net/crew";
-import { ALL_LINES, castLine, chat, nameOf } from "./play/chatter";
+import { ALL_LINES, TALK, again, castLine, chat, goodbye, nameOf } from "./play/chatter";
 import { RIDES, rideById } from "./play/garage";
 import { AirHockey, BagToss, BottleBash, ClownToss } from "./play/midway";
 import { PopShot, Whack } from "./play/machines";
@@ -539,7 +539,7 @@ export class Game {
   private boom = 6.2;
   private fadeTo = 0;
   private afterFade: (() => void) | null = null;
-  private dialogue: (Dialogue & { left: number; voice: string })[] = [];
+  private dialogue: (Dialogue & { left: number; voice: string; from?: Talker })[] = [];
   private toastText = "";
   private toastLeft = 0;
   private revealNow: Reveal | null = null;
@@ -571,6 +571,10 @@ export class Game {
   private nearSpot: Spot | null = null;
   /** How many times each person on the street has been spoken to, so they say something new. */
   private talks = new Map<string, number>();
+  /** The talk he is having: with whom, how much has been said, and when it was last picked up. */
+  private talking = { key: "", said: 0, at: -99 };
+  /** Who has said goodbye, and when they have time for him again. */
+  private parted = new Map<string, number>();
   private camPos = new THREE.Vector3();
   /** The point the lens keeps in frame: it trails Benji a little, so he moves and the world does not jerk. */
   private focus = new THREE.Vector3();
@@ -792,7 +796,7 @@ export class Game {
     this.city.exterior.add(this.traffic.group);
     this.coins = new Sacks(this.save.flags, this.city.solids);
     this.city.exterior.add(this.coins.mesh);
-    this.people = new People(this.stage.quality === "low" ? 40 : 64, this.stage.quality !== "low");
+    this.people = new People(this.stage.quality === "low" ? 40 : 64, this.stage.quality !== "low", this.city.solids);
     this.city.exterior.add(this.people.group);
 
     this.beam = new THREE.Mesh(
@@ -2693,57 +2697,84 @@ export class Game {
     }
   }
 
+  /** They have said goodbye and not much time has gone by. */
+  private done = (key: string) => (this.parted.get(key) ?? -1) > this.time;
+
   /** Whoever is close enough to speak to: on the street, or in the room he is in. */
   private someone(): Talker | null {
+    const done = this.done;
     const { x, z } = this.pos;
     const r = 1.9;
     // One of the named cast, standing where no errand of theirs is in reach.
     for (const n of this.npcs)
-      if (n.place === this.place && Math.hypot(n.x - x, n.z - z) < 2.2)
+      if (n.place === this.place && Math.hypot(n.x - x, n.z - z) < 2.2 && (!done(n.id) || this.errand(n.id)))
         return { key: n.id, card: n.card, x: n.x, z: n.z, doing: "cast" };
     if (this.place !== "street")
-      return this.troupes[this.place]?.nearest(x, z, r, `${this.place}-`) ?? null;
+      return this.troupes[this.place]?.nearest(x, z, r, `${this.place}-`, done) ?? null;
     const up = this.deck;
-    if (up) return this.deckFolk[up.id].nearest(x, z, r, `deck-${up.id}-`);
-    const a = this.people.nearest(x, z, r);
-    const b = this.street.nearest(x, z, r, "t") ?? this.zooFolk.nearest(x, z, r, "zoo-") ?? this.fairFolk.nearest(x, z, r, "fair-") ?? this.parkFolk.nearest(x, z, r, "park-") ?? this.doings.nearest(x, z, r + 0.5);
+    if (up) return this.deckFolk[up.id].nearest(x, z, r, `deck-${up.id}-`, done);
+    const a = this.people.nearest(x, z, r, done);
+    const b = this.street.nearest(x, z, r, "t", done) ?? this.zooFolk.nearest(x, z, r, "zoo-", done) ?? this.fairFolk.nearest(x, z, r, "fair-", done) ?? this.parkFolk.nearest(x, z, r, "park-", done) ?? this.doings.nearest(x, z, r + 0.5, done);
     if (a && b) return Math.hypot(a.x - x, a.z - z) <= Math.hypot(b.x - x, b.z - z) ? a : b;
     return a ?? b;
   }
 
-  /** They stop, turn to him and say their piece: something new each time he asks. */
+  /**
+   * They stop, turn to him and say their piece: something new each time he asks, up to a point.
+   * A few lines in they say goodbye, go back to what they were doing, and leave him be for a while.
+   */
   private talkTo(who: Talker, name: string) {
-    const turn = this.talks.get(who.key) ?? 0;
-    this.talks.set(who.key, turn + 1);
-    if (who.doing === "cast") {
-      const c = CAST[who.key as CastId];
-      this.dialogue.length = 0;
-      this.say(c.name, castLine(who.key, turn), c.portrait ?? who.card.face);
-      this.sound.ui();
-      return;
+    const t = this.talking;
+    if (t.key !== who.key || this.time - t.at > 25) {
+      t.key = who.key;
+      t.said = 0;
     }
-    const rank = rankOf(this.save.respect);
-    const text = chat(
-      who.key,
-      {
-        doing: who.doing,
-        district: districtAt(this.pos.x, this.pos.z),
-        place: this.place,
-        phase: this.sky.phase === "dusk" ? "golden" : this.sky.phase,
-        rain: this.weather.want > 0,
-        rank: rank.name,
-        rankIndex: rank.index,
-        fit: OUTFITS[this.save.wearing].name.split(" · ")[0]!,
-        ride: rideById(this.save.ride).name,
-      },
-      turn,
-    );
-    if (who.key[0] === "w" || who.key[0] === "s") this.people.hail(who.key, 5);
-    else if (who.key.startsWith("do-")) this.doings.hail(who.key, 5);
-    else if (who.key[0] === "t") this.street.hail(who.key, "t", 5);
-    else if (this.place !== "street") this.troupes[this.place]?.hail(who.key, `${this.place}-`, 5);
+    t.at = this.time;
+    const cast = who.doing === "cast" ? CAST[who.key as CastId] : null;
+    const face = cast?.portrait ?? who.card.face;
+    const turn = this.talks.get(who.key) ?? 0;
+    const citizen = who.key[0] === "w" ? this.people.walkers[Number(who.key.slice(1))] : undefined;
+    const over = t.said >= (cast ? 2 : TALK);
+    const about = citizen ? this.people.citizens.about(citizen) : null;
+    let text: string;
+    if (over) text = about?.bye ?? goodbye(who.key, turn);
+    else if (cast) text = castLine(who.key, turn);
+    else if (about && t.said === 0) text = about.met > 0 ? again(who.key, about.met) : about.plan;
+    else if (about && t.said === 1 && (about.news || about.met > 1)) text = about.news || about.plan;
+    else {
+      const rank = rankOf(this.save.respect);
+      text = chat(
+        who.key,
+        {
+          doing: who.doing,
+          district: districtAt(this.pos.x, this.pos.z),
+          place: this.place,
+          phase: this.sky.phase === "dusk" ? "golden" : this.sky.phase,
+          rain: this.weather.want > 0,
+          rank: rank.name,
+          rankIndex: rank.index,
+          fit: OUTFITS[this.save.wearing].name.split(" · ")[0]!,
+          ride: rideById(this.save.ride).name,
+        },
+        turn,
+      );
+    }
+    const stay = over ? 2.4 : 6;
+    if (who.key[0] === "w" || who.key[0] === "s") this.people.hail(who.key, stay);
+    else if (who.key.startsWith("do-")) this.doings.hail(who.key, stay);
+    else if (who.key[0] === "t") this.street.hail(who.key, "t", stay);
+    else if (this.place !== "street") this.troupes[this.place]?.hail(who.key, `${this.place}-`, stay);
+    if (over) {
+      t.key = "";
+      this.parted.set(who.key, this.time + 40);
+      if (citizen) this.people.citizens.part(citizen);
+    } else {
+      t.said++;
+      this.talks.set(who.key, turn + 1);
+    }
     this.dialogue.length = 0;
-    this.say(name, text, who.card.face);
+    this.say(cast?.name ?? name, text, face);
+    this.dialogue[0]!.from = who;
     this.sound.ui();
   }
 
@@ -3149,6 +3180,8 @@ export class Game {
     return {
       label: `${c.name}: ${step.title}`,
       act: () => {
+        // Already told him: that is the end of it, till he asks again.
+        if (this.dialogue[0]?.text === line) return this.nextLine();
         this.dialogue.length = 0;
         this.say(c.name, line, c.portrait ?? null);
         this.toast(step.detail);
@@ -5220,6 +5253,8 @@ export class Game {
           radius: 1.4,
           speed: this.driver.speed,
         });
+        // The cars see whoever is on a crossing.
+        blockers.push(...this.people.citizens.onRoad(cam, 140));
         this.traffic.update(dt, this.city.signals, blockers, cam);
         this.traffic.setLights(look.lights > 0.4 ? 3 : 0.2);
         const beat = this.veliVol > 0.25 && this.veli ? this.veli.video.currentTime : -1;
@@ -5248,6 +5283,12 @@ export class Game {
           this.city.anchors.trucks.screen.x,
           this.city.anchors.trucks.screen.z,
           wheels,
+          {
+            night: this.sky.phase === "night" || this.sky.phase === "dusk",
+            rain: this.weather.want > 0.1,
+            signals: this.city.signals,
+            cars: this.traffic.hidden ? [] : this.traffic.cars,
+          },
         );
         // The song only reaches the lot, so only the lot moves to it.
         const reach = this.stage.quality === "low" ? 115 : 150;
@@ -5368,6 +5409,8 @@ export class Game {
     if (this.dialogue.length) {
       const d = this.dialogue[0]!;
       d.left -= dt;
+      // Walked off in the middle of a chat: it is over.
+      if (d.from && Math.hypot(d.from.x - this.pos.x, d.from.z - this.pos.z) > 7) d.left = 0;
       if (d.left <= 0) this.nextLine();
     }
     if (this.toastLeft > 0) {

@@ -1,73 +1,35 @@
 import * as THREE from "three";
 import { EVERYONE } from "../assets/cast";
 import { rng } from "../core/util";
-import { COURT, KART_TRACK, PIER, RACE_MEET, STREETS_X, STREETS_Z, WALK, slab, type Rect } from "../world/map";
+import { COURT, KART_TRACK, PIER, RACE_MEET } from "../world/map";
+import type { Solid } from "../core/types";
 import { Card } from "./card";
+import { Citizens, type Town } from "./citizens";
 import { stepClear, type Moving, type Talker } from "./crowd";
 
-/** `x`, `z` are where they were last drawn; `hail` is seconds left stopped and turned to whoever spoke. */
-type Walker = { card: Card; ring: Rect; s: number; dir: 1 | -1; pace: number; wait: number; ox: number; oz: number; hop: number; x: number; z: number; hail: number };
 /** Someone who stays put: where they are, what they are watching (`at`), and how long they keep jumping. */
 type Stander = { card: Card; x: number; z: number; fx: number; fz: number; hop: number; seed: number; ox: number; oz: number; at: string };
 
-/** Point `s` metres clockwise round a rectangle, starting at its north-west corner. */
-function ringAt(r: Rect, s: number, out: { x: number; z: number; heading: number }) {
-  const w = r.maxX - r.minX;
-  const d = r.maxZ - r.minZ;
-  const p = 2 * (w + d);
-  let t = ((s % p) + p) % p;
-  if (t < w) {
-    out.x = r.minX + t;
-    out.z = r.minZ;
-    out.heading = Math.PI / 2;
-  } else if ((t -= w) < d) {
-    out.x = r.maxX;
-    out.z = r.minZ + t;
-    out.heading = 0;
-  } else if ((t -= d) < w) {
-    out.x = r.maxX - t;
-    out.z = r.maxZ;
-    out.heading = -Math.PI / 2;
-  } else {
-    t -= w;
-    out.x = r.minX;
-    out.z = r.maxZ - t;
-    out.heading = Math.PI;
-  }
-}
-
-const _p = { x: 0, z: 0, heading: 0 };
 const _q = { x: 0, z: 0 };
 
 /**
- * Memphians. Walkers do laps of their block; everyone else has somewhere to be: the rail at
+ * Memphians. The ones on foot run their own lives (see Citizens); everyone else has somewhere to be: the rail at
  * the court, the line at a food truck, the fence at the kart track, a corner on Beale. A crowd
  * faces what it came to watch, turns to Benji when he walks up, and jumps when something lands.
  */
 export class People {
   readonly group = new THREE.Group();
-  private walkers: Walker[] = [];
+  readonly citizens: Citizens;
   private standing: Stander[] = [];
   /** How far away people are still drawn. */
   private reach: number;
   private time = 0;
 
-  constructor(walkers: number, dense: boolean) {
+  constructor(walkers: number, dense: boolean, solids: Solid[]) {
     this.reach = dense ? 150 : 115;
     const rand = rng(1968);
-    for (let i = 0; i < walkers; i++) {
-      // Most of them downtown, where the game is; the rest anywhere on the grid.
-      const busy = rand() < 0.7;
-      const col = busy ? 1 + Math.floor(rand() * 6) : Math.floor(rand() * (STREETS_X.length - 1));
-      const row = busy ? Math.floor(rand() * 5) : Math.floor(rand() * (STREETS_Z.length - 1));
-      const sl = slab(col, row);
-      const inset = WALK / 2;
-      const ring = { minX: sl.minX + inset, maxX: sl.maxX - inset, minZ: sl.minZ + inset, maxZ: sl.maxZ - inset };
-      const kind = EVERYONE[i % EVERYONE.length]!;
-      const card = new Card(kind.art, kind.height);
-      this.group.add(card.group);
-      this.walkers.push({ card, ring, s: rand() * 400, dir: rand() > 0.5 ? 1 : -1, pace: 1.15 + rand() * 0.5, wait: 0, ox: 0, oz: 0, hop: 0, x: 0, z: 0, hail: 0 });
-    }
+    this.citizens = new Citizens(walkers, solids, this.reach);
+    this.group.add(this.citizens.group);
 
     let n = 0;
     let at = "court";
@@ -123,20 +85,25 @@ export class People {
     return false;
   }
 
-  /** Whoever is nearest a point: someone Benji could speak to. */
-  nearest(x: number, z: number, r: number): Talker | null {
+  /** The ones out walking. */
+  get walkers() {
+    return this.citizens.all;
+  }
+
+  /** Whoever is nearest a point: someone Benji could speak to. `skip` leaves out the ones who have said goodbye. */
+  nearest(x: number, z: number, r: number, skip?: (key: string) => boolean): Talker | null {
     let found: Talker | null = null;
     let bestD = r;
     this.walkers.forEach((w, i) => {
       const d = Math.hypot(w.x - x, w.z - z);
-      if (w.card.visible && d < bestD) {
+      if (w.card.visible && d < bestD && !skip?.(`w${i}`)) {
         bestD = d;
-        found = { key: `w${i}`, card: w.card, x: w.x, z: w.z, doing: "walk" };
+        found = { key: `w${i}`, card: w.card, x: w.x, z: w.z, doing: w.mode === "stay" && w.goal ? (w.goal.act === "eat" ? "eat" : "watch") : "walk" };
       }
     });
     this.standing.forEach((s, i) => {
       const d = Math.hypot(s.x - x, s.z - z);
-      if (s.card.visible && d < bestD) {
+      if (s.card.visible && d < bestD && !skip?.(`s${i}`)) {
         bestD = d;
         found = { key: `s${i}`, card: s.card, x: s.x, z: s.z, doing: s.at };
       }
@@ -147,11 +114,12 @@ export class People {
   /** A walker stops for a few seconds and turns to him. The ones standing about turn by themselves. */
   hail(key: string, seconds: number) {
     const w = key[0] === "w" ? this.walkers[Number(key.slice(1))] : undefined;
-    if (w) w.hail = seconds;
+    if (w) this.citizens.hail(w, seconds);
   }
 
   /** Everyone standing within `r` of a point jumps for a moment. */
   cheer(x: number, z: number, r: number, seconds = 1.3) {
+    this.citizens.cheer(x, z, r, seconds);
     for (const s of this.standing) if (Math.hypot(s.x - x, s.z - z) < r) s.hop = seconds * (0.7 + ((s.seed * 7) % 1) * 0.6);
   }
 
@@ -159,32 +127,9 @@ export class People {
    * `beat` is the song playing on the truck lot (seconds in, or -1) and `bx`, `bz` where it is
    * coming from: people close enough to hear it move to it.
    */
-  update(dt: number, camera: THREE.Vector3, tint: THREE.Color, player: { x: number; z: number }, beat = -1, bx = 0, bz = 0, car: Moving | null = null) {
+  update(dt: number, camera: THREE.Vector3, tint: THREE.Color, player: { x: number; z: number }, beat: number, bx: number, bz: number, car: Moving | null, town: Town) {
     this.time += dt;
-    for (const w of this.walkers) {
-      ringAt(w.ring, w.s, _p);
-      const far = Math.abs(_p.x - camera.x) + Math.abs(_p.z - camera.z) > this.reach;
-      const near = Math.hypot(_p.x - player.x, _p.z - player.z) < 1.3;
-      const clear = this.dodge(_p.x, _p.z, w, car, dt);
-      w.x = _p.x + w.ox;
-      w.z = _p.z + w.oz;
-      const held = w.hail > 0 && Math.hypot(w.x - player.x, w.z - player.z) < 5;
-      w.hail = held ? w.hail - dt : 0;
-      w.wait = near || clear || held ? 0.6 : Math.max(0, w.wait - dt);
-      const v = w.wait > 0 ? 0 : w.pace;
-      w.s += v * w.dir * dt;
-      w.card.visible = !far;
-      if (far) {
-        w.card.group.visible = false;
-        continue;
-      }
-      w.card.place(_p.x + w.ox, _p.z + w.oz);
-      w.card.heading = held ? Math.atan2(player.x - w.x, player.z - w.z) : w.dir > 0 ? _p.heading : _p.heading + Math.PI;
-      w.card.speed = v;
-      w.hop = Math.max(0, w.hop - dt);
-      w.card.lift = w.hop > 0 ? Math.abs(Math.sin(w.hop * 12)) * 0.22 : 0;
-      w.card.update(dt, camera, tint);
-    }
+    this.citizens.update(dt, camera, tint, player, car, town);
     for (const s of this.standing) {
       const c = s.card;
       if (Math.abs(s.x - camera.x) + Math.abs(s.z - camera.z) > this.reach) {

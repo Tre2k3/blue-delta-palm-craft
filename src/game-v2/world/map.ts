@@ -990,6 +990,13 @@ export const POIS: Poi[] = [
   },
 ];
 
+/** Out in the street, or within `pad` of it. */
+export const inRoad = (x: number, z: number, pad: number) => {
+  const w = ROAD_HALF + pad;
+  if (z < STREETS_Z[0] - w || z > STREETS_Z[STREETS_Z.length - 1]! + w) return false;
+  return STREETS_Z.some((s) => Math.abs(z - s) < w) || STREETS_X.some((s) => Math.abs(x - s) < w);
+};
+
 export function districtAt(x: number, z: number) {
   const up = deckAt(x, z);
   if (up) return up.name;

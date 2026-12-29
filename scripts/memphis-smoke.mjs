@@ -1829,6 +1829,87 @@ try {
   check(residents.chat >= 5 && residents.sat >= 4 && residents.wrong.length === 0, "people stand and sit talking together, none of them in a wall or out in the road", residents);
   check(residents.before <= 1 && residents.during === residents.crowd && residents.later <= 1, "a crowd comes over for the street show and goes home after", residents);
   check(residents.prompt === "Put $2 in the hat" && residents.paid === 2, "the juggler's hat takes a tip", residents);
+  // Minds of their own: five minutes of the city, by day, by night and in the rain, without anybody touching it.
+  const minds = await page.evaluate(() => {
+    const g = window.__GAME__;
+    const C = g.people.citizens;
+    g.warp(0, -150, 0);
+    const was = { ...C.tally };
+    const been = new Set();
+    let hit = 0;
+    let wrong = [];
+    let longest = 0;
+    const age = new Map();
+    const idle = C.all.map(() => 0);
+    const from = C.all.map((c) => c.s);
+    for (let i = 0; i < 20 * 300; i++) {
+      const cars = g.traffic.cars;
+      g.city.update(0.05, i * 0.05, g.camera.position);
+      g.traffic.update(0.05, g.city.signals, C.onRoad(g.pos, 1e4), g.camera.position);
+      C.update(0.05, g.camera.position, g.tint, g.pos, null, { night: i > 3000, rain: i > 5000, signals: g.city.signals, cars });
+      for (const k of C.chats) {
+        age.set(k, (age.get(k) ?? 0) + 0.05);
+        longest = Math.max(longest, age.get(k));
+      }
+      for (const c of C.all) {
+        if (c.mode === "inside") {
+          idle[c.id] = 0;
+          if (c.goal) been.add(c.goal.id);
+          continue;
+        }
+        if (c.mode === "stay" && c.goal) been.add(c.goal.id);
+        idle[c.id] = c.mode === "go" && c.card.speed === 0 ? idle[c.id] + 0.05 : 0;
+        if (idle[c.id] > 12) wrong.push(`${c.name} stuck at ${c.x.toFixed(1)},${c.z.toFixed(1)}`);
+        for (const k of cars) if (k.speed > 1 && Math.hypot(k.x - c.x, k.z - c.z) < 1) hit++;
+      }
+      if (i % 200 === 0) wrong.push(...C.audit().filter((c) => c.road || c.stuck).map((c) => `${c.name} ${c.mode} ${c.x},${c.z}`));
+    }
+    const t = Object.fromEntries(Object.keys(was).map((k) => [k, C.tally[k] - was[k]]));
+    return { people: C.all.length, venues: C.venues.length, been: been.size, ...t, longest: Math.round(longest), hit, wrong: [...new Set(wrong)].slice(0, 6), walked: C.all.filter((c, i) => c.s - from[i] > 20).length };
+  });
+  check(minds.venues >= 22 && minds.been >= 12 && minds.arrived >= 30 && minds.walked >= minds.people * 0.9, "the people of the city make their own plans and get about: food, music, shops, games, home", minds);
+  check(minds.crossed >= 40 && minds.hit <= 2 && minds.wrong.length === 0, "they cross at the lights and nobody gets stuck, stands in the road or ends up in a wall", minds);
+  check(minds.chats >= 8 && minds.ended >= minds.chats - 4 && minds.longest < 40, "people who meet stop to talk, and every talk comes to an end", minds);
+  // A talk with Benji ends too: a few lines, goodbye, and they leave him be. And the groups stood talking break up.
+  const byes = await page.evaluate(() => {
+    const g = window.__GAME__;
+    const run = (n) => {
+      for (let i = 0; i < n; i++) g.tick(1 / 30, false);
+    };
+    const s = g.people.standing.find((q) => q.at === "race");
+    const key = `s${g.people.standing.indexOf(s)}`;
+    const who = { key, card: s.card, x: s.x, z: s.z, doing: "race" };
+    g.parted.clear();
+    g.talking.key = "";
+    g.warp(s.x + 1.3, s.z + 0.9, 0);
+    run(8);
+    const said = [];
+    for (let i = 0; i < 12 && !g.done(key); i++) {
+      g.dialogue.length = 0;
+      g.talkTo(who, "Somebody");
+      said.push(g.dialogue[0].text);
+    }
+    run(4);
+    const offered = g.someone()?.key === key;
+    g.parted.set(key, 0);
+    const again = g.someone()?.key === key;
+    const D = g.doings;
+    const chat = D.scenes.find((q) => q.folk.length === 3 && q.folk[0].doing === "chat");
+    let quiet = 0;
+    let parted = 0;
+    let back = false;
+    for (let i = 0; i < 30 * 120; i++) {
+      D.update(1 / 30, g.camera.position, g.tint, g.pos, 0);
+      const d = Math.hypot(chat.folk[0].x - chat.x, chat.folk[0].z - chat.z) - 1;
+      parted = Math.max(parted, d);
+      if (d > 0.5) quiet++;
+      else if (quiet) back = true;
+    }
+    g.dialogue.length = 0;
+    return { said, offered, again, parted: +parted.toFixed(1), quiet: Math.round(quiet / 30), back };
+  });
+  check(byes.said.length === 4 && new Set(byes.said).size === 4 && !byes.offered && byes.again, "a talk with Benji ends: three lines, a goodbye, and they are left alone for a while", byes);
+  check(byes.parted > 1 && byes.quiet > 5 && byes.back, "people stood talking say goodbye, wander off, and get together again later", byes);
   // The house on South Mendenhall: a ride drops him out front, and the plaque reads.
   const house = await page.evaluate(() => {
     const g = window.__GAME__;

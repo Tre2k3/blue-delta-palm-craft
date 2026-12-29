@@ -188,6 +188,28 @@ export function castLine(id: string, turn: number) {
 
 const HELLO = ["Hey now.", "What's good?", "Alright now, be easy.", "What up, young blood.", "Have a blessed one.", "Stay up.", "Good to see you out here."];
 
+/** How a talk with Benji ends. Everybody has somewhere to be. */
+const GOODBYE = ["Alright, I'll let you go. Be easy, Benji.", "Anyway, I got to get back to it. Stay up.", "That's all I got for you. Take care, now.", "Let me let you go. Memphis is waiting on you.", "Alright now. Come holler at me later."];
+const CAST_BYE: Record<string, string> = {
+  kBlanco: "That's all, baby. Go on out there and work.",
+  courtOg: "That's enough talk. Go get some shots up.",
+  uncJ: "Alright now, hush. You'll scare the fish.",
+  mamaDee: "Let me get back to this kitchen. Come see me when you hungry.",
+  strike: "I got lanes to oil. Holler when you ready to bowl.",
+  nitro: "I'm done talking. See you at the line.",
+};
+/** Someone he has talked to before. */
+const AGAIN = ["Benji! Back again?", "There he is. What you need, Benji?", "Two times in one day? You must like me.", "Hey, you. I was just talking about you."];
+/** Things said before the goodbye, each time he stops somebody. */
+export const TALK = 3;
+
+export function goodbye(key: string, turn: number) {
+  return CAST_BYE[key] ?? GOODBYE[(hash(key) + turn) % GOODBYE.length]!;
+}
+export function again(key: string, met: number) {
+  return AGAIN[(hash(key) + met) % AGAIN.length]!;
+}
+
 function hash(text: string) {
   let h = 2166136261;
   for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 16777619);
@@ -247,4 +269,4 @@ export function chat(key: string, scene: Scene, turn: number) {
 }
 
 /** Every line there is, for the tests. */
-export const ALL_LINES = [...Object.values(DOING).flat(), ...Object.values(ROOMS).flat(), ...Object.values(DISTRICTS).flat(), ...HOURS.night, ...HOURS.golden, ...HOURS.day, ...RAIN, ...NEW_FACE, ...KNOWN, ...LOOKS, ...TIPS, ...HELLO, ...Object.values(CAST_SAYS).flat()];
+export const ALL_LINES = [...Object.values(DOING).flat(), ...Object.values(ROOMS).flat(), ...Object.values(DISTRICTS).flat(), ...HOURS.night, ...HOURS.golden, ...HOURS.day, ...RAIN, ...NEW_FACE, ...KNOWN, ...LOOKS, ...TIPS, ...HELLO, ...Object.values(CAST_SAYS).flat(), ...GOODBYE, ...Object.values(CAST_BYE), ...AGAIN];
