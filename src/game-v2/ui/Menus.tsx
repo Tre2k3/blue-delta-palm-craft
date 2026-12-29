@@ -496,19 +496,21 @@ export function Pause({ game, hud }: { game: Game; hud: HudState }) {
               ["A", "Interact, and the action in any game"],
               ["X  RT", "Shoot, cast, swing, handbrake"],
               ["RT  LT", "Gas and brake in a car"],
-              ["RB", "Run, nitro"],
+              ["RB", "Run, nitro. In the car: hover mode"],
               ["B", "Leave an activity, close a menu"],
-              ["Y", "Map and taxi"],
+              ["Y", "Map, taxi and autopilot"],
+              ["LB", "Bike, skateboard, hoverboard. In the car: autopilot"],
               ["View", "Change the camera view: standard, close, wide"],
               ["R3", "Change time of day"],
               ["Start", "Pause"],
             ] as const)
           : ([
               ["W A S D", "Move, steer"],
-              ["Shift", "Run, nitro"],
               ["E", "Interact"],
               ["Space", "Shoot, cast, bowl, handbrake"],
-              ["M", "Map and taxi"],
+              ["M", "Map, taxi and autopilot"],
+              ["B", "Bike, skateboard, hoverboard. In the car: autopilot"],
+              ["Shift", "Run, nitro. In the car: hover mode"],
               ["C", "Change the camera view"],
               ["N", "Change time of day"],
               ["Q", "Leave an activity"],
@@ -810,6 +812,7 @@ export function MapScreen({ game, hud }: { game: Game; hud: HudState }) {
           heading: l.heading,
           car: hud.car,
           target: hud.target,
+          route: game.autopilot.route,
           time: performance.now() / 1000,
           friends: game.crew.hud().friends,
         },
@@ -820,6 +823,7 @@ export function MapScreen({ game, hud }: { game: Game; hud: HudState }) {
     return () => cancelAnimationFrame(raf);
   }, [game, hud.car, hud.target]);
   const canRide = hud.mode === "walk" && hud.place === "street";
+  const wheel = hud.mode === "drive";
   return (
     <Sheet
       title="Memphis"
@@ -837,13 +841,13 @@ export function MapScreen({ game, hud }: { game: Game; hud: HudState }) {
         />
         <div className="flex flex-col gap-2">
           <div className="text-xs font-bold uppercase tracking-widest text-white/50">
-            Call a ride · $10
+            {wheel ? "Autopilot: drive me to" : "Call a ride · $10"}
           </div>
           {POIS.map((p) => (
             <button
               key={p.id}
-              disabled={!canRide || hud.dollars < 10}
-              onClick={() => game.taxi(p.id)}
+              disabled={!wheel && (!canRide || hud.dollars < 10)}
+              onClick={() => (wheel ? game.sendCar(p.id) : game.taxi(p.id))}
               className="sr-btn sr-btn-ghost !justify-between !normal-case"
             >
               <span className="flex items-center gap-2">
@@ -858,7 +862,7 @@ export function MapScreen({ game, hud }: { game: Game; hud: HudState }) {
               )}
             </button>
           ))}
-          {!canRide && (
+          {!canRide && !wheel && (
             <div className="text-xs text-white/50">Rides pick up on the street, on foot.</div>
           )}
           <div className="mt-1 rounded-xl border border-[#ff4646]/40 bg-[#ff4646]/10 p-3 text-xs text-white/80">

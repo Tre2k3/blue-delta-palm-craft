@@ -66,8 +66,8 @@ export function buildStreets(ctx: BuildCtx): SignalMats {
   const X1 = LANDMARKS.pyramid.x - LANDMARKS.pyramid.base / 2 - 8;
   const Z1 = WORLD.maxZ + 40;
   const north = STREETS_Z[0] - ROAD_HALF;
-  // Two streets run up to the zoo and stop there.
-  const endOf = (x: number) => (x > ZOO.minX && x < ZOO.maxX ? ZOO.minZ : Z1);
+  // The last streets run up to the zoo and the Pink Palace and stop there.
+  const endOf = (x: number) => (x > ZOO.minX ? ZOO.minZ : Z1);
 
   // Base under the city, so a gap never shows sky. It stops at the bank: the river is water, not floor.
   ctx.ground.flat(1400, 810, 0, -0.06, RIVER_Z + 405, MAT.darkConcrete());

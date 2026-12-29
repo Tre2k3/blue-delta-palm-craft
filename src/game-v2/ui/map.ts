@@ -27,6 +27,11 @@ import {
   TRUCKS,
   WORLD,
   ZOO,
+  GARDEN,
+  HYDE,
+  PALACE,
+  SHELBY,
+  SHELL,
   slab,
 } from "../world/map";
 
@@ -36,6 +41,8 @@ export type MapDots = {
   z: number;
   heading: number;
   car: { x: number; z: number };
+  /** The way the autopilot is taking, while it is driving. */
+  route?: readonly { x: number; z: number }[];
   target: { id: string; x: number; z: number } | null;
   time: number;
   friends?: { name: string; x: number; z: number; street: boolean; link: string }[];
@@ -118,6 +125,17 @@ export function drawMap(
   box(FAIR.rodeo.minX, FAIR.rodeo.minZ, FAIR.rodeo.maxX, FAIR.rodeo.maxZ, "#7a5a3a");
   // The zoo: its lawns, the plaza, the hippos' river and the sea lions' tank.
   box(ZOO.minX, ZOO.minZ, ZOO.maxX, ZOO.maxZ, "#2c4a26");
+  // The Pink Palace, the Botanic Garden and its pond, the Shell, Shelby Farms and Hyde Lake.
+  for (const r of [PALACE, GARDEN, SHELL, SHELBY]) box(r.minX, r.minZ, r.maxX, r.maxZ, "#2c4a26");
+  box(503, 705, 567, 720, "#d88a94");
+  box(382, 617, 398, 627, "#d8c498");
+  box(SHELBY.range.minX, SHELBY.range.minZ, SHELBY.range.maxX, SHELBY.range.maxZ, "#5a5a30");
+  for (const [x, z, rx, rz] of [[HYDE.x, HYDE.z, HYDE.rx, HYDE.rz], [511, 821, 23, 13], [559, 821, 23, 13]] as const) {
+    g.fillStyle = "#24566a";
+    g.beginPath();
+    g.ellipse(X(x), Z(z), rx * S, rz * S, 0, 0, Math.PI * 2);
+    g.fill();
+  }
   box(328, 677, 392, 714, "#6a5c44");
   box(335, 674, 385, 677, "#d8b070");
   box(266, 764, 328, 796, "#24566a");
@@ -276,6 +294,15 @@ export function drawMap(
     text("RACE CIRCUIT  ·  3 LAPS", X(0), Z(-12), 0, -13);
   }
   g.restore();
+
+  if (d.route && d.route.length > 1) {
+    g.strokeStyle = "#39ff14";
+    g.lineWidth = labels ? 4 : 3;
+    g.lineJoin = g.lineCap = "round";
+    g.beginPath();
+    d.route.forEach((p, i) => (i ? g.lineTo(X(p.x), Z(p.z)) : g.moveTo(X(p.x), Z(p.z))));
+    g.stroke();
+  }
 
   for (const p of POIS) {
     const on = d.target?.id === p.id;

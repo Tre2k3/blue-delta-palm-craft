@@ -3,7 +3,7 @@ import type { OutfitId } from "../assets/cast";
 
 export type Facing = "front" | "back" | "left" | "right";
 
-export type Place = "street" | "home" | "hq" | "bowl" | "fun" | "laser" | "club" | "rink" | "mall" | "tower" | "pyramid";
+export type Place = "street" | "home" | "hq" | "bowl" | "fun" | "laser" | "club" | "rink" | "mall" | "tower" | "pyramid" | "palace";
 
 export type Solid = {
   minX: number;
@@ -416,6 +416,10 @@ export type HudState = {
   machine: MachineHud | null;
   jook: JookHud | null;
   driving: boolean;
+  /** What he is riding, on foot otherwise. */
+  riding: "bike" | "board" | "hover" | null;
+  /** Where the car is taking itself. */
+  auto: string | null;
   results: Results | null;
   /** Product the shop opens on. */
   shopFocus: string | null;

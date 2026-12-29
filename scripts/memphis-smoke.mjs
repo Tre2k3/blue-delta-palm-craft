@@ -4779,12 +4779,20 @@ try {
 
   // One starts a crew from the screen and reads the code off it; the other types it in.
   // Two windows share one browser and only the one in front is sure to draw: a click waits on the page drawing.
+  // The HUD is pushed by hand, so the button is there before the click looks for it.
+  const chip = (d) =>
+    on(d, () => {
+      window.__GAME__.push();
+      return !!document.querySelector("[data-crew-chip]");
+    });
   await page.bringToFront();
+  await chip(page);
   await page.click("[data-crew-chip]");
   await page.click("[data-crew-host]");
   await on(page, () => !!window.__GAME__.crew.code);
   const code = (await page.textContent("[data-crew-shown]")).replace(/\s/g, "");
   await friend.bringToFront();
+  await chip(friend);
   await friend.click("[data-crew-chip]");
   await friend.fill("[data-crew-code]", code.toLowerCase());
   await friend.click("[data-crew-join]");

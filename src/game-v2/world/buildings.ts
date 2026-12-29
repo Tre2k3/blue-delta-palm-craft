@@ -543,8 +543,15 @@ export function lotSurface(ctx: BuildCtx, r: Rect, kind: LotKind) {
 }
 
 type LotKind = "parking" | "grass" | "plaza" | "concrete" | "pavers";
-const laid: { r: Rect; kind: LotKind }[] = [];
+const laid: { r: Rect; kind: LotKind | null }[] = [];
 const LOT_TILE: Record<LotKind, number> = { grass: 4, plaza: 6, pavers: 3, concrete: 8, parking: 8 };
+
+/** A lot whose builder lays its own lawn, and its paths and water over that: nothing is poured there. */
+export function ownLawn(ctx: BuildCtx, r: Rect) {
+  lawns.push(r);
+  laid.push({ r, kind: null });
+  ctx.ground.flat(r.maxX - r.minX, r.maxZ - r.minZ, (r.minX + r.maxX) / 2, Y0 + 0.004, (r.minZ + r.maxZ) / 2, MAT.grass(), 0, 8);
+}
 
 /**
  * Lay every lot down once all of them are known. Where two overlap, the later one wins and the
@@ -552,6 +559,7 @@ const LOT_TILE: Record<LotKind, number> = { grass: 4, plaza: 6, pavers: 3, concr
  */
 export function pourLots(ctx: BuildCtx) {
   laid.forEach(({ r, kind }, i) => {
+    if (!kind) return;
     let pieces: Rect[] = [r];
     for (let j = i + 1; j < laid.length; j++) {
       const c = laid[j]!.r;

@@ -18,6 +18,7 @@ import { buildWaterpark, type Waterpark } from "./waterpark";
 import { buildRiverside, type Riverside } from "./riverside";
 import { buildFair, type Fair } from "./fair";
 import { buildZoo, type Zoo } from "./zoo";
+import { buildParks, type Parks } from "./parks";
 import {
   applySignals,
   buildStreets,
@@ -51,6 +52,8 @@ export type City = {
   fair: Fair;
   /** The Memphis Zoo in Overton Park. */
   zoo: Zoo;
+  /** The Pink Palace grounds, the Botanic Garden, the Shell and Shelby Farms. */
+  parks: Parks;
   anchors: BlockAnchors & Omit<Riverfront, "hoops" | "nets" | "rims">;
   signals: SignalState;
   /** `eye` is where the camera is: the fair's moving parts are only drawn from nearby. */
@@ -85,6 +88,7 @@ export function buildCity(): City {
   dressBeale(ctx);
   buildHorizon(ctx);
   const zoo = buildZoo(ctx);
+  const parks = buildParks(ctx);
 
   const small: THREE.Mesh[] = [];
   const keepSmall = (list: THREE.Mesh[]) => {
@@ -107,6 +111,7 @@ export function buildCity(): City {
   exterior.add(waterpark.group);
   exterior.add(fair.group);
   exterior.add(zoo.group);
+  exterior.add(parks.group);
 
   const water = makeWater(-1000, 1100, FAR_BANK_Z - 4, RIVER_Z + 0.2, FAR_BANK_Z, BRIDGE);
   exterior.add(water.mesh);
@@ -151,6 +156,7 @@ export function buildCity(): City {
     riverside,
     fair,
     zoo,
+    parks,
     anchors: {
       ...blocks,
       hqDoor: river.hqDoor,
@@ -187,6 +193,9 @@ export function buildCity(): City {
       const atZoo = !eye || Math.hypot(eye.x - (ZOO.minX + ZOO.maxX) / 2, eye.z - (ZOO.minZ + ZOO.maxZ) / 2) < 260;
       zoo.group.visible = atZoo;
       if (atZoo) zoo.update(dt, time, eye ?? ZOO.gate);
+      const p = eye ?? ZOO.gate;
+      parks.group.visible = p.x > 220 && p.z > 60;
+      if (parks.group.visible) parks.update(dt, time, p, ctx.glow.level);
     },
   };
   return city;

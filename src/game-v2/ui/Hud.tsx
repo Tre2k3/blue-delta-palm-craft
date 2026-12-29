@@ -43,6 +43,7 @@ function padKey(key: string, driving: boolean, activity: boolean) {
     E: "A",
     M: "Y",
     C: "View",
+    B: "LB",
     N: "R3",
     Q: "B",
     H: "L3",
@@ -222,7 +223,7 @@ export function Hud({ game, hud }: { game: Game; hud: HudState }) {
     const el = mini.current;
     const g = el?.getContext("2d");
     const h = hudRef.current;
-    if (el && g) drawMap(g, el.width, el.height, { cx: l.x, cz: l.z, scale: 0.62 }, { x: l.x, z: l.z, heading: l.heading, car: h.car, target: h.target, time: performance.now() / 1000, friends: h.crew.friends }, false);
+    if (el && g) drawMap(g, el.width, el.height, { cx: l.x, cz: l.z, scale: 0.62 }, { x: l.x, z: l.z, heading: l.heading, car: h.car, target: h.target, time: performance.now() / 1000, friends: h.crew.friends, route: game.autopilot.route }, false);
   });
 
   // Drag anywhere on the scene to look around.
@@ -454,9 +455,20 @@ export function Hud({ game, hud }: { game: Game; hud: HudState }) {
             )}
           </div>
 
+          {hud.auto && (
+            <div data-autopilot className={`absolute left-1/2 z-20 -translate-x-1/2 ${touch ? "bottom-4" : "bottom-24"}`}>
+              <div className="flex items-center gap-2 rounded-full border border-[#39ff14]/50 bg-black/75 px-4 py-2 text-sm font-extrabold text-white">
+                <span className="h-2 w-2 animate-pulse rounded-full bg-[#39ff14]" />
+                Autopilot to {hud.auto}
+                {!touch && <span className="sr-key">{hud.pad ? "LB" : "B"}</span>}
+                {!touch && <span className="text-white/60">take the wheel</span>}
+              </div>
+            </div>
+          )}
+
           {/* Speed. */}
           {(hud.driving || hud.race) && (
-            <div className={`absolute z-20 text-right ${touch ? "left-1/2 top-[84px] -translate-x-1/2" : "bottom-24 right-5"}`}>
+            <div className={`absolute z-20 text-right ${touch ? "left-[36%] top-[84px] -translate-x-1/2" : hud.driving ? "bottom-4 right-52" : "bottom-24 right-5"}`}>
               <div className="sr-title text-5xl text-white drop-shadow-[0_3px_10px_rgba(0,0,0,0.9)] sm:text-6xl">
                 <span ref={speed}>0</span>
                 <span className="ml-1 text-lg text-white/60">MPH</span>
@@ -493,6 +505,9 @@ export function Hud({ game, hud }: { game: Game; hud: HudState }) {
           {(touch || !activity) && (
             <div className={`pointer-events-auto absolute right-3 z-20 flex gap-1.5 ${activity ? "top-[84px]" : "top-[128px]"}`}>
               {!activity && <CrewChip game={game} hud={hud} />}
+              {touch && !activity && (hud.driving || hud.place === "street") && (
+                <IconBtn label={hud.driving ? (hud.auto ? "Drive" : "Auto") : hud.riding ? "Swap" : "Ride"} onClick={() => game.rideKey()} />
+              )}
               {touch && !activity && <IconBtn label="Map" onClick={() => game.open("map")} />}
               {touch && (!activity || hud.race) && <IconBtn label="View" onClick={() => game.nextView()} />}
               {touch && <IconBtn label="Pause" onClick={() => game.open("pause")} />}
@@ -869,7 +884,7 @@ function Touch({ game, hud }: { game: Game; hud: HudState }) {
     }
   }, [fp, game]);
   const act = hud.ball ? hud.ball.acts.shoot : hud.hoops ? "Shoot" : hud.fish ? "Reel" : hud.bowl ? "Go" : hud.race ? "Drift" : hud.driving ? "Brake" : hud.laser ? "Fire" : hud.bounce ? "Jump" : hud.whack ? "Whack" : hud.machine ? hud.machine.act : hud.mode === "walk" ? "Jump" : "Act";
-  const run = hud.race && !hud.race.kart ? "Nitro" : hud.hoops ? "Move" : "Run";
+  const run = hud.race && !hud.race.kart ? "Nitro" : hud.hoops ? "Move" : hud.driving ? "Hover" : hud.riding ? "Fast" : "Run";
   const activity = hud.mode !== "walk" && hud.mode !== "drive";
   const Hold = ({ a, label, big }: { a: Action; label: string; big?: boolean }) => (
     <button

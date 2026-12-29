@@ -16,6 +16,8 @@ export class CarModel {
   readonly length: number;
   readonly width: number;
   private spin = 0;
+  private folded = 0;
+  private lift: THREE.Mesh[] | null = null;
 
   /** `wrap` dresses the car in one of the liveries: the name down each side, the mark on the hood. */
   constructor(
@@ -40,7 +42,30 @@ export class CarModel {
     this.body.wheels.forEach((w, i) => {
       const flipped = w.userData.flipped as boolean;
       w.rotation.set(flipped ? -this.spin : this.spin, (flipped ? Math.PI : 0) + (i < 2 ? -steer : 0), 0, "YXZ");
+      if (this.folded > 0) w.rotation.z = (w.position.x > 0 !== flipped ? 1 : -1) * this.folded * 1.5;
     });
+  }
+
+  /** Wheels turned flat under the body: 0 on the road, 1 in the air. */
+  fold(k: number) {
+    const was = this.folded;
+    this.folded = k;
+    // The lift glows out of the hubs once they are turned down.
+    if (k > 0 && !this.lift) {
+      const r = this.body.wheelRadius;
+      const mat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0x6fe0ff).multiplyScalar(1.5), toneMapped: false });
+      const g = new THREE.CylinderGeometry(r * 0.62, r * 0.62, 1, 20).rotateZ(Math.PI / 2);
+      this.lift = this.body.wheels.map((w) => {
+        const m = new THREE.Mesh(g, mat);
+        const box = new THREE.Box3().setFromObject(w);
+        // As wide as the tyre and a touch over, whichever way the car is facing.
+        m.scale.x = Math.min(box.max.x - box.min.x, box.max.z - box.min.z, r) + 0.05;
+        w.add(m);
+        return m;
+      });
+    }
+    this.lift?.forEach((m) => (m.visible = k > 0.4));
+    if (k === 0 && was > 0) this.roll(0, 0);
   }
 
   lamps(head: number, brake: number) {
@@ -74,6 +99,8 @@ export class Driver {
   vx = 0;
   vz = 0;
   steer = 0;
+  /** Metres up off the road, for a car that has left it. */
+  alt = 0;
   /** Sideways slip in m/s, for skid sound and smoke. */
   slip = 0;
   /** Speed lost in the last wall or car hit this frame. */

@@ -21,6 +21,11 @@ export class Glow {
   private lastWet = -1;
   private humming = false;
 
+  /** How far the lights are up: 0 by day, 1 at night. */
+  get level() {
+    return Math.max(0, this.last);
+  }
+
   emissive(mat: THREE.MeshStandardMaterial, lo = 0.03, hi = 1.2) {
     this.windows.push({ mat, lo, hi });
     return mat;

@@ -1,3 +1,4 @@
+import { buildShelby, buildShell } from "./parks";
 import * as THREE from "three";
 import { tex } from "../gfx/tex";
 import { arcadeRestaurant, centralStation, commerceSquare, firstHorizon, insteadOf, lincolnAmerican, northFront, stJude, stax, sterick, streetPieces, sunStudio, trolleyLine } from "./downtown";
@@ -87,6 +88,9 @@ export function buildMemphis(ctx: BuildCtx) {
     "4,8": (L) => insteadOf(ctx, (c) => filler(c, L, 4, 8), () => mallOfMemphis(ctx, L)),
     "2,8": (L) => insteadOf(ctx, (c) => filler(c, L, 2, 8), () => appletreeCinema(ctx, L)),
     "3,8": (L) => insteadOf(ctx, (c) => filler(c, L, 3, 8), () => gibsonsDonuts(ctx, L)),
+    // Memphis parks.
+    "8,8": (L) => insteadOf(ctx, (c) => filler(c, L, 8, 8), () => buildShell(ctx, L)),
+    "9,5": (L) => insteadOf(ctx, (c) => filler(c, L, 9, 5), () => buildShelby(ctx, L)),
     "7,8": (L) => insteadOf(ctx, (c) => filler(c, L, 7, 8), () => imperialLanes(ctx, L)),
   };
   for (let c = 0; c < STREETS_X.length - 1; c++) {
@@ -294,8 +298,8 @@ function beyond(ctx: BuildCtx) {
       k++;
       continue;
     }
-    // So has the zoo, and the houses past it keep the look they had.
-    if (x > ZOO.minX - 9 && x < ZOO.maxX + 9) {
+    // So have the zoo, and the Pink Palace past it.
+    if (x > ZOO.minX - 9) {
       const n = k++;
       insteadOf(ctx, (c) => house(c, x, z, YAW.north, n), () => {});
       continue;

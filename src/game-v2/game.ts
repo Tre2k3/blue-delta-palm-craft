@@ -80,7 +80,12 @@ import {
   TalentShow,
   type RideKind,
 } from "./play/fair";
+import { buildPalaceRoom, type PalaceRoom } from "./world/palaceroom";
+import { PARK_STOPS } from "./world/parks";
+import { GROUND_EPSILON, standHeight } from "./world/ground";
 import { EXHIBITS } from "./world/zoo";
+import { Autopilot } from "./play/autopilot";
+import { Rides, onWater, overWater, underglow } from "./play/rides";
 import { PinballTable, PrizeWheel, SkeeLane } from "./play/floor";
 import {
   POSTCARDS,
@@ -155,6 +160,9 @@ import {
   SKATE_PLAZA,
   DECKS,
   PYRAMID_DOOR,
+  PALACE_DOOR,
+  SHELL,
+  SHELBY,
   TOWER_DOOR,
   TOWER_STAGE,
   deckAt,
@@ -391,6 +399,7 @@ export class Game {
     mall: MallRoom;
     tower: TowerRoom;
     pyramid: PyramidRoom;
+    palace: PalaceRoom;
   };
   readonly live: Live = {
     fp: {
@@ -546,6 +555,13 @@ export class Game {
   private street!: Troupe;
   /** Balls other people have sent down their lanes at the bowl. */
   private laneBalls: { mesh: THREE.Mesh; z: number; end: number; live: boolean }[] = [];
+  /** The bike, the skateboard and the hoverboard. */
+  rides!: Rides;
+  readonly autopilot = new Autopilot();
+  /** The car up off the road: whether he asked for it, and how high it is this moment. */
+  private aloft = false;
+  private carGlow!: THREE.Mesh;
+  private skyRoads: Solid[] = [];
   private rolling = { x: 0, z: 0, vx: 0, vz: 0, speed: 0 };
   private nearSpot: Spot | null = null;
   /** How many times each person on the street has been spoken to, so they say something new. */
@@ -553,7 +569,7 @@ export class Game {
   private camPos = new THREE.Vector3();
   /** The point the lens keeps in frame: it trails Benji a little, so he moves and the world does not jerk. */
   private focus = new THREE.Vector3();
-  private puffs = new Puffs();
+  readonly puffs = new Puffs();
   /**
    * His jump. `buffer` remembers a press made just before landing, `coyote` one made just after
    * running off an edge, and `chain` counts quick jumps in a row at a run: the third goes highest.
@@ -653,6 +669,12 @@ export class Game {
   readonly talent: TalentShow;
   private fairFolk!: Troupe;
   private zooFolk!: Troupe;
+  private parkFolk!: Troupe;
+  private shellBand!: StageBand;
+  /** A lap of Hyde Lake: the next gate, and the clock. */
+  private lap = { next: -1, t: 0 };
+  /** Seconds left of his own set at the Shell. */
+  private setLeft = 0;
   /** Out past downtown: Halle, Adventure River, the new riverfront. Swimmers, fans and loungers. */
   private outskirts!: Troupe;
   /** Which court the basketball menu was opened at. "moriah" is the north court at Halle. */
@@ -746,6 +768,7 @@ export class Game {
       mall: buildMallRoom(),
       tower: buildTowerRoom(),
       pyramid: buildPyramidRoom(),
+      palace: buildPalaceRoom(),
     };
     for (const r of Object.values(this.rooms)) this.scene.add(r.group);
 
@@ -810,6 +833,11 @@ export class Game {
       rent: (g) => g.rentIce(),
     });
     this.park = new SkatePark(this, this.scene);
+    this.rides = new Rides(this, this.scene);
+    this.carGlow = underglow(5.4);
+    this.carGlow.visible = false;
+    this.scene.add(this.carGlow);
+    this.skyRoads = overWater(this.city.carSolids);
     this.geronimo = new Geronimo(this, this.city.waterpark);
     this.lazy = new LazyRiver(this, this.city.waterpark);
     this.dive = new HighDive(this, this.city.waterpark);
@@ -1521,6 +1549,35 @@ export class Game {
       const w = pick();
       zf.roam(w.art, w.height, zooStops);
     }
+    // The parks: people looking at things, the Shell's band, and whoever is on its lawn.
+    const pf = (this.parkFolk = new Troupe(this.city.exterior, this.city.solids, null, 151));
+    const parkStops = this.city.parks.stops.map((st) => at(st.x, st.z, st.fx, st.fz, st.act, { stay: [9, 26] }));
+    // Each keeps to the park he is in: nobody walks from Shelby Farms to the garden.
+    const farm = pf.stops(parkStops.filter((st) => st.z < 420));
+    const mansion = pf.stops(parkStops.filter((st) => st.z > 640 && st.z < 742));
+    const flowers = pf.stops(parkStops.filter((st) => st.z >= 742));
+    for (const [list, n] of [[farm, few ? 3 : 6], [mansion, few ? 2 : 4], [flowers, few ? 4 : 8]] as const)
+      for (let i = 0; i < n; i++) {
+        const w = pick();
+        pf.roam(w.art, w.height, list);
+      }
+    const lawn = pf.stops(
+      [[-3.4, 7], [3.6, 7.5], [-6, 9.5], [6.4, 9], [0.6, 8.6], [-9, 24], [8, 25], [-4, 28], [4.6, 31], [10, 33], [-11, 34], [0, 24]].map(([dx, dz], i) =>
+        at(SHELL.cx + dx!, SHELL.stageZ - dz!, SHELL.cx, SHELL.stageZ, i < 5 ? "dance" : i % 3 ? "watch" : "cheer", { stay: [16, 40] }),
+      ),
+    );
+    for (let i = 0; i < (few ? 5 : 10); i++) {
+      const w = pick();
+      pf.roam(w.art, w.height, lawn);
+    }
+    this.shellBand = new StageBand(this.city.exterior, SHELL.cx, SHELL.stageZ + 4.6, Math.PI, SHELL.top + 0.03, SHELL.w - 5, 6, 1.12);
+    const pal = this.rooms.palace;
+    const pr = (this.troupes.palace = new Troupe(pal.group, pal.solids, pal.floorY + 0.03, 163));
+    const halls = pr.stops(pal.stops.map((st) => at(st.x, st.z, st.fx, st.fz, "watch", { stay: [8, 24] })));
+    for (let i = 0; i < (few ? 3 : 6); i++) {
+      const w = pick();
+      pr.roam(w.art, w.height, halls);
+    }
     const wpk = this.city.waterpark;
     const pool: Stop[] = [
       ...wpk.swim.map((p) =>
@@ -1787,6 +1844,7 @@ export class Game {
     }
 
     this.zooSpots();
+    this.parkSpots();
 
     // Adventure River.
     const wp = this.city.waterpark;
@@ -2483,6 +2541,8 @@ export class Game {
   }
 
   begin(activity: Activity, mode: Mode) {
+    this.rides.off(true);
+    this.setDown();
     this.landNow();
     this.activity = activity;
     this.mode = mode;
@@ -2620,7 +2680,7 @@ export class Game {
     const up = this.deck;
     if (up) return this.deckFolk[up.id].nearest(x, z, r, `deck-${up.id}-`);
     const a = this.people.nearest(x, z, r);
-    const b = this.street.nearest(x, z, r, "t") ?? this.zooFolk.nearest(x, z, r, "zoo-") ?? this.fairFolk.nearest(x, z, r, "fair-");
+    const b = this.street.nearest(x, z, r, "t") ?? this.zooFolk.nearest(x, z, r, "zoo-") ?? this.fairFolk.nearest(x, z, r, "fair-") ?? this.parkFolk.nearest(x, z, r, "park-");
     if (a && b) return Math.hypot(a.x - x, a.z - z) <= Math.hypot(b.x - x, b.z - z) ? a : b;
     return a ?? b;
   }
@@ -2810,7 +2870,7 @@ export class Game {
   get solids(): Solid[] {
     if (this.room) return this.room.solids;
     const up = this.deck;
-    return up ? this.deckWalls[up.id].all : this.city.solids;
+    return up ? this.deckWalls[up.id].all : this.rides?.kind === "hover" ? this.rides.walls : this.city.solids;
   }
 
   private deckWalls = { tower: deckSolids(DECKS.tower), pyramid: deckSolids(DECKS.pyramid) };
@@ -3679,6 +3739,140 @@ export class Game {
     });
   }
 
+  /** The Pink Palace, the Botanic Garden, the Shell and Shelby Farms: a passport to stamp, and what there is to do. */
+  private parkSpots() {
+    const P = this.city.parks;
+    const s = P.spots;
+    for (const e of PARK_STOPS) {
+      const flag = `park_${e.id}`;
+      this.spot("street", e.x, e.z, 2, () => (this.save.flags[flag] ? `Read about: ${e.name}` : `Stamp the park passport: ${e.name}`), () => {
+        this.say(e.name, e.say);
+        if (this.save.flags[flag]) return;
+        this.save.flags[flag] = true;
+        const got = PARK_STOPS.filter((x) => this.save.flags[`park_${x.id}`]).length;
+        if (got === PARK_STOPS.length) {
+          const paid = this.earn(150, 12, { quiet: true });
+          this.moment(3);
+          this.sound.fanfare();
+          this.toast(`Park passport full! All ${got} stamps · +$${paid.dollars}`, 6);
+        } else {
+          this.earn(5, 1, { quiet: true });
+          this.sound.ui();
+          this.toast(`Park passport · ${got} of ${PARK_STOPS.length} stamped`, 3.5);
+        }
+        this.persist();
+      });
+    }
+    // The house.
+    const R = this.rooms.palace;
+    this.spot("street", s.palace!.x, s.palace!.z, 2.6, "Go in to the Pink Palace", () => this.enter("palace"));
+    this.spot("palace", R.exit.x, R.exit.z, 2, "Back out to Central Avenue", () => this.leave(PALACE_DOOR.x, PALACE_DOOR.z - 4, Math.PI));
+    this.spot("palace", R.store.x, R.store.z, 2.4, "The first Piggly Wiggly", () =>
+      this.say("Piggly Wiggly, 1916", "Before this store you handed a clerk your list and waited. Clarence Saunders put in a turnstile and let folks pick for themselves. Every grocery you ever walked through started on Jefferson Avenue in Memphis."),
+    );
+    this.spot("palace", R.circus.x, R.circus.z, 2.2, "Watch the miniature circus", () => {
+      this.sound.cheer();
+      this.say("The miniature circus", "Elephants, big cats, wagons and three tents, all of it small enough for a tabletop. Every Memphis kid pressed their nose to this glass on a field trip.");
+    });
+    this.spot("palace", R.sky.x, R.sky.z, 2.4, "Planetarium: start the star show", () => {
+      if (R.stars()) return;
+      this.sound.whoosh();
+      this.toast("Lights down. Look up.", 3);
+      if (this.once("palace_stars")) this.earn(10, 2, { quiet: true });
+    });
+    this.spot("palace", R.portrait.x, R.portrait.z, 2, "Read about Clarence Saunders", () =>
+      this.say("Clarence Saunders", "He made a fortune on groceries, bet it against Wall Street on his own stock, and lost it all in 1923 with this house half built. Then he opened another grocery chain and got rich again."),
+    );
+    // The garden.
+    this.spot("street", s.koi!.x, s.koi!.z, 3, "Feed the koi off the red bridge · $1", () => {
+      if (!this.spend(1)) return;
+      P.feedKoi();
+      this.sound.splash(0.4);
+      this.toast("Here they come.", 2);
+    });
+    this.spot("street", s.rake!.x, s.rake!.z, 2.2, "Stand still a minute", () => {
+      this.toast("Raked gravel, three stones, no phone. You needed that.", 4);
+      if (this.once("garden_calm")) this.earn(0, 2, { quiet: true });
+    });
+    this.spot("street", s.sundial!.x, s.sundial!.z, 1.8, "Read the sundial", () =>
+      this.toast(this.sky.phase === "night" ? "It only counts the sunny hours." : `By the shadow, about ${this.sky.watch()}.`, 3),
+    );
+    // The Shell.
+    this.spot("street", s.stage!.x, s.stage!.z, 2.6, () => (this.setLeft > 0 ? "They are still clapping" : "Get up and do a number at the Shell"), () => {
+      if (this.setLeft > 0) return;
+      this.setLeft = 22;
+      P.showLights(true);
+      this.fistLeft = 5;
+      this.sound.cheer();
+      this.parkFolk.cheer(SHELL.cx, SHELL.stageZ - 12, 30, 8);
+      this.moment(2);
+      if (this.once("shell_set")) {
+        this.earn(35, 6, { quiet: true });
+        this.toast("Your first paid show at the Overton Park Shell. Same as Elvis. +$35", 5);
+      } else this.toast("The lawn is on its feet.", 3);
+    });
+    // Shelby Farms.
+    this.spot("street", s.wheel!.x, s.wheel!.z, 3, "Wheel House: take a bike out, no charge", () => {
+      this.landNow();
+      this.rides.on("bike");
+      this.toast("Ride through the lit hoop to start the clock on the lake loop.", 4);
+    });
+  }
+
+  /** First time only. */
+  private once(flag: string) {
+    if (this.save.flags[flag]) return false;
+    this.save.flags[flag] = true;
+    this.persist();
+    return true;
+  }
+
+  /** Round Hyde Lake against the clock, on anything with wheels or without. */
+  private hydeLap(dt: number) {
+    const P = this.city.parks;
+    const on = this.mode === "walk" && !this.room && !!this.rides.kind;
+    const lap = this.lap;
+    const by = Math.hypot(this.pos.x - SHELBY.cx, this.pos.z - 320) < 90;
+    if (!on || !by) {
+      if (lap.next >= 0) {
+        lap.next = -1;
+        P.lightGate(-1);
+      }
+      return;
+    }
+    const through = (i: number) => Math.hypot(this.pos.x - P.gates[i]!.x, this.pos.z - P.gates[i]!.z) < 2.7;
+    if (lap.next < 0) {
+      P.lightGate(0);
+      if (!through(0)) return;
+      lap.next = 1;
+      lap.t = 0;
+      P.lightGate(1);
+      this.sound.ui();
+      this.toast("GO! Six hoops round Hyde Lake.", 2);
+      return;
+    }
+    lap.t += dt;
+    if (!through(lap.next)) return;
+    if (lap.next !== 0) {
+      lap.next = (lap.next + 1) % P.gates.length;
+      P.lightGate(lap.next);
+      this.sound.ui();
+      this.toast(`${lap.t.toFixed(1)}`, 1);
+      return;
+    }
+    const key = `hyde_${this.rides.kind}`;
+    const was = this.save.best[key] ?? 0;
+    const best = !was || lap.t < was;
+    if (best) this.save.best[key] = Math.round(lap.t * 10) / 10;
+    const paid = this.earn(best ? 15 : 5, best ? 2 : 0, { quiet: true });
+    if (best) this.sound.fanfare();
+    else this.sound.cash();
+    this.toast(`Hyde Lake in ${lap.t.toFixed(1)} seconds${best ? "  ·  your best" : `  ·  best ${was}`}  ·  +$${paid.dollars}`, 5);
+    lap.next = -1;
+    P.lightGate(-1);
+    this.persist();
+  }
+
   /** The zoo: a card to fill in, one stamp an exhibit, and the things to do there. */
   private zooSpots() {
     const zoo = this.city.zoo;
@@ -4093,7 +4287,7 @@ export class Game {
     // On Beale, and anywhere the band in Handy Park can be heard.
     if (
       !this.room &&
-      (districtAt(this.pos.x, this.pos.z) === "Beale Street" || this.toStage() < 52)
+      (districtAt(this.pos.x, this.pos.z) === "Beale Street" || this.toStage() < 52 || Math.hypot(this.pos.x - SHELL.cx, this.pos.z - SHELL.stageZ) < 70)
     )
       return ["beale", ...city];
     return city;
@@ -4150,12 +4344,12 @@ export class Game {
   persist() {
     if (this.adopted) return;
     const s = this.save;
-    if (this.mode === "walk" && this.place === "street") {
+    if (this.mode === "walk" && this.place === "street" && !this.rides.wet()) {
       s.x = this.pos.x;
       s.z = this.pos.z;
       s.heading = this.heading;
     }
-    if (this.mode === "walk" || this.mode === "drive")
+    if ((this.mode === "walk" || this.mode === "drive") && !onWater(this.driver.z))
       s.car = { x: this.driver.x, z: this.driver.z, heading: this.driver.heading };
     try {
       localStorage.setItem(SAVE_KEY, JSON.stringify(s));
@@ -4218,12 +4412,77 @@ export class Game {
   }
 
   drive() {
+    this.rides.off(true);
     this.landNow();
     this.mode = "drive";
     this.benji.visible = false;
     this.camYaw = this.driver.heading;
     this.sound.door();
     this.push();
+  }
+
+  /** Wheels down, engine note back to normal, nobody else at the wheel. */
+  private setDown() {
+    this.aloft = false;
+    this.driver.alt = 0;
+    this.autopilot.stop();
+    this.carGlow.visible = false;
+    this.car.fold(0);
+    this.placeCar();
+  }
+
+  /** The car takes itself to a place on the map. With no place named, to the one he is being sent to. */
+  sendCar(id?: string) {
+    if (this.mode !== "drive") return;
+    const p = id ? POIS.find((x) => x.id === id) : this.target();
+    if (!p) return;
+    this.autopilot.start(this.driver, p.arrive ?? p, p.name);
+    if (this.overlay) this.close();
+    this.sound.ui();
+    this.toast(`Autopilot on. Next stop: ${p.name}.`, 3);
+    this.push();
+  }
+
+  /** On foot: the next ride. In the car: the autopilot. */
+  rideKey() {
+    if (this.overlay || this.activity || this.intro || this.afterFade) return;
+    if (this.mode === "drive") {
+      if (this.autopilot.on) {
+        this.autopilot.stop();
+        this.toast("Autopilot off. You have the wheel.", 2);
+        this.push();
+      } else this.sendCar();
+    } else if (this.mode === "walk") {
+      if (this.room || this.deck) this.toast("Bikes and boards are for outside.", 2);
+      else {
+        this.landNow();
+        this.rides.cycle();
+      }
+    }
+  }
+
+  /** Height of whatever he is stood over. */
+  standing() {
+    return standHeight(this.pos.x, this.pos.z) + GROUND_EPSILON;
+  }
+
+  /** Keep him out of the walls, his parked car and the traffic. */
+  shove(solids: Solid[] = this.solids) {
+    pushOut(this.pos, 0.36, solids);
+    if (!this.room) {
+      const d = this.driver;
+      const hx = Math.sin(d.heading);
+      const hz = Math.cos(d.heading);
+      pushCircle(this.pos, 0.36, d.x + hx * 1.1, d.z + hz * 1.1, 1.05);
+      pushCircle(this.pos, 0.36, d.x - hx * 1.1, d.z - hz * 1.1, 1.05);
+      for (const c of this.traffic.list()) pushCircle(this.pos, 0.36, c.x, c.z, 1.5);
+    }
+    for (const n of this.npcs) if (n.place === this.place) pushCircle(this.pos, 0.36, n.x, n.z, 0.4);
+  }
+
+  /** Seconds since he last turned the view by hand. */
+  lookFree() {
+    return this.lookIdle;
   }
 
   exitCar(force = false) {
@@ -4234,6 +4493,14 @@ export class Game {
       return;
     }
     const d = this.driver;
+    if (this.aloft || d.alt > 0.3) {
+      if (onWater(d.z)) {
+        this.toast("That is the Mississippi down there. Bring it back over land.", 2.5);
+        return;
+      }
+      this.setDown();
+    }
+    this.autopilot.stop();
     d.vx = d.vz = 0;
     // Driver's side first, then the other, then behind.
     const lx = Math.cos(d.heading);
@@ -4264,21 +4531,57 @@ export class Game {
 
   private updateDrive(dt: number) {
     const m = this.input.move();
-    const gas = this.input.throttle();
+    let gas = this.input.throttle();
+    let steer = m.x;
     const d = this.driver;
+    const pilot = this.autopilot;
+    if (this.input.hit("run")) {
+      if (!this.aloft) {
+        this.aloft = true;
+        this.sound.whoosh();
+        this.toast("Hover mode. Over the traffic, and over the river.", 3);
+      } else if (onWater(d.z)) this.toast("Not over the river.", 2);
+      else {
+        this.aloft = false;
+        this.sound.whoosh();
+      }
+      this.push();
+    }
+    d.alt += ((this.aloft ? 3.4 : 0) - d.alt) * damp(this.aloft ? 2.2 : 3, dt);
+    if (!this.aloft && d.alt < 0.03) d.alt = 0;
+    const high = this.aloft && d.alt > 2.4;
+    if (pilot.on) {
+      // A hand on the wheel or a foot on the brake takes it back.
+      if (Math.abs(steer) > 0.3 || gas < -0.3 || this.input.hit("action")) {
+        pilot.stop();
+        this.toast("You have the wheel.", 1.8);
+        this.push();
+      } else {
+        const go = pilot.drive(dt, d, this.city.signals, this.traffic.list(), high);
+        if (go) {
+          gas = go.throttle;
+          steer = go.steer;
+        } else {
+          d.vx = d.vz = 0;
+          this.sound.fanfare();
+          this.toast(`You're here: ${pilot.name}. E to get out.`, 4);
+          this.push();
+        }
+      }
+    }
     d.step(
       dt,
       {
         throttle: gas,
-        steer: m.x,
+        steer,
         handbrake: this.input.down("action"),
         boost: false,
         slide: true,
       },
-      this.tune,
-      this.city.carSolids,
+      this.aloft ? { ...this.tune, top: this.tune.top * 1.25, grip: 3.2 } : this.tune,
+      d.alt > 0.6 ? this.skyRoads : this.city.carSolids,
     );
-    for (const c of this.traffic.list()) {
+    if (!high) for (const c of this.traffic.list()) {
       const hit = d.bump(c.x, c.z, c.radius);
       if (hit > 2.5) {
         this.sound.crash(Math.min(1, hit / 14));
@@ -4289,13 +4592,13 @@ export class Game {
       this.sound.crash(Math.min(1, d.hit / 16));
       this.input.rumble(Math.min(1, d.hit / 12), 180);
     }
-    if (d.slip > 5 && d.speed > 8) this.sound.skid(Math.min(1, d.slip / 12));
+    if (d.slip > 5 && d.speed > 8 && d.alt < 0.1) this.sound.skid(Math.min(1, d.slip / 12));
     // A long slide is worth something, as long as it does not end in a wall.
     const dr = this.drift;
     if (d.hit > 3) {
       if (dr.pts > 40) this.toast("Drift lost: you hit something.", 1.6);
       dr.pts = 0;
-    } else if (d.slip > 3 && d.speed > 8) {
+    } else if (d.slip > 3 && d.speed > 8 && d.alt < 0.1) {
       dr.pts += d.slip * d.speed * dt * 1.2;
       dr.hold = 0.8;
     } else if (dr.pts > 0) {
@@ -4319,9 +4622,16 @@ export class Game {
       }
     }
     this.live.drift = dr.pts >= 20 ? dr.pts : 0;
-    this.car.place(d.x, d.y, d.z, d.heading);
-    this.car.roll(d.forward * dt, d.steer * 0.5);
-    this.car.lean(-d.steer * Math.min(1, d.speed / 20) * 0.05, 0);
+    const up = d.alt / 3.4;
+    this.car.place(d.x, d.y + d.alt + up * Math.sin(this.time * 1.7) * 0.07, d.z, d.heading);
+    this.car.roll(d.forward * dt * (1 - up), d.steer * 0.5);
+    this.car.fold(clamp(up * 1.25, 0, 1));
+    this.car.lean(-d.steer * Math.min(1, d.speed / 20) * (0.05 + up * 0.2), 0);
+    this.carGlow.visible = d.alt > 0.15;
+    if (this.carGlow.visible) {
+      this.carGlow.position.set(d.x, onWater(d.z) ? -0.4 : d.y + 0.07, d.z);
+      (this.carGlow.material as THREE.MeshBasicMaterial).opacity = up * 0.6;
+    }
     this.car.lamps(this.sky.look.lights > 0.4 ? 3 : 0.2, gas < 0 && d.forward > 1 ? 3 : 0.5);
     this.sound.setEngine(true, d.speed / this.tune.top);
     if (this.input.hit("horn")) {
@@ -4335,13 +4645,13 @@ export class Game {
     this.live.speed = d.speed * 2.237;
     // Pull up by Nitro on the strip and the race starts from the driver's seat.
     const raceNear = Math.hypot(d.x - RACE_MEET.x, d.z - RACE_MEET.z) < 18 && d.speed < 15;
-    const label = raceNear ? "Race Nitro: 3 laps of downtown" : "";
+    const label = pilot.on ? "" : raceNear ? "Race Nitro: 3 laps of downtown" : "";
     if (label !== this.drivePrompt) {
       this.drivePrompt = label;
       this.push();
     }
     if (this.input.hit("interact")) {
-      if (raceNear) {
+      if (raceNear && !pilot.on) {
         this.drivePrompt = "";
         this.begin(this.race, "race");
         this.race.start();
@@ -4371,10 +4681,10 @@ export class Game {
     const dist = back + d.speed * 0.045;
     let t = sight(d.x, d.z, d.x - fx * dist, d.z - fz * dist, solids, 0.5);
     t = Math.max(0.4, t);
-    _v.set(d.x - fx * dist * t, d.y + up + (1 - t) * 2.2, d.z - fz * dist * t);
+    _v.set(d.x - fx * dist * t, d.y + d.alt + up + (1 - t) * 2.2, d.z - fz * dist * t);
     if (snap) this.camera.position.copy(_v);
     else this.camera.position.lerp(_v, damp(9, dt));
-    _look.set(d.x + fx * 4, d.y + 1.1, d.z + fz * 4);
+    _look.set(d.x + fx * 4, d.y + d.alt + 1.1, d.z + fz * 4);
     this.camera.lookAt(_look);
     const fov = 46 + Math.min(16, d.speed * 0.36);
     if (Math.abs(this.camera.fov - fov) > 0.05) {
@@ -4396,6 +4706,11 @@ export class Game {
       this.camYaw = wrapAngle(this.camYaw - look);
       this.lookIdle = 0;
     } else this.lookIdle += dt;
+    if (this.rides.kind) {
+      if (this.room || this.deck) this.rides.off(true);
+      else this.rides.step(dt, m, talking);
+    }
+    if (!this.rides.kind) {
     // A and D swing the camera as well as strafing, so holding one walks an arc that way.
     if (!talking && m.y > -0.3 && Math.abs(m.x) > 0.1)
       this.camYaw = wrapAngle(this.camYaw - m.x * 1.45 * dt);
@@ -4421,17 +4736,7 @@ export class Game {
     this.runHop(dt, talking, pace);
     this.pos.x += this.vel.x * dt;
     this.pos.z += this.vel.z * dt;
-    pushOut(this.pos, 0.36, this.solids);
-    if (!this.room) {
-      const d = this.driver;
-      const hx = Math.sin(d.heading);
-      const hz = Math.cos(d.heading);
-      pushCircle(this.pos, 0.36, d.x + hx * 1.1, d.z + hz * 1.1, 1.05);
-      pushCircle(this.pos, 0.36, d.x - hx * 1.1, d.z - hz * 1.1, 1.05);
-      for (const c of this.traffic.list()) pushCircle(this.pos, 0.36, c.x, c.z, 1.5);
-    }
-    for (const n of this.npcs)
-      if (n.place === this.place) pushCircle(this.pos, 0.36, n.x, n.z, 0.4);
+    this.shove();
     const speed = Math.hypot(this.vel.x, this.vel.z);
     if (speed > 0.4)
       this.heading = dampAngle(this.heading, Math.atan2(this.vel.x, this.vel.z), damp(20, dt));
@@ -4443,6 +4748,7 @@ export class Game {
         this.sound.step();
         if (speed > 9) this.puffs.kick(this.pos.x, this.benji.group.position.y, this.pos.z, 2, 0.5, -this.vel.x / speed, -this.vel.z / speed);
       }
+    }
     }
     this.live.speed = 0;
 
@@ -4463,7 +4769,7 @@ export class Game {
     }
     this.nearSpot = best;
     // No door or counter in reach: is there somebody to speak to?
-    const who = best ? null : this.someone();
+    const who = best || this.rides.kind ? null : this.someone();
     const name = !who
       ? ""
       : who.doing === "cast"
@@ -4484,7 +4790,8 @@ export class Game {
       else if (who && !this.afterFade && (!this.dialogue.length || this.dialogue[0]!.who === name))
         this.talkTo(who, name);
       else if (this.dialogue.length) this.nextLine();
-    }
+      else this.rides.off();
+    } else if (this.rides.kind && this.input.hit("back")) this.rides.off();
     this.chase(dt);
   }
 
@@ -4613,7 +4920,7 @@ export class Game {
     _look.set(tx + fx * 1.5, y0 + (up ? 0.62 : room ? 0.5 : 0.25), tz + fz * 1.5);
     this.camera.lookAt(_look);
     // The frame opens up a little when he runs.
-    const fov = room ? 52 : 46 + clamp((this.benji.speed - 6) * 1.25, 0, 7);
+    const fov = room ? 52 : 46 + clamp(((this.rides.kind ? this.rides.speed * 0.8 : this.benji.speed) - 6) * 1.25, 0, 9);
     if (Math.abs(this.camera.fov - fov) > 0.05) {
       this.camera.fov += (fov - this.camera.fov) * damp(5, dt);
       this.camera.updateProjectionMatrix();
@@ -4679,6 +4986,7 @@ export class Game {
         else if (this.mode === "walk" || this.mode === "drive") this.open("map");
       } else if (input.hitRaw("back") && this.overlay) this.close();
       if (input.hit("camera")) this.nextView();
+      if (input.hit("ride")) this.rideKey();
       if (input.hit("time") && !this.room) {
         this.sky.auto = false;
         this.sky.setPhase(PHASES[(PHASES.indexOf(this.sky.phase) + 1) % PHASES.length]!);
@@ -4816,6 +5124,7 @@ export class Game {
         this.rooms.tower.pulse(tb, this.bill);
       }
       if (this.place === "pyramid") this.rooms.pyramid.pulse(this.time, dt);
+      if (this.place === "palace") this.rooms.palace.pulse(this.time, dt);
       if (this.place === "mall") {
         this.iceCrowd.update(dt, cam, this.tint);
         this.rooms.mall.pulse(this.time);
@@ -4866,7 +5175,7 @@ export class Game {
       if (!paused) {
         const blockers =
           this.mode === "walk" ? [{ x: this.pos.x, z: this.pos.z, radius: 0.5, speed: 0 }] : [];
-        blockers.push({
+        if (this.driver.alt < 1) blockers.push({
           x: this.driver.x,
           z: this.driver.z,
           radius: 1.4,
@@ -4876,8 +5185,15 @@ export class Game {
         this.traffic.setLights(look.lights > 0.4 ? 3 : 0.2);
         const beat = this.veliVol > 0.25 && this.veli ? this.veli.video.currentTime : -1;
         // Whatever Benji is driving, people get out of its way.
-        const wheels = this.mode === "drive" || this.mode === "race" ? this.rolling : null;
-        if (wheels) {
+        const riding = this.mode === "walk" && !!this.rides.kind;
+        const wheels = (this.mode === "drive" && this.driver.alt < 1) || this.mode === "race" || riding ? this.rolling : null;
+        if (wheels && riding) {
+          wheels.x = this.pos.x;
+          wheels.z = this.pos.z;
+          wheels.vx = this.vel.x;
+          wheels.vz = this.vel.z;
+          wheels.speed = Math.abs(this.rides.speed);
+        } else if (wheels) {
           wheels.x = this.driver.x;
           wheels.z = this.driver.z;
           wheels.vx = this.driver.vx;
@@ -4933,6 +5249,15 @@ export class Game {
         this.fairFolk.update(dt, cam, this.tint, afoot, this.time, -1, reach, wheels);
         this.zooFolk.update(dt, cam, this.tint, afoot, this.time, -1, reach, wheels);
         this.zooSounds(dt);
+        this.parkFolk.update(dt, cam, this.tint, afoot, this.time, -1, reach, wheels);
+        const atShell = Math.hypot(cam.x - SHELL.cx, cam.z - SHELL.stageZ) < reach;
+        const sb = this.beatOf("beale");
+        this.shellBand.update(dt, cam, this.tint, sb, this.leadOf("beale", sb), atShell);
+        this.hydeLap(dt);
+        if (this.setLeft > 0) {
+          this.setLeft -= dt;
+          if (this.setLeft <= 0) this.city.parks.showLights(false);
+        }
         // The band in Handy Park, and everyone who came out for it.
         const gb = this.beatOf("beale");
         this.bealeBand.update(
@@ -5120,15 +5445,20 @@ export class Game {
             ["W S", "Gas, brake"],
             ["A D", "Steer"],
             ["Space", "Handbrake"],
+            ["B", this.autopilot.on ? "Take the wheel" : "Autopilot"],
+            ["Shift", this.aloft ? "Back on the road" : "Hover mode"],
             ["H", "Horn"],
             ["C", "Change view"],
             ["E", "Get out"],
           ]
-        : [
+        : this.rides?.kind
+          ? this.rides.hints
+          : [
             ["W A S D", "Move"],
             ["Shift", "Run"],
             ["Space", "Jump: three quick ones at a run"],
             ["E", "Interact"],
+            ["B", "Bike, board, hoverboard"],
             ["M", "Map"],
             ["C", "Change view"],
             ["N", "Time of day"],
@@ -5152,6 +5482,7 @@ export class Game {
             mall: "Mall of Memphis",
             tower: "The Tower on Lamar",
             pyramid: "The Pyramid",
+            palace: "Pink Palace Mansion",
           }[this.room.id as Exclude<Place, "street">]
         : districtAt(this.pos.x, this.pos.z),
       street: this.room || this.deck ? "" : nearestStreet(this.pos.x, this.pos.z),
@@ -5231,6 +5562,8 @@ export class Game {
       whack: null,
       machine: null,
       jook: null,
+      riding: this.mode === "walk" ? this.rides?.kind ?? null : null,
+      auto: this.mode === "drive" && this.autopilot.on ? this.autopilot.name : null,
       driving: this.mode === "drive",
       results: this.results,
       shopFocus: this.shopFocus,

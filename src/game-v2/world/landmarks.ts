@@ -1,3 +1,4 @@
+import { rng } from "../core/util";
 import * as THREE from "three";
 import { steamer } from "./steamer";
 import { tex } from "../gfx/tex";
@@ -157,6 +158,17 @@ export function buildRiverboat(ctx: BuildCtx): Riverboat {
 }
 
 /** Ring of dark blocks past the playable grid so the city does not end at a line. */
+/** A stand of tall trees, seen from a long way off: crowns heaped on crowns, and dark under them. */
+function woods(ctx: BuildCtx, x: number, z: number) {
+  const r = rng(Math.round(x * 7 + z * 13));
+  const leaf = [std(0x31532c, 1), std(0x3d6433, 1), std(0x294724, 1), std(0x4a6e38, 1)];
+  ctx.solid.box(40, 7, 14, x, 3.5, z, leaf[2]!, x > WORLD.maxX ? Math.PI / 2 : 0);
+  for (let i = 0; i < 22; i++) {
+    const s = 4 + r() * 4;
+    ctx.solid.add(new THREE.IcosahedronGeometry(s, 1).scale(1, 0.95 + r() * 0.3, 1), leaf[i % 4]!, x + (r() - 0.5) * 42, 5 + r() * 9, z + (r() - 0.5) * 40, r() * 6);
+  }
+}
+
 export function buildHorizon(ctx: BuildCtx) {
   const far = facade(ctx, "far", 2);
   const r = ctx.rand;
@@ -164,7 +176,10 @@ export function buildHorizon(ctx: BuildCtx) {
     const w = 22 + r() * 16;
     const d = 20 + r() * 14;
     const h = 12 + r() * 30;
-    ctx.solid.walls(w, h, d, x, 0, z, far.mat, far.tileW, far.tileH, r());
+    const turn = r();
+    // Behind the zoo, the Pink Palace and the gardens it is old trees, not blocks.
+    if (x > 320 && z > 600) return woods(ctx, x, z);
+    ctx.solid.walls(w, h, d, x, 0, z, far.mat, far.tileW, far.tileH, turn);
     ctx.solid.flat(w, d, x, h, z, MAT.roof());
   };
   // South past Butler, north past the Pyramid, and east past Park Avenue.

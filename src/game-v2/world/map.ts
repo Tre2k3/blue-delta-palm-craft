@@ -197,6 +197,7 @@ export const ROOM = {
   mall: { x: 1400, z: 1000 },
   tower: { x: 1600, z: 1000 },
   pyramid: { x: 1800, z: 1000 },
+  palace: { x: 2000, z: 1000 },
 };
 
 /** Street circuit. Clockwise from the grid on Riverside Drive. */
@@ -336,6 +337,25 @@ export const ZOO = {
   ...rect(263, 459, 650, 834),
   gate: { x: 360, z: 675.5 },
 } as const;
+
+/**
+ * Out past the zoo: Clarence Saunders's Pink Palace, looking back down the street at the city, and
+ * the Memphis Botanic Garden behind it.
+ */
+export const PALACE = { ...rect(463, 599, 650, 742), cx: 535 } as const;
+export const PALACE_DOOR = { x: 535, z: 703.6 };
+export const GARDEN = { ...rect(463, 599, 742, 850), cx: 535, pond: { x: 535, z: 821 } } as const;
+/** The Overton Park Shell, across the street from the zoo. */
+export const SHELL = { ...lot(8, 8), cx: 390, stageZ: 617, w: 17, top: 1.25 } as const;
+/** Shelby Farms: the bison range up by the river side, Hyde Lake below it. */
+const FARM = lot(9, 5);
+export const SHELBY = {
+  ...FARM,
+  cx: (FARM.minX + FARM.maxX) / 2,
+  range: rect(FARM.minX + 2, FARM.maxX - 2, FARM.minZ + 2, FARM.minZ + 35),
+  wheel: { x: FARM.maxX - 14, z: FARM.maxZ - 6.5 },
+} as const;
+export const HYDE = { x: SHELBY.cx, z: FARM.minZ + 88, rx: 33, rz: 27 } as const;
 
 /** Beale Street Landing, at the foot of Beale on the river, with a riverboat tied up beside it. */
 // South of the MEMPHIS letters and the bait shop at the foot of Beale, so the sign stands clear;
@@ -826,6 +846,38 @@ export const POIS: Poi[] = [
     arrive: { x: ZOO.gate.x, z: 651.5, heading: 0 },
   },
   {
+    id: "palace",
+    name: "Pink Palace",
+    x: PALACE_DOOR.x,
+    z: PALACE_DOOR.z,
+    color: "#f2a0ac",
+    arrive: { x: PALACE.cx, z: 654, heading: 0 },
+  },
+  {
+    id: "garden",
+    name: "Memphis Botanic Garden",
+    x: GARDEN.cx,
+    z: 752,
+    color: "#7ad06a",
+    arrive: { x: GARDEN.cx, z: 740.5, heading: 0 },
+  },
+  {
+    id: "shell",
+    name: "Overton Park Shell",
+    x: SHELL.cx,
+    z: SHELL.stageZ - 8,
+    color: "#f0d8a0",
+    arrive: { x: SHELL.cx, z: SHELL.minZ + 3, heading: 0 },
+  },
+  {
+    id: "shelby",
+    name: "Shelby Farms Park",
+    x: SHELBY.cx,
+    z: SHELBY.minZ + 39,
+    color: "#8ac46a",
+    arrive: { x: SHELBY.cx, z: SHELBY.minZ + 45, heading: 0 },
+  },
+  {
     id: "landing",
     name: "Beale Street Landing",
     x: LANDING.x,
@@ -922,6 +974,10 @@ export function districtAt(x: number, z: number) {
   if (inRect(WATERPARK.lot, x, z, 2)) return "Adventure River";
   if (x < STREETS_X[1] && z > STREETS_Z[5] - 8 && z < STREETS_Z[6]) return "Soulsville";
   if (x > STREETS_X[10] + 4 && z > STREETS_Z[5] - 6 && z < STREETS_Z[6]) return "St. Jude";
+  if (inRect(PALACE, x, z)) return "Pink Palace";
+  if (inRect(GARDEN, x, z)) return "Memphis Botanic Garden";
+  if (inRect(SHELL, x, z, 1)) return "Overton Park";
+  if (inRect(SHELBY, x, z, 1)) return "Shelby Farms";
   if (inRect(ZOO, x, z, 1)) return "Memphis Zoo · Overton Park";
   if (inRect(FAIR, x, z, 1)) return x < 40 ? "Libertyland" : "Mid-South Fair";
   if (z > STREETS_Z[8] + ROAD_HALF && x < STREETS_X[3]) return "Mt. Moriah";

@@ -113,6 +113,7 @@ export type Kind =
   | "polar"
   | "grizzly"
   | "elk"
+  | "bison"
   | "wolf"
   | "sealion";
 
@@ -388,6 +389,24 @@ const MAKE: Record<Kind, () => Species> = {
     ),
   polar: () => bear(0xf1ead8, 0xe6dcc4, -0.06),
   grizzly: () => bear(0x6a5240, 0x9a8468, 0.16),
+  bison: () => {
+    const shag: Col = (x, y, z) => { const n = Math.sin(x * 61 + y * 43) * Math.sin(z * 71 + y * 29) > 0.1; return z > 0.3 ? (n ? 0x342014 : 0x3a2518) : z > 0 ? (n ? 0x4a301e : 0x523622) : n ? 0x62422a : 0x684830; };
+    return quad(
+      {
+        back: 1.5, len: 1.12, wide: 0.42, deep: 0.5, poll: [1.42, 1.12, 0.36], head: [0.31, 0.28, 0.24, 0.15], leg: 0.13, foot: 1, coat: shag, legs: 0x2e1c12, shoulder: 1.16, nose: 0x0e0a08,
+        extra: [
+          // The hump over the shoulders, the beard, and the pantaloons.
+          skin(loft([[-0.75, 1.3, 0.26, 0.2], [-0.2, 1.36, 0.36, 0.34], [0.3, 1.42, 0.42, 0.45], [0.72, 1.42, 0.43, 0.5], [1.1, 1.3, 0.36, 0.42], [1.4, 1.2, 0.27, 0.3]], 14, 4), shag),
+          skin(new THREE.ConeGeometry(0.17, 0.5, 8).rotateX(Math.PI).translate(0, 0.62, 1.62), 0x24150d),
+          skin(ball(0.3, 0, 1.36, 1.42, 1, 0.75, 0.9), 0x2a1a10),
+          ...[-1, 1].map((s) => skin(ball(0.2, s * 0.26, 0.78, 0.72, 0.8, 1.3, 1), 0x2e1c12)),
+          ...points(0.05, 0.26, 0.33, 1.42, 1.44, 0x1a1410),
+          tail([[-1.14, 1.3, 0.045, 0.045], [-1.24, 0.95, 0.03, 0.03], [-1.24, 0.72, 0.06, 0.06]], 0x3b2618),
+        ],
+      },
+      0.55,
+    );
+  },
   elk: () => {
     const antlers = [-1, 1].flatMap((s) => {
       const bar = [[1.0, 1.95, 0.1], [0.72, 2.35, 0.34], [0.4, 2.75, 0.5], [0.3, 3.05, 0.46]] as const;
