@@ -41,7 +41,7 @@ def fit(f, rider):
     if f == "starter":
         walk = {v: tee_walk(v) for v in ("front", "back", "left")}
         cap = stand(f"{FITS}/tour_red/right.webp")
-        walk["right"] = [facing_right(g, cap) for g in walk["left"]]
+        walk["right"] = [facing_right(g, cap) for g in tee_walk("left", True)]
         ride = {"front": tee_ride("front"), "back": tee_ride("back"), "left": pedal(rider)}
         ride["right"] = [facing_right(g, cap, 0.55) for g in ride["left"]]
     else:

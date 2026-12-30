@@ -13,7 +13,36 @@ PAD_X, PAD_Y = 60, 14
 FRAMES = 8
 
 
-def stand(path, flip=False):
+SLICED = ("blue_901", "claw", "doll", "nightmare")  # the edge of the sheet cut the brim and the toe off, facing right
+
+
+def unsliced(c, other, flip):
+    """
+    Puts back the tip of the brim and of the shoe that the edge of the sheet cut away, from the
+    same fit drawn facing the other way (`other`, already turned round). Head and feet are lined up
+    each on its own, since the two drawings do not stand quite alike.
+    """
+    if flip:
+        c, other = c[:, ::-1].copy(), other[:, ::-1].copy()
+    edge = np.nonzero((c[..., 3] > 0.5).any(0))[0].max()
+    flat = lambda i: (i[..., :3] + 0.5 * (1 - i[..., 3:])).astype(np.float32)
+    for y0, y1, reach in ((PAD_Y, PAD_Y + int(H * 0.17), 90), (PAD_Y + int(H * 0.88), PAD_Y + H + 5, 60)):
+        look = flat(c)[y0:y1, edge - reach : edge - 3]
+        pad = 14
+        field = cv2.copyMakeBorder(flat(other), pad, pad, 0, 0, cv2.BORDER_CONSTANT, value=(0.5, 0.5, 0.5))
+        x0 = edge - reach - 45
+        field = field[y0 : y1 + 2 * pad, x0 : x0 + reach + 90]
+        fit = cv2.matchTemplate(field, look, cv2.TM_SQDIFF)
+        _, _, (mx, my), _ = cv2.minMaxLoc(fit)
+        dx, dy = (edge - reach) - (x0 + mx), pad - my
+        moved = cv2.warpAffine(other, np.float32([[1, 0, dx], [0, 1, dy]]), (c.shape[1], c.shape[0]), flags=cv2.INTER_LINEAR)
+        w = np.zeros(c.shape[:2], np.float32)
+        w[y0 if y0 > 99 else 0 : y1] = step(edge - 12, edge - 5, np.arange(c.shape[1], dtype=np.float32))
+        c = c * (1 - w[..., None]) + moved * w[..., None]
+    return c[:, ::-1].copy() if flip else c
+
+
+def stand(path, flip=False, whole_edge=True):
     """The standing drawing at working size on the canvas every frame uses. The bottom row is the ground."""
     i = load(path)
     ragged = path.split("/")[-2] in RAGGED
@@ -31,6 +60,10 @@ def stand(path, flip=False):
     x = (W - w) // 2
     top = PAD_Y + 4 * ragged
     c[top : top + h, x : x + w] = i[: c.shape[0] - top]
+    if whole_edge and path.endswith("/right.webp") and path.split("/")[-2] in SLICED:
+        c = unsliced(c, stand(path.replace("/right.", "/left."), not flip, False), flip)
+    if not whole_edge:
+        return c
     if "blue_901" in path:
         if path.endswith("/front.webp"):
             c[535:588, :112] = 0  # the toe of the next drawing on the sheet
