@@ -1,6 +1,6 @@
 import { ExternalLink } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import type { CinemaReply } from "@/routes/api/cinema";
+import type { FilmHud } from "../core/projector";
 import type { Game } from "../game";
 import { CHANNELS, FILMS, drawPoster, embedOf, type Film } from "../play/films";
 import { Sheet } from "./Menus";
@@ -14,22 +14,67 @@ function Poster({ f }: { f: Film }) {
   return <canvas ref={ref} width={300} height={450} className="block w-full rounded-lg" aria-hidden />;
 }
 
-/** The bill at the picture house: whole films in the game, and the free streamers a tab away. */
+const clock = (s: number) => {
+  const m = Math.floor(s / 60);
+  return `${m >= 60 ? `${Math.floor(m / 60)}:${String(m % 60).padStart(2, "0")}` : m}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+};
+
+/** Under the big screen while he watches: what is on, how far in, and the few things to do about it. */
+export function FilmBar({ game, film }: { game: Game; film: FilmHud }) {
+  const [, tick] = useState(0);
+  useEffect(() => {
+    const t = setInterval(() => tick((n) => n + 1), 500);
+    return () => clearInterval(t);
+  }, []);
+  const { at, of } = game.show.time;
+  const on = film.status === "showing";
+  const btn = "sr-chip !px-3 !py-2 !text-[11px] uppercase";
+  return (
+    <div data-film-bar className="pointer-events-auto absolute inset-x-0 bottom-3 z-20 mx-auto flex w-fit max-w-[96vw] flex-col items-center gap-2 rounded-2xl bg-black/70 px-4 py-2.5">
+      <div className="text-center text-sm font-extrabold text-white">
+        {film.title} <span className="ml-1 text-xs font-bold text-white/60">{on ? `${clock(at)} / ${clock(of)}` : "The film is on its way…"}</span>
+      </div>
+      <div className="flex flex-wrap justify-center gap-1.5">
+        {on && (
+          <>
+            <button className={btn} onClick={() => game.show.skip(-30)}>
+              Back 30s
+            </button>
+            <button data-film-pause className={btn} onClick={() => game.show.pause()}>
+              {film.paused ? "Play" : "Pause"}
+            </button>
+            <button className={btn} onClick={() => game.show.skip(30)}>
+              Ahead 30s
+            </button>
+          </>
+        )}
+        <button className={btn} onClick={() => game.open("cinema")}>
+          Pick another
+        </button>
+        <button data-film-up className={btn} onClick={() => game.leaveSeat()}>
+          Get up
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** The bill at the picture house: whole films on the big screen, and the free streamers a tab away. */
 export function PictureScreen({ game }: { game: Game }) {
-  const [film, setFilm] = useState<Film | null>(null);
+  // Only a film the big screen could not run is shown in here.
+  const [film, setFilm] = useState<Film | null>(() => game.show.failed);
   const [gone, setGone] = useState<string[]>([]);
   useEffect(() => {
     let live = true;
-    fetch("/api/cinema")
-      .then((r) => (r.ok ? (r.json() as Promise<CinemaReply>) : null))
-      .then((j) => live && j && setGone(j.gone))
-      .catch(() => undefined);
+    void game.show.lookUp().then((j) => live && j && setGone(j.gone));
     return () => {
       live = false;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   // The picture has the speakers while it is on.
   useEffect(() => {
+    game.show.failed = null;
     game.webPlay(!!film);
   }, [film, game]);
 
@@ -50,10 +95,10 @@ export function PictureScreen({ game }: { game: Game }) {
       </Sheet>
     );
   return (
-    <Sheet title="Now showing" sub="Whole movies, free to watch. Pick one and get comfortable." onClose={() => game.close()} wide>
+    <Sheet title="Now showing" sub="Whole movies, free, on the big screen. Pick one and get comfortable." onClose={() => game.close()} wide>
       <div data-films className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         {FILMS.filter((f) => !gone.includes(f.id)).map((f) => (
-          <button key={f.id} onClick={() => setFilm(f)} className="flex flex-col rounded-xl border border-white/10 bg-white/5 p-2 text-left hover:border-[#ffd23a]">
+          <button key={f.id} data-film-pick={f.id} onClick={() => game.runFilm(f)} className="flex flex-col rounded-xl border border-white/10 bg-white/5 p-2 text-left hover:border-[#ffd23a]">
             <Poster f={f} />
             <span className="mt-2 text-sm font-extrabold leading-tight text-white">{f.title}</span>
             <span className="text-[11px] font-bold text-[#ffd23a]">

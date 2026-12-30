@@ -16,7 +16,11 @@ export type CinemaRoom = Room & {
   seats: Spot[];
   screen: Spot;
   lobby: { x: number; z: number; fx: number; fz: number }[];
-  pulse(time: number): void;
+  /** Puts a film on the big screen, `shape` its width over its height. Null brings the slides back. */
+  run(tex: THREE.Texture | null, shape?: number): void;
+  /** The screen: how high its middle is, and how tall the picture. */
+  picture: { y: number; z: number; h: number; w: number };
+  pulse(time: number, dt: number): void;
 };
 
 /** One house of the picture show: a lobby with the popcorn on, and a big room with a big screen. */
@@ -158,6 +162,14 @@ export function buildCinemaRoom(): CinemaRoom {
   const film = new THREE.CanvasTexture(canvas);
   film.colorSpace = THREE.SRGBColorSpace;
   f.wall(16.6, 6.5, 0, 4.4, -Z + 0.27, new THREE.MeshBasicMaterial({ map: film, toneMapped: false }), ctx.flat);
+  // The film itself: a sheet just off the screen, cut to the shape of the picture.
+  const reelMat = new THREE.MeshBasicMaterial({ color: 0xe4e4e4, toneMapped: false });
+  const reel = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), reelMat);
+  reel.position.set(C.x, 4.2, C.z - Z + 0.3);
+  reel.visible = false;
+  group.add(reel);
+  const ambient = { sky: 0xffdcc0, ground: 0x4a2430, power: 1.15 };
+  let hush = 0;
   const folds = new THREE.CylinderGeometry(0.24, 0.27, H - 0.7, 10);
   for (const s of bays) for (let i = 0; i < 8; i++) f.add(folds, velvet, s * (8.6 + i * 0.44), H / 2 + 0.3, -Z + 0.7 + (i % 2) * 0.12);
   f.box(W, 1, 0.5, 0, H - 0.5, -Z + 0.75, velvet);
@@ -206,13 +218,14 @@ export function buildCinemaRoom(): CinemaRoom {
     spawn: { ...at(0, Z - 3), heading: Math.PI },
     exit: at(0, Z - 1),
     lights,
-    ambient: { sky: 0xffdcc0, ground: 0x4a2430, power: 1.15 },
+    ambient,
     boom: 5,
     seat: at(0, 1.4),
     snacks: { ...at(8.6, 12), keepX: C.x + 10.8, keepZ: C.z + 12.4 },
     posters,
     seats,
     screen: at(0, -Z),
+    picture: { y: 4.2, z: C.z - Z + 0.3, h: 6, w: 16.6 },
     lobby: [
       { ...at(-2, CUT + 1.7), fx: C.x - 2, fz: C.z + CUT },
       { ...at(2.2, CUT + 1.6), fx: C.x + 2.2, fz: C.z + CUT },
@@ -223,7 +236,31 @@ export function buildCinemaRoom(): CinemaRoom {
       { ...at(10, -3), fx: C.x, fz: C.z - Z },
       { ...at(-10, 0), fx: C.x, fz: C.z - Z },
     ],
-    pulse(time) {
+    run(tex, shape = 4 / 3) {
+      reel.visible = !!tex;
+      if (reelMat.map !== tex) {
+        reelMat.map = tex;
+        reelMat.needsUpdate = true;
+      }
+      const w = Math.min(16.6, 6 * shape);
+      reel.scale.set(w, w / shape, 1);
+      if (tex && shown !== -2) {
+        // Black round the picture, whatever its shape.
+        shown = -2;
+        g.fillStyle = "#050506";
+        g.fillRect(0, 0, 1024, 420);
+        film.needsUpdate = true;
+      }
+    },
+    pulse(time, dt) {
+      // The house lights go down for the film and come up after it.
+      hush += ((reel.visible ? 1 : 0) - hush) * Math.min(1, dt * 1.6);
+      ambient.power = 1.15 - hush * 0.8;
+      lights[2]!.intensity = 16 - hush * 14;
+      if (reel.visible) {
+        lights[1]!.intensity = 40 + Math.sin(time * 3.1) * 6 + Math.sin(time * 7.7) * 5;
+        return;
+      }
       const i = Math.floor(time / 7) % FILMS.length;
       if (i !== shown) {
         shown = i;

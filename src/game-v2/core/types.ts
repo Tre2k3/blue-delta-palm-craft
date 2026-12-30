@@ -1,6 +1,7 @@
 import type { BallHud } from "../play/streetball";
 import type { OutfitId } from "../assets/cast";
 import type { Design } from "../play/design";
+import type { FilmHud } from "./projector";
 import type { RadioHud } from "./radio";
 
 export type Facing = "front" | "back" | "left" | "right";
@@ -407,6 +408,8 @@ export type HudState = {
   designs: Design[];
   /** The car's radio, while he is in it. */
   radio: RadioHud | null;
+  /** What is running on the big screen, while he is in the picture house. */
+  film: FilmHud | null;
   outfits: OutfitId[];
   owned: string[];
   bait: number;

@@ -6507,6 +6507,76 @@ try {
   check(movies.length === 2 && movies.every((m) => m.inside === "cinema" && m.out === "street" && m.back), "both picture houses let him in and back out the same door", movies);
   await page.waitForSelector("[data-films] button");
   check((await page.locator("[data-films] button").count()) >= 6 && (await page.locator("[data-channel]").count()) === 2, "the bill has its films, with Tubi and Pluto a tab away");
+  // A film on the theater's own screen: a little reel is filmed here, and a second film has none that will run.
+  const reel = Buffer.from(
+    await page.evaluate(async () => {
+      const c = document.createElement("canvas");
+      c.width = 160;
+      c.height = 120;
+      const g = c.getContext("2d");
+      const rec = new MediaRecorder(c.captureStream(10), { mimeType: "video/webm" });
+      const got = [];
+      rec.ondataavailable = (e) => got.push(e.data);
+      const over = new Promise((r) => (rec.onstop = r));
+      rec.start();
+      for (let i = 0; i < 25; i++) {
+        g.fillStyle = `hsl(${i * 30},90%,50%)`;
+        g.fillRect(0, 0, 160, 120);
+        await new Promise((r) => setTimeout(r, 100));
+      }
+      rec.stop();
+      await over;
+      return Array.from(new Uint8Array(await new Blob(got).arrayBuffer()));
+    }),
+  );
+  await page.route("**/api/cinema", (r) => r.fulfill({ json: { ok: true, showing: [], gone: [], reels: { hi_de_ho: ["/smoke-reel-dead.webm", "/smoke-reel.webm"], killer_diller: ["/smoke-reel-dead.webm"] } } }));
+  await page.route("https://archive.org/**", (r) => r.fulfill({ body: "player", contentType: "text/html" }));
+  await page.route("**/smoke-reel*", (r) => (r.request().url().includes("dead") ? r.fulfill({ status: 200, contentType: "video/webm", body: "no" }) : r.fulfill({ body: reel, contentType: "video/webm" })));
+  await page.evaluate(() => {
+    const g = window.__GAME__;
+    g.enter("cinema");
+    for (let i = 0; i < 60; i++) g.tick(1 / 30, false);
+    g.show.bill = g.show.asking = null;
+    g.open("cinema");
+  });
+  await page.click('[data-film-pick="hi_de_ho"]');
+  const ran = await page.waitForFunction(() => (window.__GAME__.tick(1 / 30, false), window.__GAME__.show.showing), undefined, { timeout: 15000 }).then(() => true, () => false);
+  await page.waitForSelector("[data-film-bar]");
+  const big = await page.evaluate(() => {
+    const g = window.__GAME__;
+    const run = (n) => {
+      for (let i = 0; i < n; i++) g.tick(1 / 30, false);
+    };
+    run(90);
+    const p = g.rooms.cinema.picture;
+    // All four corners of the picture are on this screen from his seat.
+    const w = p.h * g.show.shape;
+    const inside = [-1, 1].every((a) => [-1, 1].every((b) => {
+      const v = g.camera.position.clone().set(g.rooms.cinema.seat.x + (a * w) / 2, p.y + (b * p.h) / 2, p.z).project(g.camera);
+      return Math.abs(v.x) <= 1 && Math.abs(v.y) <= 1;
+    }));
+    const dark = g.rooms.cinema.ambient.power < 0.6;
+    g.leaveSeat();
+    run(5);
+    const on = g.show.showing && !g.show.watching && g.mode === "walk";
+    g.leave(0, -150, 0);
+    run(60);
+    const over = g.show.film === null && g.place === "street";
+    g.enter("cinema");
+    run(60);
+    g.open("cinema");
+    return { inside, dark, on, over };
+  });
+  await page.click('[data-film-pick="killer_diller"]');
+  const other = await page.waitForSelector("iframe[data-film]", { timeout: 15000 }).then((f) => f.getAttribute("src"), () => null);
+  check(ran && big.inside && big.dark && big.on && big.over, "a film runs on the theater's own screen, all of it in view, and goes on while he walks about", { ran, ...big });
+  check(/killer_diller/.test(other ?? ""), "a film the big screen cannot run plays in the Archive's player", other);
+  await page.evaluate(() => {
+    const g = window.__GAME__;
+    g.close();
+    g.leave(g.city.anchors.hqDoor.x, g.city.anchors.hqDoor.z + 2, 0);
+    for (let i = 0; i < 60; i++) g.tick(1 / 30, false);
+  });
 
   // The radio, with a station that answers and one that does not.
   const wav = Buffer.alloc(44 + 16000 * 4);

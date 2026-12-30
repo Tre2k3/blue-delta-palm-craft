@@ -317,6 +317,11 @@ export class Sound {
     return this.hushed ? 0 : this.volume * (this.ducked ? 0.35 : 1);
   }
 
+  /** The film's own sound: under a menu it drops back, and nothing else touches it. */
+  get filmLevel() {
+    return this.volume * (this.ducked ? 0.35 : 1);
+  }
+
   /** Duck everything when the tab is paused or a menu is up. */
   duck(on: boolean) {
     this.ducked = on;

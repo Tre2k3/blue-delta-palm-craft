@@ -2,7 +2,7 @@ import type { Product } from "./catalog";
 import { amountPatch, orderBody, quote } from "./pricing";
 
 /**
- * PayPal checkout for SackReligious clothing, paid straight to Mikey's PayPal. Only the HQ's
+ * PayPal checkout for SackReligious clothing, paid to the same PayPal app as the 10letters store. Only the HQ's
  * clothing uses it: ad spots and partner packages are booked another way.
  *
  * The client ID is the public half of a PayPal app: it is meant to sit in the page. The
@@ -10,7 +10,7 @@ import { amountPatch, orderBody, quote } from "./pricing";
  */
 export const PAYPAL_CLIENT_ID =
   (import.meta.env.VITE_PAYPAL_CLIENT_ID as string | undefined) ||
-  "BAA9YvQmgWEoJZ_YgafMmFTW723Dy06Fwwi6XcE4fKcgFUM3wFLkDkX4eHHESfRH7_8Q7C9eVSmCBi6z";
+  "BAACc5IQQHZZE52h-bG96sTtsA9QAHDLTYbVjkLR6auz6qaIljQgnKEJ83nUGxO93VIvffs3mL4Z-4MR6g";
 
 type Address = { state?: string; countryCode?: string; city?: string; postalCode?: string };
 type OrderActions = {

@@ -388,6 +388,8 @@ const _shade = new THREE.Color();
 
 /** The courts a game can be picked up on. "moriah" is the north court at Halle. */
 import { Paths } from "./world/paths";
+import type { Film } from "./play/films";
+import { Projector } from "./core/projector";
 import { CarRadio } from "./core/radio";
 import { cleanDesign, FIRST_DESIGN, MAX_DESIGNS, type Design } from "./play/design";
 import { buildCinemaRoom, type CinemaRoom } from "./world/cinema";
@@ -398,6 +400,14 @@ export class Game {
   readonly input = new Input();
   readonly sound = new Sound();
   readonly radio = new CarRadio(() => this.push());
+  /** The film on the big screen at the picture house. */
+  readonly show = new Projector(
+    () => {
+      this.rooms.cinema.run(this.show.tex, this.show.shape);
+      this.push();
+    },
+    () => this.open("cinema"),
+  );
   /** Benji again, on the far side of the dress-up room's glass. */
   private twin!: Card;
   /** What he has on in the dress-up room that is not his yet. */
@@ -2075,7 +2085,7 @@ export class Game {
       const d = sitePoint(site, CINEMA_DOORS[this.house].lx, CINEMA_DOORS[this.house].lz + 2.4);
       this.leave(d.x, d.z, siteFrame(site).yaw);
     });
-    this.spot("cinema", cine.seat.x, cine.seat.z, 2.4, "Take a seat and pick a movie", () => this.open("cinema"));
+    this.spot("cinema", cine.seat.x, cine.seat.z, 2.4, () => (this.show.film ? "Take a seat and watch" : "Take a seat and pick a movie"), () => (this.show.film ? this.show.sit(true) : this.open("cinema")));
     for (const p of cine.posters) this.spot("cinema", p.x, p.z, 1.9, "See what's showing", () => this.open("cinema"));
     this.spot("cinema", cine.snacks.x, cine.snacks.z, 2, "Popcorn and a cold drink · $6", () => {
       if (!this.spend(6)) return;
@@ -2935,6 +2945,48 @@ export class Game {
     this.sound.hush(on);
   }
 
+  /** He picks a film: into a seat, lights down, and it runs on the big screen. */
+  runFilm(f: Film) {
+    this.close();
+    const { seat } = this.rooms.cinema;
+    this.pos.x = seat.x;
+    this.pos.z = seat.z;
+    this.heading = this.camYaw = Math.PI;
+    this.vel.x = this.vel.z = 0;
+    this.benji.speed = 0;
+    this.show.start(f);
+  }
+
+  /** Up out of the seat. The film goes on behind him. */
+  leaveSeat() {
+    this.show.sit(false);
+    this.chase(0, true);
+  }
+
+  /** From his seat: the whole picture, as big as this screen can show it. */
+  private seatCam(dt: number) {
+    const p = this.rooms.cinema.picture;
+    const film = this.show.showing;
+    const w = film ? Math.min(p.w, p.h * this.show.shape) : p.w * 0.72;
+    const h = film ? w / this.show.shape : p.h;
+    const { aspect } = this.camera;
+    const fov = 46;
+    const k = Math.tan((fov * Math.PI) / 360);
+    // Far enough back for the picture and a little of the room round it, but still in the house.
+    const far = Math.min(22, Math.max((h * 0.66) / k, (w * 0.52) / (k * aspect)));
+    const tall = Math.max(h * 0.66, (w * 0.52) / aspect);
+    const open = (Math.atan(tall / far) * 360) / Math.PI;
+    _v.set(this.rooms.cinema.seat.x, p.y - 0.45, p.z + far);
+    const near = this.camera.position.distanceTo(_v) < 14 && dt > 0;
+    if (near) this.camera.position.lerp(_v, damp(2.6, dt));
+    else this.camera.position.copy(_v);
+    this.camera.lookAt(this.rooms.cinema.seat.x, p.y - 0.45, p.z);
+    if (Math.abs(this.camera.fov - open) > 0.05) {
+      this.camera.fov = near ? this.camera.fov + (open - this.camera.fov) * damp(3, dt) : open;
+      this.camera.updateProjectionMatrix();
+    }
+  }
+
   /** Take a seat for Tinyy's sets. The show has the screen, the speakers and the pad until he leaves. */
   seeTinyy() {
     const first = !this.save.flags.sawTinyy;
@@ -3027,6 +3079,10 @@ export class Game {
   setPlace(place: Place) {
     for (const r of Object.values(this.rooms)) r.group.visible = false;
     if (place !== "hq") this.untry();
+    if (place !== "cinema" && this.show.film) {
+      this.show.stop();
+      this.rooms.cinema.run(null);
+    }
     this.place = place;
     this.room = place === "street" ? null : this.rooms[place];
     if (this.room) this.room.group.visible = true;
@@ -4931,6 +4987,16 @@ export class Game {
 
   private updateWalk(dt: number) {
     const m = this.input.move();
+    if (this.show.watching && this.place === "cinema") {
+      if (Math.hypot(m.x, m.y) < 0.3 && !this.afterFade) {
+        this.input.takeLook();
+        this.benji.speed = 0;
+        if (this.input.hit("interact")) return this.open("cinema");
+        return this.seatCam(dt);
+      }
+      // Up out of the seat: the film goes on behind him.
+      this.leaveSeat();
+    }
     const talking = this.fadeTo > 0;
     const run = this.input.down("run");
     const inside = !!this.room;
@@ -5354,7 +5420,8 @@ export class Game {
     }
     // The car radio: only in the car, and only while the car is his to drive.
     this.radio.update(this.mode === "drive", this.sound.musicOn ? this.sound.stationLevel : 0);
-    this.sound.tuner(this.radio.on);
+    this.show.update(this.sound.filmLevel, this.overlay !== null && this.overlay !== "cinema");
+    this.sound.tuner(this.radio.on || this.show.showing);
     // Friends keep moving whatever is open on this screen.
     this.crew.update(dt);
     this.account.update(dt);
@@ -5383,7 +5450,7 @@ export class Game {
       }
       if (this.place === "pyramid") this.rooms.pyramid.pulse(this.time, dt);
       if (this.place === "palace") this.rooms.palace.pulse(this.time, dt);
-      if (this.place === "cinema") this.rooms.cinema.pulse(this.time);
+      if (this.place === "cinema") this.rooms.cinema.pulse(this.time, dt);
       if (this.place === "hq") this.reflect(dt, cam);
       if (this.place === "mall") {
         this.iceCrowd.update(dt, cam, this.tint);
@@ -5830,6 +5897,7 @@ export class Game {
       trying: this.trying,
       designs: [...s.designs],
       radio: this.mode === "drive" ? this.radio.hud() : null,
+      film: this.show.hud(),
       outfits: [...s.outfits],
       owned: [...s.owned],
       bait: s.bait,
@@ -5908,6 +5976,7 @@ export class Game {
     }
     this.persist();
     this.radio.dispose();
+    this.show.stop();
     this.crew.shutdown();
     this.input.dispose();
     this.sound.dispose();

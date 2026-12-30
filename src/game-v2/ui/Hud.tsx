@@ -10,7 +10,7 @@ import type { Game } from "../game";
 import { Arcade } from "./Arcade";
 import { Album, CourtMenu, CrewScreen, FoodMenu, Garage, MapScreen, Pause, Prizes, ResultsCard, Shop, Title, VideoScreen, Wardrobe } from "./Menus";
 import { LabScreen } from "./Lab";
-import { PictureScreen } from "./Picture";
+import { FilmBar, PictureScreen } from "./Picture";
 import { RadioScreen } from "./Radio";
 import { AccountScreen } from "./Account";
 import { PartnersScreen } from "./Partners";
@@ -233,7 +233,8 @@ export function Hud({ game, hud }: { game: Game; hud: HudState }) {
   // Drag anywhere on the scene to look around.
   const drag = useRef<{ id: number; x: number; y: number } | null>(null);
   const title = hud.mode === "title";
-  const playing = !title && !hud.overlay && !hud.cinema;
+  const watching = !!hud.film?.watching;
+  const playing = !title && !hud.overlay && !hud.cinema && !watching;
   const activity = hud.hoops || hud.ball || hud.bowl || hud.fish || hud.race || hud.laser || hud.bounce || hud.pit || hud.whack || hud.machine;
   const showMeter = !!hud.hoops || hud.bowl?.phase === "power" || hud.fish?.phase === "charge" || !!hud.bounce || !!hud.machine?.meter;
   const call = hud.hoops?.call || hud.ball?.call || hud.bowl?.call || hud.fish?.call || hud.race?.call || hud.laser?.call || hud.bounce?.call || hud.pit?.call || hud.whack?.call || hud.machine?.call || "";
@@ -531,6 +532,7 @@ export function Hud({ game, hud }: { game: Game; hud: HudState }) {
         </>
       )}
 
+      {hud.film && watching && !hud.overlay && <FilmBar game={game} film={hud.film} />}
       {hud.cinema && <Cinema card={hud.cinema} touch={touch} pad={hud.pad} />}
       <Party game={game} />
       {title && <Title game={game} hud={hud} />}
