@@ -1,7 +1,6 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { photo } from "../gfx/photo";
-import { tex } from "../gfx/tex";
 
 /**
  * What the two groceries share, outside and in: their signs, and the baskets and carts people
@@ -12,49 +11,9 @@ import { tex } from "../gfx/tex";
 export const BADGE = 1024 / 860;
 export const seesselsBadge = () => photo("seessels-logo", { repeat: false, fill: "#ffffff", aniso: 8 });
 
-/** The white star running ahead of BIG STAR in fat slanted capitals, cut out on clear. 4 by 1. */
-export const bigStarSign = (() => {
-  let t: THREE.CanvasTexture | null = null;
-  return () =>
-    (t ??= tex(
-      1280,
-      320,
-      (g, w, h) => {
-        g.clearRect(0, 0, w, h);
-        g.fillStyle = "#ffffff";
-        // The star leans the way it is going, one arm stretched out in front of the letters.
-        g.save();
-        g.translate(170, h / 2 + 14);
-        g.transform(1, 0, -0.16, 1, 0, 0);
-        g.beginPath();
-        for (let i = 0; i < 10; i++) {
-          const a = -Math.PI / 2 + (i * Math.PI) / 5;
-          const r = i % 2 ? 62 : i === 2 ? 172 : 150;
-          g.lineTo(Math.cos(a) * r, Math.sin(a) * r);
-        }
-        g.closePath();
-        g.fill();
-        g.restore();
-        g.save();
-        g.transform(1, 0, -0.2, 1, 0, 0);
-        g.textBaseline = "middle";
-        g.lineJoin = "round";
-        g.strokeStyle = "#ffffff";
-        g.lineWidth = 12;
-        let px = 230;
-        const font = () => (g.font = `900 ${px}px "Arial Black", "Archivo Black", Arial, Helvetica, sans-serif`);
-        font();
-        while (g.measureText("BIG STAR").width > w - 380) {
-          px -= 4;
-          font();
-        }
-        g.fillText("BIG STAR", 350, h / 2 + 26);
-        g.strokeText("BIG STAR", 350, h / 2 + 26);
-        g.restore();
-      },
-      { repeat: false, aniso: 8 },
-    ));
-})();
+/** The white star leaning into BIG STAR, letter for letter as it stood on the store. */
+export const STAR = 1400 / 360;
+export const bigStarSign = () => photo("bigstar-logo", { repeat: false, fill: "#0f62a4", aniso: 8 });
 
 const bar = (w: number, h: number, d: number, x: number, y: number, z: number) => new THREE.BoxGeometry(w, h, d).translate(x, y, z);
 let basket: THREE.BufferGeometry | null = null;

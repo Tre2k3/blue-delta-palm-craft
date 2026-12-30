@@ -3,7 +3,7 @@ import { rng } from "../core/util";
 import { brickTex, paintMat, tex } from "../gfx/tex";
 import { lotSurface } from "./buildings";
 import { Frame, MAT, bush, emissiveMat, neon, poolMat, std, storefront, tiledBox, tree, type BuildCtx } from "./kit";
-import { BADGE, bigStarSign, cartGeo, seesselsBadge } from "./groceries";
+import { BADGE, STAR, bigStarSign, cartGeo, seesselsBadge } from "./groceries";
 import { dressDeck, towerFront } from "./ascend";
 import { DECKS, CURB, SITES, TOWER_YARD, siteFrame, type Rect, type Site } from "./map";
 
@@ -26,6 +26,14 @@ export function frameOf(ctx: BuildCtx, s: Site) {
 export function lit(ctx: BuildCtx, map: THREE.Texture, lo = 0.88, hi = 1.35, cut = false) {
   const m = new THREE.MeshBasicMaterial({ map, toneMapped: false, alphaTest: cut ? 0.5 : 0, side: cut ? THREE.DoubleSide : THREE.FrontSide });
   ctx.glow.basic(m, lo, hi);
+  return m;
+}
+
+/** A picture of a sign with soft edges, laid on its wall. */
+function decal(ctx: BuildCtx, map: THREE.Texture) {
+  const m = lit(ctx, map, 0.96, 1);
+  m.transparent = true;
+  m.depthWrite = false;
   return m;
 }
 
@@ -624,7 +632,7 @@ export function seessels(ctx: BuildCtx, L: Rect) {
   f.box(56.2, 0.2, 0.6, 0, Y0 + 7.5, z1 + 0.28, green);
   f.box(13, 8, 0.9, 0, Y0 + 8.2, z1 + 0.45, cream);
   f.box(13.4, 0.3, 1.1, 0, Y0 + 12.3, z1 + 0.5, green);
-  f.wall(BADGE * 7.3, 7.3, 0, Y0 + 8.3, z1 + 0.94, lit(ctx, seesselsBadge(), 0.86, 0.96, true), ctx.flat);
+  f.wall(BADGE * 7.3, 7.3, 0, Y0 + 8.3, z1 + 0.94, decal(ctx, seesselsBadge()), ctx.flat);
   for (const [text, x] of [["WORLD CLASS FOOD", -17.3], ["HOMETOWN PRICES", 17.3]] as const) {
     const line = lit(ctx, letters((g, w, H) => {
       g.textAlign = "center";
@@ -706,7 +714,7 @@ export function bigStar(ctx: BuildCtx, L: Rect) {
   f.box(27.5, 0.1, out + 0.3, 0, Y0 + 4.32, front + (out + 0.2) / 2, std(0xc9a98a, 0.7));
   f.box(26, 0.05, out - 0.3, 0, Y0 + 4, front + out / 2, emissiveMat(ctx, 0xfff4e0, 0.3, 2.2));
   const lean = Math.atan2(out - 0.06, tall);
-  f.add(new THREE.PlaneGeometry(17.2, 4.3), lit(ctx, bigStarSign(), 0.96, 1.2, true), 0, Y0 + 5 + tall / 2 + 0.05, front + (out + 0.06) / 2 + 0.05, ctx.flat, 0, -lean);
+  f.add(new THREE.PlaneGeometry(STAR * 4.3, 4.3), decal(ctx, bigStarSign()), -0.7, Y0 + 5 + tall / 2 + 0.05, front + (out + 0.06) / 2 + 0.05, ctx.flat, 0, -lean);
   // The wings.
   const panes = std(0xffffff, 0.35).clone();
   panes.map = tex(256, 128, (g, w, h) => {

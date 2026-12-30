@@ -3,7 +3,7 @@ import type { Solid } from "../core/types";
 import { tex } from "../gfx/tex";
 import { SHOPS, type ShopDef, type ShopId, type Ware } from "../play/shops";
 import { Frame, MAT, YAW, emissiveMat, makeCtx, neon, sign, std } from "./kit";
-import { BADGE, bigStarSign, cartGeo, basketGeo, seesselsBadge } from "./groceries";
+import { BADGE, STAR, bigStarSign, cartGeo, basketGeo, seesselsBadge } from "./groceries";
 import { ROOM } from "./map";
 import { finish, light, shell, type Room } from "./rooms";
 
@@ -638,9 +638,9 @@ function build(def: ShopDef): ShopInside {
     } else {
       const star = new THREE.MeshBasicMaterial({ map: bigStarSign(), alphaTest: 0.5, toneMapped: false });
       back.box(6.4, 1.7, 0.1, 0, 4.3, 0.1, trim);
-      back.wall(6, 1.5, 0, 4.3, 0.17, star, ctx.flat);
+      back.wall(STAR * 1.5, 1.5, 0, 4.3, 0.17, star, ctx.flat);
       front.box(6.4, 1.7, 0.1, 0, 4.3, 0.1, trim);
-      front.wall(6, 1.5, 0, 4.3, 0.17, star, ctx.flat);
+      front.wall(STAR * 1.5, 1.5, 0, 4.3, 0.17, star, ctx.flat);
     }
     // The stories, in the front corners.
     const nearFront = west.wz(1, 0) > C.z ? 1 : -1;
