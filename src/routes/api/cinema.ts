@@ -42,7 +42,7 @@ async function threads(url: string): Promise<{ at: string | null; said: string }
     const open = r.headers.get("access-control-allow-origin");
     const kind = r.headers.get("content-type") ?? "";
     const good = r.ok && r.url.startsWith("https:") && /^video\//i.test(kind) && (open === "*" || open === HOME);
-    return { at: good ? r.url : null, said: `${r.status} ${kind} allow=${open} ${new URL(r.url).host}` };
+    return { at: good ? r.url : null, said: `${r.status} ${r.headers.get("content-range") ?? "whole"} ${kind} allow=${open} ${new URL(r.url).host}` };
   } catch (e) {
     return { at: null, said: e instanceof Error ? e.name : "error" };
   } finally {
@@ -79,7 +79,7 @@ export const Route = createFileRoute("/api/cinema")({
           const showing = FILMS.filter((_, i) => all[i]!.up === true).map((f) => f.id);
           const gone = FILMS.filter((_, i) => all[i]!.up === false).map((f) => f.id);
           const reels = Object.fromEntries(FILMS.flatMap((f, i) => (all[i]!.reels.length ? [[f.id, all[i]!.reels]] : [])));
-          const tried = Object.fromEntries(FILMS.flatMap((f, i) => (all[i]!.reels.length ? [] : [[f.id, all[i]!.tried]])));
+          const tried = Object.fromEntries(FILMS.map((f, i) => [f.id, all[i]!.tried]));
           const sure = all.every((a) => a.up === false || a.reels.length > 0);
           kept = { until: Date.now() + (sure ? GOOD_FOR : BAD_FOR), sure, value: { ok: showing.length > 0, showing, gone, reels, tried } };
         }
