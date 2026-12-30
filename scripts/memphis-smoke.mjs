@@ -1892,6 +1892,12 @@ try {
     run(4);
     const offered = g.someone()?.key === key;
     g.parted.set(key, 0);
+    // He is offered whoever is nearest, and the city walks past: look beyond anyone passing closer.
+    const passing = [];
+    for (let who = g.someone(); who && who.key !== key && passing.length < 9; who = g.someone()) {
+      passing.push(who.key);
+      g.parted.set(who.key, g.time + 1);
+    }
     const again = g.someone()?.key === key;
     const D = g.doings;
     const chat = D.scenes.find((q) => q.folk.length === 3 && q.folk[0].doing === "chat");
@@ -1906,7 +1912,7 @@ try {
       else if (quiet) back = true;
     }
     g.dialogue.length = 0;
-    return { said, offered, again, parted: +parted.toFixed(1), quiet: Math.round(quiet / 30), back };
+    return { said, offered, again, passing, parted: +parted.toFixed(1), quiet: Math.round(quiet / 30), back };
   });
   check(byes.said.length === 4 && new Set(byes.said).size === 4 && !byes.offered && byes.again, "a talk with Benji ends: three lines, a goodbye, and they are left alone for a while", byes);
   check(byes.parted > 1 && byes.quiet > 5 && byes.back, "people stood talking say goodbye, wander off, and get together again later", byes);
