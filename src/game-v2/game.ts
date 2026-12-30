@@ -558,8 +558,8 @@ export class Game {
   /** Everyone indoors, by room, and the people on the street who have somewhere to be. */
   private troupes: Partial<Record<Exclude<Place, "street">, Troupe>> = {};
   private street!: Troupe;
-  /** Balls other people have sent down their lanes at the bowl. */
-  private laneBalls: { mesh: THREE.Mesh; z: number; end: number; live: boolean }[] = [];
+  /** Balls other people have sent down their lanes at the bowl, the pins at the end, which are down and how long since. */
+  private laneBalls: { mesh: THREE.Mesh; z: number; end: number; live: boolean; rack: THREE.Group; down: number[]; since: number }[] = [];
   /** The bike, the skateboard and the hoverboard. */
   rides!: Rides;
   readonly autopilot = new Autopilot();
@@ -960,6 +960,7 @@ export class Game {
     );
     this.populate();
     this.doings = new Doings(this.city.exterior, this.city.solids, this.stage.quality === "low");
+    this.doings.serve = (x, z, seconds) => void this.street.serveAt(x, z, seconds);
     this.people.citizens.settle(this.sky.part);
   }
 
@@ -1138,6 +1139,8 @@ export class Game {
     const bt = (this.troupes.bowl = new Troupe(bowl.group, bowl.solids, bowl.floorY + 0.03, 9));
     const pitch = LANE.width + LANE.gutter * 2 + 0.5;
     const ballGeo = new THREE.SphereGeometry(0.109, 16, 12);
+    const pinGeo = new THREE.CylinderGeometry(0.035, 0.057, 0.38, 8).translate(0, 0.19, 0);
+    const pinMat = new THREE.MeshStandardMaterial({ color: 0xf4f1ea, roughness: 0.3 });
     for (const [lane, color] of [
       [-1, 0xa3261c],
       [2, 0x1f4a8a],
@@ -1150,7 +1153,16 @@ export class Game {
       mesh.visible = false;
       mesh.position.set(lx, 0.19, B.z);
       bowl.group.add(mesh);
-      const ball = { mesh, z: 0, end: B.z + LANE.pinZ, live: false };
+      const rack = new THREE.Group();
+      rack.position.set(lx, 0, B.z + LANE.pinZ);
+      for (let r = 0; r < 4; r++)
+        for (let c = 0; c <= r; c++) {
+          const pin = new THREE.Mesh(pinGeo, pinMat);
+          pin.position.set((c - r / 2) * LANE.colX, 0.08, -r * LANE.rowZ);
+          rack.add(pin);
+        }
+      bowl.group.add(rack);
+      const ball = { mesh, z: 0, end: B.z + LANE.pinZ, live: false, rack, down: [] as number[], since: 99 };
       this.laneBalls.push(ball);
       const w = who();
       bt.roam(
@@ -1190,10 +1202,6 @@ export class Game {
     const offs = { catch: -13, velis: -1, brothers: 13 } as const;
     for (const id of ["catch", "velis", "brothers"] as const) {
       const wx = TRUCKS.x + offs[id] + 1.2;
-      lot.push(
-        at(wx - 1.2, TRUCKS.z - 3.5, wx, TRUCKS.z, "watch", { stay: [4, 8] }),
-        at(wx + 1.1, TRUCKS.z - 3.8, wx, TRUCKS.z, "watch", { stay: [4, 8] }),
-      );
       // Whoever runs the truck is in the window: Veli's, the two brothers, the Catch.
       // The crew stand on the truck floor, high enough that the order they hold out clears the counter.
       const crew: [{ art: { front: string }; height: number }, number, number][] =
@@ -1213,7 +1221,8 @@ export class Game {
           id,
         );
     }
-    for (const tx of [-14, -4, 6, 16])
+    // The two tables in the middle belong to the lunch rush: see Doings.lunch.
+    for (const tx of [-14, 16])
       lot.push(
         at(TRUCKS.x + tx - 1.75, TRUCKS.z - 9.5, TRUCKS.x + tx, TRUCKS.z - 9.5, "eat"),
         at(TRUCKS.x + tx + 1.75, TRUCKS.z - 9.5, TRUCKS.x + tx, TRUCKS.z - 9.5, "eat"),
@@ -1225,7 +1234,7 @@ export class Game {
     ] as const)
       lot.push(at(TRUCKS.x + vx, TRUCKS.z + vz, TRUCKS.x + 5.6, TRUCKS.z, "dance"));
     st.stops(lot);
-    for (let i = 0; i < (few ? 6 : 10); i++) {
+    for (let i = 0; i < (few ? 3 : 5); i++) {
       const w = who();
       st.roam(w.art, w.height, lot);
     }
@@ -5204,6 +5213,14 @@ export class Game {
       }
       if (this.place === "bowl") {
         for (const b of this.laneBalls) {
+          // Down they go; four seconds on, the sweep has been and a fresh rack comes down.
+          b.since += dt;
+          b.rack.children.forEach((p, i) => {
+            const fell = b.since < 4 ? (b.down[i] ?? 0) : 0;
+            p.rotation.x = fell ? -Math.min(1.5, b.since * 7) : 0;
+            p.rotation.z = fell ? -p.rotation.x * (fell - 1.5) : 0;
+            p.position.y = 0.08 + (b.since < 4 ? 0 : Math.max(0, 1 - (b.since - 4) * 1.2) * 1.3);
+          });
           if (!b.live) continue;
           b.z -= 7.6 * dt;
           b.mesh.visible = true;
@@ -5212,7 +5229,9 @@ export class Game {
           if (b.z < b.end) {
             b.live = false;
             b.mesh.visible = false;
-            this.sound.pins(5 + Math.floor(Math.random() * 6));
+            b.since = 0;
+            b.down = b.rack.children.map(() => (Math.random() < 0.78 ? 1 + Math.random() : 0));
+            this.sound.pins(b.down.filter((k) => k > 0).length);
           }
         }
       }

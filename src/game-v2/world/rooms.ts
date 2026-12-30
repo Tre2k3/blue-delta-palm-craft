@@ -797,8 +797,8 @@ export function buildBowlRoom(): BowlRoom {
     f.box(pitch - 0.1, 1.5, 0.3, lx, 2.3, LANE.pinZ - 0.4, std(0x120a24, 0.7));
     f.wall(pitch - 0.12, 1.46, lx, 2.3, LANE.pinZ - 0.24, laneShow(i + 2), ctx.flat);
     f.box(pitch - 0.1, 2, 0.2, lx, 0.8, LANE.pitEnd - 0.5, std(0x08060e, 0.9));
-    if (i !== 0) {
-      // Pins standing on the lanes you are not using.
+    if (i === -2 || i === 1) {
+      // Pins standing on the lanes nobody is using. The other two have theirs knocked down.
       const rows = [[0], [-0.5, 0.5], [-1, 0, 1], [-1.5, -0.5, 0.5, 1.5]];
       rows.forEach((row, r) => row.forEach((c) => f.add(new THREE.CylinderGeometry(0.035, 0.057, 0.38, 8), MAT.white(), lx + c * LANE.colX, 0.27, LANE.pinZ - r * LANE.rowZ)));
     }

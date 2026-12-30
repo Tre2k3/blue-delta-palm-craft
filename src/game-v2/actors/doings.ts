@@ -1,11 +1,11 @@
 import * as THREE from "three";
-import { BENCHED, EVERYONE, FANS, NEIGHBOURS, PEDS, RESIDENTS, SITTERS } from "../assets/cast";
+import { BENCHED, DINERS, EVERYONE, FANS, NEIGHBOURS, PEDS, RESIDENTS, SITTERS } from "../assets/cast";
 import type { Solid } from "../core/types";
 import { rng, wrapAngle } from "../core/util";
 import { FIT_CITY, bikeMesh, deckMesh, rideLift } from "../play/rides";
 import { skateHeight, skateLayout } from "../world/lost";
 import { COURT, FUN, GARDEN, HOME, HQ, HYDE, LANDMARKS, NEW_DAISY, PARK, PLAZA, RIVER_Z, SHELL, SKATE_PLAZA, TRUCKS, inRoad, slab, type Rect } from "../world/map";
-import { benchTalk } from "../play/smalltalk";
+import { LUNCH, LUNCH_TALK, benchTalk } from "../play/smalltalk";
 import { Card } from "./card";
 import { stepClear, type Moving, type Talker } from "./crowd";
 import { Speech } from "./speech";
@@ -168,6 +168,38 @@ function cord(r: number, color: number) {
   };
 }
 
+/** A lunch box standing open on the table, with three pieces in it that go one bite at a time. */
+function lunchBox(fish: boolean) {
+  const group = new THREE.Group();
+  const paper = std(0xfff8ea, 0.8);
+  const put = (geo: THREE.BufferGeometry, mat: THREE.Material, x: number, y: number, z: number, rx = 0) => {
+    const o = new THREE.Mesh(geo, mat);
+    o.position.set(x, y, z);
+    o.rotation.x = rx;
+    o.castShadow = true;
+    group.add(o);
+    return o;
+  };
+  put(new THREE.BoxGeometry(0.36, 0.06, 0.26), paper, 0, 0.03, 0);
+  put(new THREE.BoxGeometry(0.366, 0.018, 0.266), std(0xd13624, 0.7), 0, 0.03, 0);
+  // The lid is folded right back on the far side, clear of their faces.
+  put(new THREE.BoxGeometry(0.36, 0.02, 0.24), paper, 0, 0.02, -0.26, 0.06);
+  const golden = std(fish ? 0xebac43 : 0xb84c14, 0.7);
+  const pieces = [-1, 0, 1].map((k) => {
+    const o = put(new THREE.IcosahedronGeometry(0.055, 0), golden, k * 0.105, 0.075, k ? 0.03 : -0.03);
+    o.scale.z = 1.6;
+    return o;
+  });
+  group.visible = false;
+  return {
+    group,
+    set: (x: number, y: number, z: number, eaten: number) => {
+      group.position.set(x, y, z);
+      pieces.forEach((p, i) => (p.visible = i >= eaten));
+    },
+  };
+}
+
 export class Doings {
   private scenes: Scene[] = [];
   private all: Doer[] = [];
@@ -181,6 +213,10 @@ export class Doings {
   /** Their words, over the ones close enough to him to be overheard. */
   readonly speech = new Speech(2);
   private ear = { x: 0, z: 0 };
+  /** Asks whoever works the window at a point to hold an order out. The game wires this to the crews. */
+  serve: (x: number, z: number, seconds: number) => void = () => {};
+  /** The lunch rush, for the tests: who is where and what they are up to. */
+  lunchers: { name: string; phase: string; meals: number; person: Doer }[] = [];
 
   constructor(
     private parent: THREE.Object3D,
@@ -282,6 +318,7 @@ export class Doings {
     this.benched("court", COURT.cx - 4, COURT.cz + COURT.halfL + 4.4, 0);
     this.benched("beale", -50.5, 158, -Math.PI / 2);
     this.benched("food", TRUCKS.x + 6, TRUCKS.z - 14, Math.PI);
+    this.lunch();
     this.outside(NEW_DAISY.x - 2.2, NEW_DAISY.z + 4.6);
     // Street shows, and whoever is passing.
     this.show(LANDMARKS.tomLee.x - 16, LANDMARKS.tomLee.z + 2, 0, R.guitarPatch, [R.sundress, SITTERS[2]!, R.camo, R.bomber, d, R.cornrows, SITTERS[5]!, R.greenDress, a].slice(0, few ? 5 : 9), 0);
@@ -694,6 +731,167 @@ export class Doings {
         const to = -Math.PI / 2 + (Math.floor((t + i * 2.5) / 5) % 3 === 0 ? Math.PI : i ? -0.5 : 0.5);
         f.face = turnTo(f.face, to, _dt);
       });
+    });
+  }
+
+  /**
+   * The lunch rush. Four people walk up from the river, wait at a truck, order, take the box to a
+   * table, eat and talk across six turns, and walk back down to the water before they get hungry
+   * again. One at a time at a window, and Benji always goes first.
+   */
+  private lunch() {
+    type Phase = "off" | "come" | "wait" | "step" | "order" | "take" | "carry" | "sit" | "eat" | "go";
+    const T = TRUCKS;
+    const lines: number[][] = [[], [], []];
+    const meal = [0, 0];
+    const guests = LUNCH.map((g, i) => {
+      const side = i % 2 ? 1 : -1;
+      const at = T.x + [-11.8, 0.2, 14.2][g.window]!;
+      const table = T.x + (i < 2 ? -4 : 6);
+      const home = { x: T.x - 9 + i * 5.4, z: T.z - 21.5 };
+      const who = this.person(DINERS[i]!, "lunch", home.x, home.z, Math.PI);
+      const hand = at + (i === 1 ? -1 : 1) * 1;
+      const queue = { x: at + (i === 1 ? -1 : 1) * 2.1, z: T.z - 4.9 };
+      const gap = T.x + (i < 2 ? -9 : 11);
+      const seat = { x: table + side * 0.54, z: T.z - 8.72 };
+      const aisle = { x: table + side * 0.7, z: T.z - 7.7 };
+      return { ...g, i, side, at, table, home, who, hand, queue, gap, seat, aisle, phase: "off" as Phase, t: i * 2.2 + 1, path: [] as { x: number; z: number }[], step: 0, meals: 0, pace: [1.6, 1.35, 1.5, 1.25][i]! };
+    });
+    type Guest = (typeof guests)[number];
+    this.lunchers = guests.map((g) => ({
+      name: g.name,
+      get phase() {
+        return g.phase;
+      },
+      get meals() {
+        return g.meals;
+      },
+      person: g.who,
+    }));
+    const to = (g: Guest, phase: Phase, ...path: { x: number; z: number }[]) => {
+      g.phase = phase;
+      g.t = 0;
+      g.path = path;
+    };
+    const boxes = guests.map((g) => lunchBox(g.at < T.x - 5));
+    const near = (g: Guest) => Math.hypot(g.at - this.ear.x, T.z - 3 - this.ear.z) < 2.5;
+    const say = (text: string, x: number, z: number, high = 0) => {
+      if (Math.hypot(x - this.ear.x, z - this.ear.z) > 12) return;
+      after.push(() => this.speech.show(text, x, guests[0]!.who.card.group.position.y + high, z));
+    };
+    this.add(T.x, T.z - 9, guests.map((g) => g.who), (s) => {
+      for (const b of boxes) s.group.add(b.group);
+      return (dt) => {
+        for (const g of guests) {
+          const f = g.who;
+          const line = lines[g.window]!;
+          const busy = f.hail > 0;
+          f.speed = 0;
+          f.fixed = g.phase === "sit" || g.phase === "eat";
+          if (busy && !f.fixed) continue;
+          g.t += dt;
+          const next = g.path[0];
+          if (next) {
+            const dx = next.x - f.x;
+            const dz = next.z - f.z;
+            const d = Math.hypot(dx, dz);
+            f.speed = g.pace * (g.phase === "carry" ? 0.85 : 1);
+            const go = Math.min(d, f.speed * dt);
+            if (d > 1e-4) {
+              f.x += (dx / d) * go;
+              f.z += (dz / d) * go;
+              f.face = turnTo(f.face, Math.atan2(dx, dz), dt * 1.6);
+            }
+            g.step += go;
+            if (d <= go + 0.01) g.path.shift();
+            // Round Benji, not through him.
+            const px = f.x + f.ox - this.ear.x;
+            const pz = f.z + f.oz - this.ear.z;
+            const off = Math.hypot(px, pz);
+            if (off < 0.8 && off > 0.01) {
+              f.ox += (px / off) * (0.8 - off);
+              f.oz += (pz / off) * (0.8 - off);
+            }
+          }
+          const there = !g.path.length;
+          // He wants this window: step back and let him in.
+          if (near(g) && (g.phase === "step" || g.phase === "order")) to(g, "wait", g.queue);
+          switch (g.phase) {
+            case "off":
+              f.face = turnTo(f.face, Math.PI, dt);
+              if (g.t > 7 + g.i * 1.5) to(g, "come", { x: g.gap, z: T.z - 12.6 }, { x: g.gap, z: T.z - 6.6 }, g.queue);
+              break;
+            case "come":
+              if (there) {
+                line.push(g.i);
+                to(g, "wait");
+              }
+              break;
+            case "wait":
+              if (!there) break;
+              f.face = turnTo(f.face, Math.atan2(g.at - f.x, T.z - f.z), dt);
+              if (line[0] === g.i && !near(g) && g.t > 1.2) to(g, "step", { x: g.hand, z: T.z - 2.75 });
+              else if (line[0] !== g.i && g.t < 2) say("You in line?", f.x, f.z, 1.95);
+              break;
+            case "step":
+              if (there) to(g, "order");
+              break;
+            case "order":
+              f.face = turnTo(f.face, Math.atan2(g.at - f.x, 1.3), dt);
+              say(g.ask, f.x, f.z, 1.95);
+              if (g.t > 2.6) {
+                to(g, "take");
+                this.serve(g.at, T.z - 3, 3);
+              }
+              break;
+            case "take":
+              if (g.t < 1.9) say(g.reply, g.at, T.z - 2, 2.85);
+              else say("Thank you!", f.x, f.z, 1.95);
+              if (g.t > 3.1) {
+                line.shift();
+                to(g, "carry", { x: g.hand, z: T.z - 5.4 }, g.aisle, g.seat);
+              }
+              break;
+            case "carry":
+              if (there) to(g, "sit");
+              break;
+            case "sit":
+              if (guests[g.i ^ 1]!.phase === "sit" || guests[g.i ^ 1]!.phase === "eat") to(g, "eat");
+              break;
+            case "go":
+              if (there) to(g, "off");
+              break;
+          }
+        }
+        for (const p of [0, 1]) {
+          const pair = [guests[p * 2]!, guests[p * 2 + 1]!];
+          const talk = LUNCH_TALK[p]!;
+          const both = pair.every((g) => g.phase === "eat");
+          if (both) meal[p]! += dt;
+          const turn = Math.floor(meal[p]! / 3.3);
+          const beat = meal[p]! % 3.3;
+          pair.forEach((g, k) => {
+            const f = g.who;
+            const sat = g.phase === "sit" || g.phase === "eat";
+            const talking = both && turn % 2 === k && beat < 2.8;
+            const bite = both && turn % 2 !== k && beat > 0.6 && beat < 2;
+            if (sat) f.face = Math.PI;
+            f.card.pose = f.hail > 0 && !sat ? null : sat ? (talking ? "chat" : bite ? "eat" : "listen") : g.phase === "carry" ? (Math.floor(g.step * 1.9) % 2 ? "carry2" : "carry") : g.phase === "order" ? "reach" : g.phase === "take" ? (g.t > 1.9 ? "pickup" : "reach") : null;
+            if (talking && f.hail <= 0) say(talk[turn % talk.length]!, f.x, f.z, 1.7);
+            const eaten = Math.min(3, Math.floor((turn + (k ? 1 : 0)) / 2) + (turn % 2 !== k && beat > 1.4 ? 1 : 0));
+            const box = boxes[g.i]!;
+            box.group.visible = sat;
+            if (sat) after.push(() => box.set(g.seat.x, f.card.group.position.y + 0.83, T.z - 9.28, eaten));
+          });
+          if (both && turn >= talk.length) {
+            meal[p] = 0;
+            for (const g of pair) {
+              g.meals++;
+              to(g, "go", g.aisle, { x: g.gap, z: T.z - 7 }, { x: g.gap, z: T.z - 12.6 }, g.home);
+            }
+          }
+        }
+      };
     });
   }
 
@@ -1122,7 +1320,8 @@ export class Doings {
       x: Math.round(f.x * 10) / 10,
       z: Math.round(f.z * 10) / 10,
       road: !["ride", "jog", "dog"].includes(f.doing) && inRoad(f.x, f.z, 0),
-      stuck: this.solids.some((s) => f.x > s.minX && f.x < s.maxX && f.z > s.minZ && f.z < s.maxZ),
+      // The lunch crowd's seats are part of their tables.
+      stuck: !(f.doing === "lunch" && f.z > TRUCKS.z - 9.7 && f.z < TRUCKS.z - 7.7) && this.solids.some((s) => f.x > s.minX && f.x < s.maxX && f.z > s.minZ && f.z < s.maxZ),
     }));
   }
 }

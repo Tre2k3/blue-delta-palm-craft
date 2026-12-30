@@ -288,6 +288,44 @@ export const VENDORS = {
   catch: crew("catch", 1.74),
 };
 
+/**
+ * The four who come to the food trucks for lunch. Drawn facing right: walking, holding a hand out
+ * at the window, taking the box, carrying it, and sat down talking, listening and eating. The
+ * heights are of the whole drawing, stood up. `side`: which seat of the pair, -1 the west one.
+ */
+const diner = (id: string, height: number, side: -1 | 1): { art: CardArt; height: number } => {
+  const f = (n: string) => `/game-v2/characters/lunch/${id}-${n}.webp`;
+  const both = (n: string) => ({ right: f(n), left: `flip:${f(n)}` });
+  // Sat side by side and turned to each other, whichever way you look at them from the front.
+  const sat = (n: string) => {
+    const src = side < 0 ? `flip:${f(n)}` : f(n);
+    return { front: src, left: src, right: src, back: f("away") };
+  };
+  const low = Object.fromEntries(["chat", "listen", "eat", "away"].flatMap((n) => [f(n), `flip:${f(n)}`].map((k) => [k, 0.86])));
+  return {
+    art: {
+      front: f("front"),
+      back: f("back"),
+      right: f("walk2"),
+      left: `flip:${f("walk2")}`,
+      cycle: { right: [f("walk"), f("walk2"), f("walk"), f("walk2")], left: ["walk", "walk2", "walk", "walk2"].map((n) => `flip:${f(n)}`) },
+      poses: {
+        reach: both("reach"),
+        pickup: both("pickup"),
+        carry: { front: f("hold"), back: f("back"), ...both("takeout") },
+        carry2: { front: f("hold"), back: f("back"), ...both("takeout2") },
+        chat: sat("chat"),
+        listen: sat("listen"),
+        eat: sat("eat"),
+      },
+      scale: low,
+      lazy: true,
+    },
+    height,
+  };
+};
+export const DINERS = [diner("reese", 1.88, -1), diner("jada", 1.79, 1), diner("duke", 1.93, -1), diner("kim", 1.8, 1)] as const;
+
 /** Two of Tinyy's fans, who turn up outside her show. `sides`: the drawings from the side match the ones from in front. */
 const fan = (id: string, height: number, sides = true): { art: CardArt; height: number } => {
   const f = (n: string) => `/game-v2/characters/fans/${id}-${n}.webp`;

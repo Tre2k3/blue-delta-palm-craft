@@ -73,3 +73,16 @@ const REST: Record<Bench, string[][]> = {
 export function benchTalk(at: Bench, when: When, turn: number) {
   return [...OPEN[at][when], ...REST[at][turn % REST[at].length]!];
 }
+
+/** Who comes to the trucks for lunch: whose window (the Catch, Veli's, the Brotherz), what they ask for and what they are told. */
+export const LUNCH = [
+  { name: "Reese", window: 1, ask: "Ten lemon pepper, all flats.", reply: "Got you. Extra napkins!" },
+  { name: "Jada", window: 2, ask: "Wing plate and fries, please.", reply: "Hot fries, coming right up." },
+  { name: "Duke", window: 2, ask: "Let me get a wing plate.", reply: "Fresh batch. Watch that sauce!" },
+  { name: "Kim", window: 0, ask: "One fish plate, please.", reply: "Got your fish. Tartar on the side." },
+];
+/** What the two pairs say over it, taking turns. */
+export const LUNCH_TALK = [
+  ["Try one of mine.", "You said ONE, right?", "Where'd my fries go?", "I thought we were sharing!", "Tinyy's on later.", "Save me a spot up front."],
+  ["How's that fish?", "Crispy all the way through.", "Trade you a wing.", "Make it two.", "Bowling after this?", "Loser buys next time."],
+];

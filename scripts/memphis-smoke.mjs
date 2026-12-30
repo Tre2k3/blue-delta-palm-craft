@@ -1938,6 +1938,44 @@ try {
     return { out, fans: D.all.filter((f) => f.doing === "fan").length, wrong: D.audit().filter((d) => d.stuck || d.road) };
   });
   check(regulars.out.length === 4 && regulars.out.every((r) => r.said >= 5 && r.laughs >= 1 && r.quiet >= 15) && regulars.fans === 2 && regulars.wrong.length === 0, "the regulars on the four benches talk, laugh and then sit quiet, and two fans dance outside the show", regulars);
+  // The lunch rush: the four of them order, sit down and eat, one at a time at a window, and let him go first.
+  const lunch = await page.evaluate(() => {
+    const g = window.__GAME__;
+    const D = g.doings;
+    const lens = g.camera.position.clone().set(104, 3, -176);
+    const seen = new Set();
+    const said = new Set();
+    const inside = [];
+    let doubled = 0;
+    const run = (seconds, him, each) => {
+      for (let i = 0; i < seconds * 30; i++) {
+        D.update(1 / 30, lens, g.tint, him, 60);
+        each();
+      }
+    };
+    const first = D.lunchers.map((l) => l.meals);
+    run(170, { x: 104, z: -170 }, () => {
+      for (const t of D.speech.reading()) said.add(t);
+      const at = {};
+      for (const l of D.lunchers) {
+        seen.add(l.phase);
+        const f = l.person;
+        if (l.phase === "order" || l.phase === "take") {
+          const w = Math.round(f.x / 13);
+          at[w] = (at[w] ?? 0) + 1;
+          if (at[w] > 1) doubled++;
+        }
+        if (["come", "wait", "step", "order", "off"].includes(l.phase) && g.city.solids.some((s) => f.x > s.minX && f.x < s.maxX && f.z > s.minZ && f.z < s.maxZ)) inside.push([l.name, l.phase, f.x, f.z]);
+      }
+    });
+    let pushy = 0;
+    run(70, { x: 118.2, z: -161 }, () => {
+      for (const l of D.lunchers) if (l.phase === "order" && l.person.x > 112) pushy++;
+    });
+    return { meals: D.lunchers.map((l, i) => l.meals - first[i]), phases: [...seen], said: said.size, doubled, pushy, inside: inside.slice(0, 5) };
+  });
+  check(lunch.meals.every((m) => m >= 1) && lunch.phases.length === 10 && lunch.said >= 10 && lunch.inside.length === 0, "the lunch rush: four people line up at the trucks, order, eat and head off", lunch);
+  check(lunch.doubled === 0 && lunch.pushy === 0, "one customer at a window at a time, and they step back when Benji wants it", lunch);
   // The house on South Mendenhall: a ride drops him out front, and the plaque reads.
   const house = await page.evaluate(() => {
     const g = window.__GAME__;
