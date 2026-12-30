@@ -49,6 +49,12 @@ export type Stage = {
   eye: THREE.PerspectiveCamera | null;
   /** Drawn over that, whole: the board and his hands, when the city itself is cut to a table. */
   glass: THREE.Scene | null;
+  /**
+   * Draws the scene once from somewhere else, a few pixels across and out of sight, so that
+   * everything seen from there is on the graphics card before the lens arrives. Call it just
+   * before render().
+   */
+  ready(from: THREE.PerspectiveCamera): void;
   render(): void;
   resize(): void;
   dispose(): void;
@@ -90,6 +96,8 @@ export function makeStage(canvas: HTMLCanvasElement, scene: THREE.Scene, start: 
   renderer.shadowMap.type = THREE.PCFShadowMap;
   // Characters in tubes, cars and water are cut off at the waterline or the seat.
   renderer.localClippingEnabled = true;
+  // Asking after each surface as it is compiled makes the card finish them one at a time.
+  renderer.debug.checkShaderErrors = import.meta.env.DEV;
   const camera = new THREE.PerspectiveCamera(42, 1, 0.3, 1400);
 
   let composer: EffectComposer;
@@ -134,6 +142,9 @@ export function makeStage(canvas: HTMLCanvasElement, scene: THREE.Scene, start: 
     w = 0;
     stage.resize();
   };
+
+  const speck = new THREE.WebGLRenderTarget(32, 18, { type: THREE.HalfFloatType });
+  const view = new THREE.Vector4();
 
   const cut = new THREE.Scene();
   const nothing = new THREE.ShaderMaterial({
@@ -183,6 +194,28 @@ export function makeStage(canvas: HTMLCanvasElement, scene: THREE.Scene, start: 
     setPunch(v) {
       grade.uniforms.uPunch!.value = v;
     },
+    ready(from) {
+      if (stage.eye) return;
+      const low = quality === "low";
+      const shadows = renderer.shadowMap.autoUpdate;
+      renderer.shadowMap.autoUpdate = false;
+      MARK.value = low ? 0 : 1;
+      const samples = quality === "high" ? 4 : 0;
+      if (speck.samples !== samples) {
+        speck.dispose();
+        speck.samples = samples;
+      }
+      // Surfaces are compiled for where they are drawn: the same place the picture itself goes.
+      renderer.setRenderTarget(low ? null : speck);
+      if (low) {
+        renderer.getViewport(view);
+        renderer.setViewport(0, 0, 32, 18);
+      }
+      renderer.render(scene, from);
+      if (low) renderer.setViewport(view);
+      renderer.setRenderTarget(null);
+      renderer.shadowMap.autoUpdate = shadows;
+    },
     render() {
       if (stage.eye) {
         MARK.value = 0;
@@ -229,6 +262,7 @@ export function makeStage(canvas: HTMLCanvasElement, scene: THREE.Scene, start: 
     },
     dispose() {
       composer.dispose();
+      speck.dispose();
       sheet.geometry.dispose();
       nothing.dispose();
       renderer.dispose();

@@ -58,10 +58,17 @@ export type City = {
   signals: SignalState;
   /** `eye` is where the camera is: the fair's moving parts are only drawn from nearby. */
   update(dt: number, time: number, eye?: { x: number; z: number }): void;
+  /** What can be seen from here, put on show at once. */
+  show(eye: { x: number; z: number }): void;
   streaks: Streaks;
   /** How far small things are drawn: 1 on the best setting, less on lighter ones. */
   reach: number;
 };
+
+type Spot = { x: number; z: number };
+const fairNear = (e: Spot) => Math.hypot(e.x - (FAIR.minX + FAIR.maxX) / 2, e.z - (FAIR.minZ + FAIR.maxZ) / 2) < 420;
+const zooNear = (e: Spot) => Math.hypot(e.x - (ZOO.minX + ZOO.maxX) / 2, e.z - (ZOO.minZ + ZOO.maxZ) / 2) < 260;
+const parksNear = (e: Spot) => e.x > 220 && e.z > 60;
 
 export function buildCity(): City {
   resetKit();
@@ -171,6 +178,13 @@ export function buildCity(): City {
     signals: signalState(0),
     streaks,
     reach: 1,
+    show(eye) {
+      cullFar(small, eye.x, eye.z, city.reach);
+      culledAt = -1;
+      fair.group.visible = fairNear(eye);
+      zoo.group.visible = zooNear(eye);
+      parks.group.visible = parksNear(eye);
+    },
     update(dt, time, eye) {
       // Not every frame: nobody walks far in an eighth of a second.
       if (eye && time - culledAt > 0.12) {
@@ -183,18 +197,14 @@ export function buildCity(): City {
       waterpark.update(dt, time);
       riverside.update(dt, time);
       // Five hundred moving pieces at the fair: drawn, and run, only when the camera is near it.
-      const near =
-        !eye ||
-        Math.hypot(eye.x - (FAIR.minX + FAIR.maxX) / 2, eye.z - (FAIR.minZ + FAIR.maxZ) / 2) <
-          420 ||
-        fair.held.size > 0;
+      const near = !eye || fairNear(eye) || fair.held.size > 0;
       fair.group.visible = near;
       if (near) fair.update(dt, time);
-      const atZoo = !eye || Math.hypot(eye.x - (ZOO.minX + ZOO.maxX) / 2, eye.z - (ZOO.minZ + ZOO.maxZ) / 2) < 260;
+      const atZoo = !eye || zooNear(eye);
       zoo.group.visible = atZoo;
       if (atZoo) zoo.update(dt, time, eye ?? ZOO.gate);
       const p = eye ?? ZOO.gate;
-      parks.group.visible = p.x > 220 && p.z > 60;
+      parks.group.visible = parksNear(p);
       if (parks.group.visible) parks.update(dt, time, p, ctx.glow.level);
     },
   };

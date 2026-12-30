@@ -406,6 +406,12 @@ import { Shopping } from "./play/shopping";
 
 export type CourtKey = "river" | "moriah" | "halle2" | "tomlee";
 
+/** The opening flight, in seconds, and in how many steps it is made ready. */
+const FLIGHT = 10.4;
+const WARM = 18;
+/** Under way from the first frame, and slowing all the way into the landing. */
+const glide = (u: number) => 0.6 * u * (1 - u) * (1 - u) + u * u * (3 - 2 * u);
+
 export class Game {
   readonly input = new Input();
   readonly sound = new Sound();
@@ -634,6 +640,8 @@ export class Game {
    */
   private hop = { air: false, vy: 0, buffer: 0, coyote: 0, chain: 0, since: 9, held: false, give: 0, turn: 0 };
   private titleSpin = 0;
+  /** How much of the opening flight has been made ready, and the lens it is done through. */
+  private warmed = { at: 0, wait: 0, quality: "", line: null as null | { path: THREE.CatmullRomCurve3; aim: THREE.CatmullRomCurve3 }, lens: new THREE.PerspectiveCamera(46, 1, 0.3, 1400) };
   /** The opening shot: seconds in, the path of the lens and the path of what it looks at. */
   intro: {
     t: number;
@@ -2447,7 +2455,14 @@ export class Game {
       new URLSearchParams(location.search).get("intro") === "0"
     )
       return this.endIntro();
-    const end = this.camera.position.clone();
+    this.intro = { t: 0, ...this.flight(this.camera.position.clone()), card: -1 };
+    this.cinema = { title: "", sub: "" };
+    this.input.locked = true;
+    this.runIntro(0);
+  }
+
+  /** The line the opening flies, and what it looks at on the way. */
+  private flight(end: THREE.Vector3) {
     const fx = Math.sin(this.camYaw);
     const fz = Math.cos(this.camYaw);
     const eye = new THREE.Vector3(
@@ -2456,8 +2471,7 @@ export class Game {
       this.pos.z + fz * 1.5,
     );
     const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
-    this.intro = {
-      t: 0,
+        return {
       path: new THREE.CatmullRomCurve3(
         [
           V(590, 32, -212),
@@ -2484,17 +2498,44 @@ export class Game {
         false,
         "centripetal",
       ),
-      card: -1,
     };
-    this.cinema = { title: "", sub: "" };
-    this.input.locked = true;
-    this.runIntro(0);
+  }
+
+  /**
+   * While the title is up, everything along the opening flight is put on the graphics card a
+   * piece at a time. Left until the lens got there, it stopped the flight dead in mid-air.
+   */
+  private warmFlight(real: number) {
+    const w = this.warmed;
+    if (w.quality !== this.stage.quality) {
+      w.quality = this.stage.quality;
+      w.at = 0;
+      w.wait = 0.25;
+    }
+    if (w.at >= WARM || this.room || this.stage.eye || (this.mode !== "title" && !this.intro)) return;
+    if ((w.wait -= real) > 0) return;
+    w.wait = 0.05;
+    const line = this.intro ?? (w.line ??= this.flight(new THREE.Vector3(START.x, 3, START.z + 6)));
+    // Whatever is already behind the lens has been drawn.
+    if (this.intro) w.at = Math.max(w.at, Math.ceil(glide(clamp(this.intro.t / FLIGHT, 0, 1)) * WARM));
+    const e = Math.min(1, w.at++ / (WARM - 1));
+    const c = w.lens;
+    line.path.getPoint(e, c.position);
+    line.aim.getPoint(e, _look);
+    c.lookAt(_look);
+    c.fov = 46;
+    c.aspect = this.camera.aspect;
+    c.updateProjectionMatrix();
+    c.updateMatrixWorld();
+    this.city.show(c.position);
+    this.stage.ready(c);
+    this.city.show(this.camera.position);
   }
 
   private runIntro(dt: number) {
     const it = this.intro;
     if (!it) return;
-    const T = 11.5;
+    const T = FLIGHT;
     it.t += dt;
     const input = this.input;
     if (
@@ -2507,8 +2548,7 @@ export class Game {
     )
       return this.endIntro();
     const u = clamp(it.t / T, 0, 1);
-    // Away gently, and slower still into the landing.
-    const e = u * u * (3 - 2 * u);
+    const e = glide(u);
     it.path.getPoint(e, this.camera.position);
     it.aim.getPoint(e, _look);
     this.camera.lookAt(_look);
@@ -2517,7 +2557,7 @@ export class Game {
       this.camera.fov = fov;
       this.camera.updateProjectionMatrix();
     }
-    const card = it.t > 0.8 && it.t < 4.3 ? 0 : it.t > 5 && it.t < 9.8 ? 1 : -1;
+    const card = it.t > 0.3 && it.t < 3.9 ? 0 : it.t > 4.5 && it.t < 8.8 ? 1 : -1;
     if (card !== it.card) {
       it.card = card;
       if (card === 0) this.sound.voice("call-welcome");
@@ -3845,6 +3885,11 @@ export class Game {
    */
   private govern(real: number) {
     if (!this.auto || this.gLocked) return;
+    // The opening is no time to rebuild the picture, nor is getting it ready a fair test.
+    if (this.intro || (this.mode === "title" && this.warmed.at < WARM)) {
+      this.gClock = this.gFrames = 0;
+      return;
+    }
     // A tab coming back, a level loading, a menu or a fade tell nothing about the device.
     const steady = real < 1.5 && this.live.fade < 0.05 && this.overlay === null;
     if (!steady) {
@@ -5945,6 +5990,7 @@ export class Game {
       if (this.headset.on) this.headset.after(dt);
       this.stage.opening = reel;
       this.show.place(reel, this.camera, this.stage.renderer.domElement);
+      this.warmFlight(dt);
       this.stage.render();
     }
 
