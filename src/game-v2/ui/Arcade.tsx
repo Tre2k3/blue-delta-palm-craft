@@ -1,32 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import type { Game } from "../game";
-import { CABINETS, type Cabinet } from "../play/goods";
+import { CABINETS, MOVIE_CABINETS, type Cabinet } from "../play/goods";
+import { H, W, rand, text, type Mini } from "./mini";
+import { catfish, marquee, popcorn, reelrun } from "./moviegames";
 import { WebCabinet } from "./WebCabinet";
-
-const W = 480;
-const H = 360;
-
-type Mini = {
-  score: number;
-  over: boolean;
-  /** Seconds left, or -1 when the game is not on a clock. */
-  left: number;
-  update(dt: number): void;
-  draw(g: CanvasRenderingContext2D): void;
-  key?(code: string, down: boolean): void;
-  point?(x: number, y: number, kind: "down" | "move" | "up"): void;
-  tickets(): number;
-};
-
-const rand = (a: number, b: number) => a + Math.random() * (b - a);
-
-function text(g: CanvasRenderingContext2D, s: string, x: number, y: number, size: number, color: string, align: CanvasTextAlign = "center") {
-  g.font = `900 ${size}px "Arial Black", Impact, sans-serif`;
-  g.textAlign = align;
-  g.textBaseline = "middle";
-  g.fillStyle = color;
-  g.fillText(s, x, y);
-}
 
 // ---------------------------------------------------------------- Drop Catcher
 
@@ -337,12 +314,12 @@ function dash(): Mini {
   return m;
 }
 
-const MAKERS: Record<string, () => Mini> = { catch: dropCatcher, stacker, dash };
+const MAKERS: Record<string, () => Mini> = { catch: dropCatcher, stacker, dash, catfish, popcorn, reelrun, marquee };
 
 // ---------------------------------------------------------------- cabinet
 
 export function Arcade({ game, id }: { game: Game; id: string }) {
-  const cab = CABINETS.find((c) => c.id === id) ?? CABINETS[0]!;
+  const cab = [...CABINETS, ...MOVIE_CABINETS].find((c) => c.id === id) ?? CABINETS[0]!;
   // A web cabinet's screen is as big as the window allows: the game inside is 16:9.
   const web = !!cab.link;
   return (

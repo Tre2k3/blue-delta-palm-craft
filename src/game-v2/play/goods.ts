@@ -32,6 +32,14 @@ export const CABINETS: Cabinet[] = [
   },
 ];
 
+/** The cabinets in the picture house lobby. */
+export const MOVIE_CABINETS: Cabinet[] = [
+  { id: "catfish", name: "Catfish Invaders", tag: "CATFISH", color: "#5ab8ff", accent: "#ffd23a", blurb: "They came up out of the Mississippi, in rows. Hold the river.", how: "A and D to steer, hold Space to cast. Or drag: the boat casts by itself." },
+  { id: "popcorn", name: "Popcorn Panic", tag: "POPCORN", color: "#ff5a3a", accent: "#ffe04a", blurb: "Five kettles, one of you, and the show starts in 45 seconds.", how: "A and D to pick a kettle, Space to scoop it in the green. Or just tap it." },
+  { id: "reelrun", name: "Reel Runner", tag: "REEL RUN", color: "#ffb03a", accent: "#39ff14", blurb: "The usher has to get the last reel upstairs. Mind the film cans.", how: "Space or tap to jump, and again in the air." },
+  { id: "marquee", name: "Marquee Breaker", tag: "MARQUEE", color: "#b48cff", accent: "#ffd23a", blurb: "Knock every light off the sign. Gold ones split the ball.", how: "A and D or drag to slide, Space or tap to serve." },
+];
+
 export type TruckId = "catch" | "velis" | "brothers";
 
 /**

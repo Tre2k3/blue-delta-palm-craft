@@ -410,6 +410,8 @@ export type HudState = {
   radio: RadioHud | null;
   /** What is running on the big screen, while he is in the picture house. */
   film: FilmHud | null;
+  /** What he bought at the counter there. */
+  snack: "popcorn" | "drink" | "both" | null;
   outfits: OutfitId[];
   owned: string[];
   bait: number;

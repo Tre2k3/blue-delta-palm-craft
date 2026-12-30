@@ -6576,6 +6576,56 @@ try {
   const other = await page.waitForSelector("iframe[data-film]", { timeout: 15000 }).then((f) => f.getAttribute("src"), () => null);
   check(ran && big.inside && big.dark && big.fits && big.on && big.over, "a film runs on the theater's own screen, all of it in view, and goes on while he walks about", { ran, ...big });
   check(/killer_diller/.test(other ?? ""), "a film the big screen cannot run plays in the Archive's player", other);
+  // The lobby: what things cost, who else is buying, and the machines.
+  const lobby = await page.evaluate(() => {
+    const g = window.__GAME__;
+    const run = (n) => {
+      for (let i = 0; i < n; i++) g.tick(1 / 30, false);
+    };
+    g.close();
+    const c = g.rooms.cinema;
+    const use = (p) => {
+      g.warp(p.x, p.z, 0);
+      run(3);
+      const label = g.nearSpot?.label();
+      g.nearSpot?.act();
+      return label;
+    };
+    g.save.dollars = 5;
+    const labels = [use(c.till.popcorn), use(c.till.drink)];
+    const spent = 5 - g.save.dollars;
+    const has = g.snack;
+    const broke = (g.runFilm({ id: "hi_de_ho", title: "x", mins: 1 }), g.show.film === null && g.save.dollars === 1);
+    g.save.dollars = 100;
+    g.runFilm({ id: "hi_de_ho", title: "x", mins: 1 });
+    const film = 100 - g.save.dollars;
+    g.leaveSeat();
+    run(1500);
+    const others = g.troupes.cinema.snacking().filter((s) => !s.sat).length;
+    return { labels, spent, has, broke, film, others };
+  });
+  check(lobby.spent === 4 && lobby.has === "both" && lobby.broke && lobby.film === 2 && lobby.others > 0, "a movie, a popcorn and a drink are two dollars each, and other people buy them too", lobby);
+  const played = [];
+  for (const id of ["catfish", "popcorn", "reelrun", "marquee"]) {
+    await page.evaluate((k) => {
+      const g = window.__GAME__;
+      g.close();
+      const c = g.rooms.cinema.cabinets.find((q) => q.id === k);
+      g.warp(c.x, c.z, 0);
+      for (let i = 0; i < 3; i++) g.tick(1 / 30, false);
+      g.nearSpot?.act();
+      g.push();
+    }, id);
+    await page.click("[data-menu] [data-primary]");
+    let score = 0;
+    for (let i = 0; i < 40 && !score; i++) {
+      await page.keyboard.press("Space", { delay: 120 });
+      await page.keyboard.press(i % 6 < 3 ? "KeyD" : "KeyA", { delay: 60 });
+      score = Number((await page.locator("[data-menu]").innerText()).match(/SCORE\s+(\d+)/)?.[1] ?? 0);
+    }
+    played.push({ id, score });
+  }
+  check(played.every((q) => q.score > 0), "all four machines in the lobby play and score", played);
   await page.evaluate(() => {
     const g = window.__GAME__;
     g.close();

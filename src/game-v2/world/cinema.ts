@@ -1,7 +1,8 @@
 import * as THREE from "three";
 import { leafMat, plume } from "../gfx/foliage";
 import { tex } from "../gfx/tex";
-import { FILMS, drawPoster } from "../play/films";
+import { FILMS, SNACK, TICKET, drawPoster } from "../play/films";
+import { MOVIE_CABINETS } from "../play/goods";
 import { Frame, MAT, YAW, emissiveMat, makeCtx, neon, sign, std } from "./kit";
 import type { Solid } from "../core/types";
 import { ROOM } from "./map";
@@ -11,6 +12,10 @@ type Spot = { x: number; z: number };
 export type CinemaRoom = Room & {
   seat: Spot;
   snacks: Spot & { keepX: number; keepZ: number };
+  /** The two ends of the counter he can order at. */
+  till: Record<"popcorn" | "drink", Spot>;
+  /** The arcade in the lobby: where to stand at each machine, and the machine. */
+  cabinets: { id: string; x: number; z: number; fx: number; fz: number }[];
   posters: Spot[];
   /** Where the audience sits, and what stands about in the lobby. */
   seats: Spot[];
@@ -108,8 +113,40 @@ export function buildCinemaRoom(): CinemaRoom {
     cf.box(0.2, 0.42, 0.24, 0.9 + i * 0.3, 1.34, 1.9, std([0x1f8a48, 0xe07a1e, 0x3a2416, 0xd8262e][i]!, 0.4));
   }
   cf.box(5.8, 1.5, 0.08, 0, 3.4, 0.05, dark);
-  cf.wall(5.6, 1.36, 0, 3.4, 0.1, sign("POPCORN  ·  DRINKS  ·  CANDY", "#ffd23a", "#140a10", { sub: "A BIG ONE AND A COLD ONE  $6", w: 1024, h: 248 }), ctx.flat);
+  cf.wall(5.6, 1.36, 0, 3.4, 0.1, sign(`POPCORN $${SNACK}   ·   DRINKS $${SNACK}`, "#ffd23a", "#140a10", { sub: `EVERY MOVIE  $${TICKET}`, w: 1024, h: 248 }), ctx.flat);
   cf.solid(-3.3, 3.3, 1.55, 2.5);
+  // The arcade, along the front wall by the doors.
+  const cabinets: CinemaRoom["cabinets"] = [];
+  const af = new Frame(ctx, C.x, C.z + Z, YAW.north);
+  MOVIE_CABINETS.forEach((c, i) => {
+    const lx = 3.9 + i * 1.8;
+    const hue = new THREE.Color(c.color);
+    f.solid(-lx - 0.6, -lx + 0.6, Z - 1.4, Z);
+    af.box(1.1, 2.05, 0.9, lx, 1.02, 0.5, dark);
+    for (const s of [-1, 1]) af.box(0.05, 2, 0.88, lx + s * 0.57, 1, 0.5, std(hue.clone().multiplyScalar(0.55).getHex(), 0.5));
+    const screen = tex(176, 132, (g, w, h) => {
+      const back = g.createRadialGradient(w / 2, h / 2, 8, w / 2, h / 2, w * 0.7);
+      back.addColorStop(0, c.color);
+      back.addColorStop(1, "#07060c");
+      g.fillStyle = back;
+      g.fillRect(0, 0, w, h);
+      g.textAlign = "center";
+      g.fillStyle = "#fff";
+      g.font = '900 25px Impact, "Arial Black", sans-serif';
+      g.fillText(c.tag, w / 2, 62, w - 14);
+      g.fillStyle = c.accent;
+      g.font = "800 13px ui-sans-serif, system-ui, sans-serif";
+      g.fillText("PRESS START", w / 2, 96);
+    }, { repeat: false });
+    af.wall(0.88, 0.66, lx, 1.43, 0.96, new THREE.MeshBasicMaterial({ toneMapped: false, map: screen }), ctx.flat);
+    af.wall(1.04, 0.3, lx, 1.99, 0.97, neon(ctx, c.tag, c.color, { w: 256, h: 72 }), ctx.flat);
+    af.box(1.1, 0.12, 0.42, lx, 0.96, 1.12, dark);
+    af.add(new THREE.CylinderGeometry(0.02, 0.02, 0.16, 6), MAT.chrome(), lx - 0.25, 1.1, 1.12);
+    af.add(new THREE.SphereGeometry(0.05, 10, 8), std(0xd02a2a, 0.3), lx - 0.25, 1.2, 1.12);
+    for (let b = 0; b < 3; b++) af.add(new THREE.CylinderGeometry(0.04, 0.04, 0.03, 10), emissiveMat(ctx, [0xffd23a, 0x35e0d0, 0xff5ad1][b]!, 1, 1.2), lx + 0.08 + b * 0.14, 1.04, 1.12, ctx.flat);
+    cabinets.push({ id: c.id, ...at(-lx, Z - 2.1), fx: C.x - lx, fz: C.z + Z });
+  });
+  af.wall(6.6, 0.95, 6.6, 3.3, 0.04, neon(ctx, "ARCADE", "#5ae0ff", { sub: "WIN TICKETS · WIN PRIZES", w: 896, h: 130 }), ctx.flat);
   // The doors to the street, a rope line, plants, a bench.
   f.box(4.4, 3, 0.14, 0, 1.5, Z - 0.08, emissiveMat(ctx, 0xffc890, 0.5, 0.8));
   for (const x of [-2.2, -1.1, 0, 1.1, 2.2]) f.box(0.1, 3, 0.2, x, 1.5, Z - 0.1, oak);
@@ -122,7 +159,7 @@ export function buildCinemaRoom(): CinemaRoom {
     if (z < 13) f.add(new THREE.TorusGeometry(1.02, 0.03, 8, 20, Math.PI * 0.62), velvet, 3.4, 1.55, z + 1, ctx.solid, Math.PI / 2, 0, Math.PI * 1.19);
   }
   f.solid(3.3, 3.5, 9.3, 13.5);
-  for (const [x, z, k] of [[-11, 16, 0], [11, 16, 1]] as const) {
+  for (const [x, z, k] of [[-11.2, 16.2, 0], [11, 16, 1]] as const) {
     f.add(new THREE.CylinderGeometry(0.42, 0.32, 0.8, 14), MAT.black(), x, 0.4, z);
     ctx.solid.add(plume(k, 1.6), leafMat("fern"), f.wx(x, z), 0.72, f.wz(x, z), k * 2, 0, 0, 1.25);
     f.solid(x - 0.4, x + 0.4, z - 0.4, z + 0.4);
@@ -223,6 +260,8 @@ export function buildCinemaRoom(): CinemaRoom {
     ambient,
     boom: 5,
     seat: at(0, 1.4),
+    till: { popcorn: at(8.6, 13.7), drink: at(8.6, 10.7) },
+    cabinets,
     snacks: { ...at(8.6, 12), keepX: C.x + 10.8, keepZ: C.z + 12.4 },
     posters,
     seats,
@@ -233,8 +272,6 @@ export function buildCinemaRoom(): CinemaRoom {
       { ...at(2.2, CUT + 1.6), fx: C.x + 2.2, fz: C.z + CUT },
       { ...at(-10.2, 9.8), fx: C.x - 12, fz: C.z + 9.8 },
       { ...at(-10.2, 14.2), fx: C.x - 12, fz: C.z + 14.2 },
-      { ...at(8.7, 13.6), fx: C.x + 11, fz: C.z + 13.6 },
-      { ...at(8.7, 10), fx: C.x + 11, fz: C.z + 10 },
       { ...at(10, -3), fx: C.x, fz: C.z - Z },
       { ...at(-10, 0), fx: C.x, fz: C.z - Z },
     ],

@@ -4,6 +4,7 @@ import type { Solid } from "../core/types";
 import { dampAngle, damp } from "../core/util";
 import { pushCircle, pushOut } from "../world/collide";
 import { Card, type CardArt } from "./card";
+import { holdSnack, snackSprite, type Snack } from "./snack";
 
 /**
  * What someone is doing while they are stopped somewhere.
@@ -48,6 +49,8 @@ export type Stop = {
   taken?: boolean;
   /** What a shopper has in their hands when they leave here. */
   gives?: Hands;
+  /** What anybody walks away from here with: a counter with popcorn on it. */
+  snack?: Snack;
 };
 
 /** What a shopper is carrying: nothing, pieces off the rail, or a bag from the till. */
@@ -83,6 +86,9 @@ type Member = {
   hands: Hands;
   /** Corners still to turn on the way to the stop. */
   via: { x: number; z: number }[];
+  /** Popcorn or a drink, and the picture of it. */
+  snack: Snack | null;
+  held: THREE.Sprite | null;
 };
 
 /** Somebody Benji could speak to: who they are, where, and what they are in the middle of. */
@@ -295,10 +301,23 @@ export class Troupe {
       shopper: null,
       hands: "plain",
       via: [],
+      snack: null,
+      held: null,
     };
     card.heading = Math.atan2(stop.fx - stop.x, stop.fz - stop.z);
     this.members.push(m);
     return card;
+  }
+
+  /** Somebody already has something from the counter: the ones in the seats. */
+  treat(card: Card, snack: Snack) {
+    const m = this.members.find((o) => o.card === card);
+    if (m) m.snack = snack;
+  }
+
+  /** What everybody is holding, for the tests. */
+  snacking() {
+    return this.members.filter((m) => m.snack).map((m) => ({ what: m.snack!, sat: m.posted }));
   }
 
   /** Everyone within `r` of a point jumps for a moment. */
@@ -331,6 +350,9 @@ export class Troupe {
       m.hands = gives;
       m.card.setArt(m.shopper.arts[gives]);
     }
+    // Popcorn off the counter, and in time the tub is empty.
+    if (m.stop.snack) m.snack = m.snack && m.snack !== m.stop.snack ? "both" : m.stop.snack;
+    else if (m.snack && this.rand() < 0.3) m.snack = null;
     if (!m.order) m.stop.taken = false;
     m.stop = pick;
     if (!m.order) pick.taken = true;
@@ -528,6 +550,8 @@ export class Troupe {
       }
       c.place(m.x, m.z);
       c.update(dt, camera, tint, this.floorY);
+      if (m.snack && !m.held) this.group.add((m.held = snackSprite()));
+      if (m.held) holdSnack(m.held, m.snack, c, camera, tint, time + m.seed, m.posted);
     }
   }
 }

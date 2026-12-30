@@ -555,7 +555,7 @@ export function Hud({ game, hud }: { game: Game; hud: HudState }) {
       {hud.overlay === "account" && <AccountScreen game={game} hud={hud} />}
       {hud.overlay === "partners" && <PartnersScreen game={game} hud={hud} />}
       {hud.overlay === "lab" && <LabScreen game={game} hud={hud} />}
-      {hud.overlay === "cinema" && <PictureScreen game={game} />}
+      {hud.overlay === "cinema" && <PictureScreen game={game} hud={hud} />}
       {hud.overlay === "radio" && <RadioScreen game={game} hud={hud} />}
       {hud.overlay === "loadout" && <Loadout game={game} hud={hud} touch={touch} />}
       {hud.invite && !title && (

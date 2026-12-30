@@ -14,6 +14,10 @@ export type Film = {
   note?: string;
 };
 
+/** At the picture house: a seat for one movie, and a popcorn or a drink. */
+export const TICKET = 2;
+export const SNACK = 2;
+
 export const FILMS: Film[] = [
   { id: "hi_de_ho", title: "Hi-De-Ho", year: 1947, who: "Cab Calloway", line: "Cab plays Cab: night clubs, jealousy, gangsters and a band that never sits down.", mins: 72, hue: [18, 46], motif: "horn" },
   { id: "blood_of_jesus", title: "The Blood of Jesus", year: 1941, who: "Spencer Williams", line: "A Southern spiritual at the crossroads. In the National Film Registry.", mins: 57, hue: [210, 250], motif: "cross" },

@@ -1,8 +1,9 @@
 import { ExternalLink } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import type { HudState } from "../core/types";
 import type { FilmHud } from "../core/projector";
 import type { Game } from "../game";
-import { CHANNELS, FILMS, drawPoster, embedOf, type Film } from "../play/films";
+import { CHANNELS, FILMS, drawPoster, embedOf, type Film, SNACK, TICKET } from "../play/films";
 import { Sheet } from "./Menus";
 
 function Poster({ f }: { f: Film }) {
@@ -60,7 +61,7 @@ export function FilmBar({ game, film }: { game: Game; film: FilmHud }) {
 }
 
 /** The bill at the picture house: whole films on the big screen, and the free streamers a tab away. */
-export function PictureScreen({ game }: { game: Game }) {
+export function PictureScreen({ game, hud }: { game: Game; hud: HudState }) {
   // Only a film the big screen could not run is shown in here.
   const [film, setFilm] = useState<Film | null>(() => game.show.failed);
   const [gone, setGone] = useState<string[]>([]);
@@ -95,16 +96,28 @@ export function PictureScreen({ game }: { game: Game }) {
       </Sheet>
     );
   return (
-    <Sheet title="Now showing" sub="Whole movies, free, on the big screen. Pick one and get comfortable." onClose={() => game.close()} wide>
+    <Sheet title="Now showing" sub={`Every movie $${TICKET}, on the big screen. You have $${hud.dollars}.`} onClose={() => game.close()} wide>
+      <div className="mb-4 flex flex-wrap items-center gap-2">
+        <span className="text-sm font-extrabold text-white">Something to go with it?</span>
+        {(["popcorn", "drink"] as const).map((k) => {
+          const has = hud.snack === k || hud.snack === "both";
+          return (
+            <button key={k} data-snack={k} className="sr-btn sr-btn-ghost px-4 py-2 disabled:opacity-60" disabled={has || hud.dollars < SNACK} onClick={() => game.buySnack(k)}>
+              {has ? (k === "popcorn" ? "Popcorn in hand" : "Drink in hand") : `${k === "popcorn" ? "Popcorn" : "Cold drink"} $${SNACK}`}
+            </button>
+          );
+        })}
+      </div>
       <div data-films className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         {FILMS.filter((f) => !gone.includes(f.id)).map((f) => (
-          <button key={f.id} data-film-pick={f.id} onClick={() => game.runFilm(f)} className="flex flex-col rounded-xl border border-white/10 bg-white/5 p-2 text-left hover:border-[#ffd23a]">
+          <button key={f.id} data-film-pick={f.id} disabled={hud.dollars < TICKET && hud.film?.id !== f.id} onClick={() => game.runFilm(f)} className="flex flex-col rounded-xl disabled:opacity-50 border border-white/10 bg-white/5 p-2 text-left hover:border-[#ffd23a]">
             <Poster f={f} />
             <span className="mt-2 text-sm font-extrabold leading-tight text-white">{f.title}</span>
             <span className="text-[11px] font-bold text-[#ffd23a]">
               {f.year} · {f.mins} min{f.note ? ` · ${f.note}` : ""}
             </span>
             <span className="mt-1 text-xs leading-snug text-white/65">{f.line}</span>
+            <span className="mt-auto pt-2 text-xs font-extrabold text-[#39ff14]">{hud.film?.id === f.id ? "On now" : hud.dollars < TICKET ? `Need $${TICKET}` : `Ticket $${TICKET}`}</span>
           </button>
         ))}
       </div>

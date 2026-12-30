@@ -63,7 +63,7 @@ import { Slide, Swing } from "./play/playground";
 import { Tennis } from "./play/tennis";
 import { BallPit, Bounce, KartRace } from "./play/fun";
 import { BLASTERS, LaserTag, RANKS as TAG_RANKS } from "./play/lasertag";
-import { CABINETS, FOOD, FOOD_TRUCKS, PRIZES, type TruckId } from "./play/goods";
+import { CABINETS, FOOD, MOVIE_CABINETS, FOOD_TRUCKS, PRIZES, type TruckId } from "./play/goods";
 import { Hoops } from "./play/hoops";
 import { ClawMachine } from "./play/claw";
 import { CarMeet } from "./play/carmeet";
@@ -388,7 +388,8 @@ const _shade = new THREE.Color();
 
 /** The courts a game can be picked up on. "moriah" is the north court at Halle. */
 import { Paths } from "./world/paths";
-import type { Film } from "./play/films";
+import { SNACK, TICKET, type Film } from "./play/films";
+import { holdSnack, snackSprite, type Snack } from "./actors/snack";
 import { Projector } from "./core/projector";
 import { CarRadio } from "./core/radio";
 import { cleanDesign, FIRST_DESIGN, MAX_DESIGNS, type Design } from "./play/design";
@@ -408,6 +409,9 @@ export class Game {
     },
     () => this.open("cinema"),
   );
+  /** What he has from the counter at the picture house, and the picture of it in his hands. */
+  private snack: Snack | null = null;
+  private held: THREE.Sprite | null = null;
   /** Benji again, on the far side of the dress-up room's glass. */
   private twin!: Card;
   /** What he has on in the dress-up room that is not his yet. */
@@ -1196,12 +1200,19 @@ export class Game {
     cine.seats.forEach((p, i) => {
       if (few && i % 2) return;
       const w = SITTERS[(i * 3 + 2) % SITTERS.length]!;
-      nt.post(w.art, w.height, at(p.x, p.z, cine.screen.x, cine.screen.z, "sit"));
+      const card = nt.post(w.art, w.height, at(p.x, p.z, cine.screen.x, cine.screen.z, "sit"));
+      if (i % 5 < 3) nt.treat(card, (["popcorn", "drink", "both"] as const)[i % 3]!);
     });
     const usher = PEDS[5]!;
     nt.post(usher.art, usher.height, at(cine.snacks.keepX, cine.snacks.keepZ, cine.snacks.x, cine.snacks.z, "serve"));
-    const foyer = nt.stops(cine.lobby.map((p) => at(p.x, p.z, p.fx, p.fz, "watch", { stay: [7, 16] })));
-    for (let i = 0; i < (few ? 2 : 5); i++) {
+    const foyer = nt.stops([
+      ...cine.lobby.map((p) => at(p.x, p.z, p.fx, p.fz, "watch", { stay: [7, 16] })),
+      // They play the machines, and buy at the counter like he does.
+      ...cine.cabinets.slice(1).map((c) => at(c.x + 0.5, c.z + 0.35, c.fx + 0.2, c.fz, "play")),
+      at(cine.till.popcorn.x, cine.till.popcorn.z + 0.7, cine.snacks.keepX, cine.till.popcorn.z, "watch", { stay: [4, 8], snack: "popcorn" }),
+      at(cine.till.drink.x, cine.till.drink.z - 0.7, cine.snacks.keepX, cine.till.drink.z, "watch", { stay: [4, 8], snack: "drink" }),
+    ]);
+    for (let i = 0; i < (few ? 3 : 7); i++) {
       const w = who();
       nt.roam(w.art, w.height, foyer);
     }
@@ -2085,15 +2096,17 @@ export class Game {
       const d = sitePoint(site, CINEMA_DOORS[this.house].lx, CINEMA_DOORS[this.house].lz + 2.4);
       this.leave(d.x, d.z, siteFrame(site).yaw);
     });
-    this.spot("cinema", cine.seat.x, cine.seat.z, 2.4, () => (this.show.film ? "Take a seat and watch" : "Take a seat and pick a movie"), () => (this.show.film ? this.show.sit(true) : this.open("cinema")));
+    this.spot("cinema", cine.seat.x, cine.seat.z, 2.4, () => (this.show.film ? "Take a seat and watch" : `Take a seat and pick a movie · $${TICKET}`), () => (this.show.film ? this.show.sit(true) : this.open("cinema")));
     for (const p of cine.posters) this.spot("cinema", p.x, p.z, 1.9, "See what's showing", () => this.open("cinema"));
-    this.spot("cinema", cine.snacks.x, cine.snacks.z, 2, "Popcorn and a cold drink · $6", () => {
-      if (!this.spend(6)) return;
-      this.fedUntil = Math.max(this.fedUntil, this.time + 150);
-      this.troupes.cinema?.serveAt(cine.snacks.x, cine.snacks.z);
-      this.toast("Extra butter. Go find a seat.", 3.5);
-      this.push();
-    });
+    this.spot("cinema", cine.till.popcorn.x, cine.till.popcorn.z, 1.5, `Buy popcorn · $${SNACK}`, () => this.buySnack("popcorn"));
+    this.spot("cinema", cine.till.drink.x, cine.till.drink.z, 1.5, `Buy a cold drink · $${SNACK}`, () => this.buySnack("drink"));
+    for (const c of cine.cabinets) {
+      const cab = MOVIE_CABINETS.find((k) => k.id === c.id)!;
+      this.spot("cinema", c.x, c.z, 1, `Play ${cab.name}`, () => {
+        this.cabinet = cab.id;
+        this.open("arcade");
+      });
+    }
 
     // Home.
     this.spot("home", home.wardrobe.x, home.wardrobe.z, 1.5, "Open the closet", () =>
@@ -2947,6 +2960,9 @@ export class Game {
 
   /** He picks a film: into a seat, lights down, and it runs on the big screen. */
   runFilm(f: Film) {
+    // The one already on is paid for.
+    const again = this.show.film?.id === f.id;
+    if (!again && !this.spend(TICKET)) return;
     this.close();
     const { seat } = this.rooms.cinema;
     this.pos.x = seat.x;
@@ -2954,13 +2970,25 @@ export class Game {
     this.heading = this.camYaw = Math.PI;
     this.vel.x = this.vel.z = 0;
     this.benji.speed = 0;
-    this.show.start(f);
+    if (again) this.show.sit(true);
+    else this.show.start(f);
   }
 
   /** Up out of the seat. The film goes on behind him. */
   leaveSeat() {
     this.show.sit(false);
     this.chase(0, true);
+  }
+
+  /** Off the counter in the lobby, or brought to his seat. */
+  buySnack(what: "popcorn" | "drink") {
+    if (!this.spend(SNACK)) return;
+    this.snack = this.snack && this.snack !== what ? "both" : what;
+    this.fedUntil = Math.max(this.fedUntil, this.time) + (what === "popcorn" ? 90 : 60);
+    const till = this.rooms.cinema.till[what];
+    this.troupes.cinema?.serveAt(till.x, till.z);
+    this.toast(this.snack === "both" ? "Popcorn and a drink. Now it's a movie." : what === "popcorn" ? "Extra butter. Go find a seat." : "Ice cold, lid on, straw in.", 3);
+    this.push();
   }
 
   /** From his seat: the whole picture, as big as this screen can show it. */
@@ -3079,6 +3107,7 @@ export class Game {
   setPlace(place: Place) {
     for (const r of Object.values(this.rooms)) r.group.visible = false;
     if (place !== "hq") this.untry();
+    if (place !== "cinema") this.snack = null;
     if (place !== "cinema" && this.show.film) {
       this.show.stop();
       this.rooms.cinema.run(null);
@@ -5450,7 +5479,11 @@ export class Game {
       }
       if (this.place === "pyramid") this.rooms.pyramid.pulse(this.time, dt);
       if (this.place === "palace") this.rooms.palace.pulse(this.time, dt);
-      if (this.place === "cinema") this.rooms.cinema.pulse(this.time, dt);
+      if (this.place === "cinema") {
+        this.rooms.cinema.pulse(this.time, dt);
+        if (!this.held && this.snack) this.rooms.cinema.group.add((this.held = snackSprite()));
+        if (this.held) holdSnack(this.held, this.show.watching ? null : this.snack, this.benji, cam, this.tint, this.time);
+      }
       if (this.place === "hq") this.reflect(dt, cam);
       if (this.place === "mall") {
         this.iceCrowd.update(dt, cam, this.tint);
@@ -5902,6 +5935,7 @@ export class Game {
       designs: [...s.designs],
       radio: this.mode === "drive" ? this.radio.hud() : null,
       film: this.show.hud(),
+      snack: this.snack,
       outfits: [...s.outfits],
       owned: [...s.owned],
       bait: s.bait,
