@@ -133,6 +133,10 @@ export class Hoops implements Activity {
   private trailBall: Ball | null = null;
   private ballMat: THREE.MeshStandardMaterial;
   /** Defence: when Benji last left the floor at the other player's shot, and what it did to the shot. */
+  /** What the four have seen of Benji's game: where he hits and where he does not, and whether he goes for fakes. Kept from one game to the next. */
+  private read = { made: Array<number>(8).fill(0), took: Array<number>(8).fill(0), bites: 0, fakes: 0 };
+  /** Which of the spots this round is played from. */
+  private from = 0;
   private contest = { at: -9, cool: 0, result: "" as "" | "block" | "hand" };
   /** A pump fake the other player still has in him before this shot. */
   private fake = false;
@@ -302,8 +306,11 @@ export class Hoops implements Activity {
     // He does not shoot on a count: sometimes quick, sometimes he makes Benji wait, and the
     // better players put the ball up once without letting it go.
     r.wait = 0.75 + Math.random() * 0.9;
-    this.fake = Math.random() < [0, 0.12, 0.3, 0.42][Math.min(3, r.tier)]!;
-    this.lead = 0.38 + Math.random() * 0.26;
+    // Somebody who keeps jumping at fakes gets shown more of them; somebody who stays down, fewer.
+    const bites = (this.read.bites + 1) / (this.read.fakes + 2);
+    this.fake = Math.random() < [0, 0.16, 0.32, 0.42][Math.min(3, r.tier)]! + (r.tier > 0 ? (bites - 0.5) * 0.7 : 0);
+    // The better he is, the less his body says about when it is coming.
+    this.lead = (r.tier >= 2 ? 0.31 : 0.38) + Math.random() * (r.tier >= 2 ? 0.33 : 0.26);
     this.bit = false;
     r.tx = this.spot.x;
     r.tz = this.spot.z;
@@ -345,11 +352,24 @@ export class Hoops implements Activity {
       [2.6, 4],
       [0, 9.6],
     ];
-    let pick = spots[0]!;
-    for (let tries = 0; tries < 6; tries++) {
-      pick = spots[Math.floor(Math.random() * spots.length)]!;
-      if (Math.hypot(h.x + pick[0] - this.spot.x, h.z + pick[1] - this.spot.z) > 2.5) break;
+    const far = spots.map((_, i) => i).filter((i) => Math.hypot(h.x + spots[i]![0] - this.spot.x, h.z + spots[i]![1] - this.spot.z) > 2.5);
+    this.from = far[Math.floor(Math.random() * far.length)]!;
+    const r = this.rival;
+    if (this.kind === "versus" && r.tier > 0) {
+      // He calls the spot, so he calls one Benji has been missing from; behind, one that pays three.
+      let top = -9;
+      for (const i of far) {
+        const cold = 0.5 - (this.read.made[i]! + 1) / (this.read.took[i]! + 2);
+        const deep = Math.hypot(...spots[i]!) > ARC ? 1 : -1;
+        const chase = clamp((this.score - r.score) / 4, -1, 1);
+        const w = Math.random() * (1.1 - r.tier * 0.2) + cold * r.tier * 0.8 + deep * chase * 0.12 * r.tier;
+        if (w > top) {
+          top = w;
+          this.from = i;
+        }
+      }
     }
+    const pick = spots[this.from]!;
     this.spot.x = h.x + pick[0];
     this.spot.z = h.z + pick[1];
     this.ring.position.set(this.spot.x, FLOOR + 0.03, this.spot.z);
@@ -484,7 +504,8 @@ export class Hoops implements Activity {
       r.tier >= 1 &&
       far <= 8 &&
       r.card?.has("dunk") &&
-      Math.random() < 0.25
+      // From inside the arc it costs nothing; from outside only when two is all he needs.
+      Math.random() < (far <= ARC ? 0.4 : r.score + 2 >= TO ? 0.9 : 0.06)
     ) {
       this.drive = { on: true, t: 0, done: false };
       r.tx = this.hoop.x;
@@ -516,6 +537,11 @@ export class Hoops implements Activity {
     b.judged = true;
     const g = this.g;
     if (made) g.cheer(this.court.cx, this.court.cz, 18, b.points >= 3 ? 1.8 : 1.1);
+    if (b.who === 0 && this.kind === "versus") {
+      // Old shots count for less than new ones.
+      this.read.took[this.from] = this.read.took[this.from]! * 0.9 + 1;
+      this.read.made[this.from] = this.read.made[this.from]! * 0.9 + (made ? 1 : 0);
+    }
     if (b.who === 1) {
       const r = this.rival;
       if (made) {
@@ -1154,7 +1180,11 @@ export class Hoops implements Activity {
         // Up, and down again. He goes for real a beat later.
         this.fake = false;
         r.wait = 0.95 + Math.random() * 0.5;
+        this.read.fakes++;
+        // Stayed down: Ace has a second one in him.
+        if (r.tier >= 3 && g.time - this.contest.at >= 0.6 && Math.random() < 0.25) this.fake = true;
         if (g.time - this.contest.at < 0.6) {
+          this.read.bites++;
           this.bit = true;
           this.say("PUMP FAKE! He got you in the air", 1.2);
         }

@@ -1,4 +1,4 @@
-import type { Outcome, TableGame } from "./types";
+import { Clock, TIME_UP, type Outcome, type TableGame } from "./types";
 
 // ---------------------------------------------------------------- tic-tac-toe
 
@@ -73,15 +73,22 @@ export class TicTacToe implements TableGame<number, TicView> {
   think(level: number) {
     const open = this.cells.map((c, i) => (c ? -1 : i)).filter((i) => i >= 0);
     if (!open.length) return null;
-    // An easy player looks away now and then; a sharp one hardly ever does.
-    const slip = level <= 0 ? 0.5 : level === 1 ? 0.2 : 0.06;
-    if (this.rand() < slip) return open[Math.floor(this.rand() * open.length)]!;
-    let top = -2;
-    let picks: number[] = [];
+    // An easy player looks away now and then; a sharp one never does.
+    const slip = level <= 0 ? 0.35 : level === 1 ? 0.1 : 0;
     const cells = [...this.cells];
+    if (this.rand() < slip) return open[Math.floor(this.rand() * open.length)]!;
+    let top = -Infinity;
+    let picks: number[] = [];
     for (const i of open) {
       cells[i] = this.side + 1;
-      const v = -this.best(cells, 1 - this.side);
+      let v = -this.best(cells, 1 - this.side) * 100;
+      // Every square may draw with good play, so take the one with the most wrong answers to it.
+      if (v === 0) for (const j of open) {
+        if (cells[j]) continue;
+        cells[j] = 2 - this.side;
+        if (this.best(cells, this.side) === 1) v++;
+        cells[j] = 0;
+      }
       cells[i] = 0;
       if (v > top) {
         top = v;
@@ -161,78 +168,165 @@ export class FourInARow implements TableGame<number, FourView> {
     return true;
   }
 
-  /** How good the rack looks for `side`: every run of four cells still open to somebody. */
-  private score(side: number) {
-    let total = 0;
-    const mine = side + 1;
-    for (let c = 0; c < COLS; c++) {
-      for (let r = 0; r < ROWS; r++) {
-        for (const [dc, dr] of [
-          [1, 0],
-          [0, 1],
-          [1, 1],
-          [1, -1],
-        ] as const) {
-          const ec = c + dc * 3;
-          const er = r + dr * 3;
-          if (ec >= COLS || er >= ROWS || er < 0) continue;
-          let a = 0;
-          let b = 0;
-          for (let k = 0; k < 4; k++) {
-            const v = this.at(c + dc * k, r + dr * k);
-            if (v === mine) a++;
-            else if (v) b++;
-          }
-          if (a && b) continue;
-          total += a === 3 ? 50 : a === 2 ? 8 : a === 1 ? 1 : 0;
-          total -= b === 3 ? 60 : b === 2 ? 8 : b === 1 ? 1 : 0;
-        }
-      }
+  think(level: number) {
+    const open = ORDER.filter((c) => this.cols[c]!.length < ROWS);
+    if (!open.length) return null;
+    const rack = new Rack(this.cols, this.side);
+    // Easy sees a four that is there to be made or stopped, most of the time, and little else.
+    if (level <= 0) {
+      if (this.rand() < 0.18) return open[Math.floor(this.rand() * open.length)]!;
+      return rack.pick(2, new Clock(1000), this.rand);
     }
-    // The middle column is worth having.
-    for (const v of this.cols[3]!) total += v === mine ? 4 : -4;
-    return total;
+    return rack.pick(level === 1 ? 5 : 30, new Clock(), this.rand);
+  }
+}
+
+/** The middle first: it is in the most fours. */
+const ORDER = [3, 2, 4, 1, 5, 0, 6];
+
+/** Every run of four cells, by cell number (seven to a row, from the bottom), and which runs each cell is in. */
+const RUNS: number[][] = [];
+const RUNS_AT: number[][] = Array.from({ length: COLS * ROWS }, () => []);
+for (let c = 0; c < COLS; c++)
+  for (let r = 0; r < ROWS; r++)
+    for (const [dc, dr] of [
+      [1, 0],
+      [0, 1],
+      [1, 1],
+      [1, -1],
+    ] as const) {
+      const ec = c + dc * 3;
+      const er = r + dr * 3;
+      if (ec >= COLS || er >= ROWS || er < 0) continue;
+      const run = [0, 1, 2, 3].map((k) => (r + dr * k) * COLS + c + dc * k);
+      for (const i of run) RUNS_AT[i]!.push(RUNS.length);
+      RUNS.push(run);
+    }
+
+/** The rack as a computer player turns it over in its head: a running count of every four, so a drop costs next to nothing to try. */
+class Rack {
+  private high = new Int8Array(COLS);
+  private at = new Int8Array(COLS * ROWS);
+  /** Discs of each colour in each run. */
+  private mine = [new Int8Array(RUNS.length), new Int8Array(RUNS.length)] as const;
+  private down = 0;
+  private side: number;
+  private seen = new Map<string, { d: number; v: number; f: number; c: number }>();
+  private clock!: Clock;
+
+  constructor(cols: number[][], side: number) {
+    this.side = side;
+    cols.forEach((col, c) => col.forEach((v) => this.drop(c, v - 1)));
+  }
+
+  /** Puts a disc in; true if it makes a four. */
+  private drop(c: number, who: number) {
+    const i = this.high[c]! * COLS + c;
+    this.high[c]!++;
+    this.at[i] = who + 1;
+    this.down++;
+    let four = false;
+    const n = this.mine[who as 0 | 1];
+    for (const r of RUNS_AT[i]!) if (++n[r]! === 4) four = true;
+    return four;
+  }
+
+  private lift(c: number, who: number) {
+    this.high[c]!--;
+    const i = this.high[c]! * COLS + c;
+    this.at[i] = 0;
+    this.down--;
+    for (const r of RUNS_AT[i]!) this.mine[who as 0 | 1][r]!--;
+  }
+
+  /** Threes and twos still open. A three whose gap is on a row that suits the side holding it decides endgames. */
+  private score() {
+    const a = this.mine[0];
+    const b = this.mine[1];
+    let t = 0;
+    for (let r = 0; r < RUNS.length; r++) {
+      const x = a[r]!;
+      const y = b[r]!;
+      if ((x && y) || (!x && !y)) continue;
+      const n = x || y;
+      let w = n === 3 ? 30 : n === 2 ? 6 : 1;
+      if (n === 3) {
+        const gap = RUNS[r]!.find((i) => !this.at[i])!;
+        const row = Math.floor(gap / COLS);
+        // Red moves first and so gets the first, third and fifth rows when the rack fills up; yellow the others.
+        if (row % 2 === (x ? 0 : 1)) w += 26;
+      }
+      t += x ? w : -w;
+    }
+    return this.side === 0 ? t : -t;
   }
 
   private search(depth: number, alpha: number, beta: number): number {
-    const l = this.line();
-    // Whoever just moved made the four, so the side to move has lost.
-    if (l) return -100000 - depth;
-    if (this.cols.every((c) => c.length >= ROWS)) return 0;
-    if (depth === 0) return this.score(this.side);
+    this.clock.tick();
+    if (this.down === COLS * ROWS) return 0;
+    if (depth <= 0) return this.score();
+    const key = String.fromCharCode(...this.at.subarray(0, 42)) + this.side;
+    const was = this.seen.get(key);
+    if (was && was.d >= depth) {
+      if (was.f === 0) return was.v;
+      if (was.f === 1 && was.v >= beta) return was.v;
+      if (was.f === 2 && was.v <= alpha) return was.v;
+    }
+    const a0 = alpha;
     let top = -Infinity;
-    for (const c of [3, 2, 4, 1, 5, 0, 6]) {
-      if (this.cols[c]!.length >= ROWS) continue;
-      this.cols[c]!.push(this.side + 1);
-      this.side = 1 - this.side;
-      const v = -this.search(depth - 1, -beta, -alpha);
-      this.side = 1 - this.side;
-      this.cols[c]!.pop();
-      if (v > top) top = v;
+    let best = -1;
+    const me = this.side;
+    for (const c of was ? [was.c, ...ORDER.filter((q) => q !== was.c)] : ORDER) {
+      if (c < 0 || this.high[c]! >= ROWS) continue;
+      const four = this.drop(c, me);
+      this.side = 1 - me;
+      let v: number;
+      try {
+        v = four ? 100000 - this.down : -this.search(depth - 1, -beta, -alpha);
+      } finally {
+        this.side = me;
+        this.lift(c, me);
+      }
+      if (v > top) {
+        top = v;
+        best = c;
+      }
       if (v > alpha) alpha = v;
       if (alpha >= beta) break;
     }
+    this.seen.set(key, { d: depth, v: top, f: top >= beta ? 1 : top <= a0 ? 2 : 0, c: best });
     return top;
   }
 
-  think(level: number) {
-    const open = [3, 2, 4, 1, 5, 0, 6].filter((c) => this.cols[c]!.length < ROWS);
-    if (!open.length) return null;
-    const depth = level <= 0 ? 1 : level === 1 ? 3 : 5;
-    if (level <= 0 && this.rand() < 0.3) return open[Math.floor(this.rand() * open.length)]!;
-    let top = -Infinity;
-    let picks: number[] = [];
-    for (const c of open) {
-      this.cols[c]!.push(this.side + 1);
-      this.side = 1 - this.side;
-      const v = -this.search(depth, -Infinity, Infinity);
-      this.side = 1 - this.side;
-      this.cols[c]!.pop();
-      if (v > top) {
-        top = v;
-        picks = [c];
-      } else if (v === top) picks.push(c);
+  /** Looks one drop further each time round until the time is gone or the end is in sight. */
+  pick(most: number, clock: Clock, rand: () => number) {
+    this.clock = clock;
+    const me = this.side;
+    let order = ORDER.filter((c) => this.high[c]! < ROWS);
+    let choice = order[0]!;
+    for (let depth = 1; depth <= Math.min(most, COLS * ROWS - this.down); depth++) {
+      const got: { c: number; v: number }[] = [];
+      try {
+        for (const c of order) {
+          const four = this.drop(c, me);
+          this.side = 1 - me;
+          try {
+            got.push({ c, v: four ? 100000 - this.down : -this.search(depth - 1, -Infinity, Infinity) });
+          } finally {
+            this.side = me;
+            this.lift(c, me);
+          }
+        }
+      } catch (e) {
+        if (e !== TIME_UP) throw e;
+        break;
+      }
+      got.sort((p, q) => q.v - p.v);
+      order = got.map((g) => g.c);
+      const even = got.filter((g) => g.v === got[0]!.v);
+      choice = even[Math.floor(rand() * even.length)]!.c;
+      if (Math.abs(got[0]!.v) > 90000) break;
     }
-    return picks[Math.floor(this.rand() * picks.length)]!;
+    return choice;
   }
 }

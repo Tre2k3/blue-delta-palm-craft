@@ -1,4 +1,4 @@
-import { shuffle, type Outcome, type TableGame } from "./types";
+import { Clock, shuffle, type Outcome, type TableGame } from "./types";
 
 export type Tile = [number, number];
 
@@ -35,6 +35,8 @@ export class Dominoes implements TableGame<DominoMove, DominoView> {
   private side = 0;
   private scores: [number, number] = [0, 0];
   private passes = 0;
+  /** Numbers each hand has shown it does not hold: the ends it last had to draw or knock at. */
+  private none: [Set<number>, Set<number>] = [new Set(), new Set()];
   private round: DominoView["round"] = null;
   private last = "";
   readonly target = 50;
@@ -54,6 +56,7 @@ export class Dominoes implements TableGame<DominoMove, DominoView> {
     this.bone = all.slice(14);
     this.chain = [];
     this.passes = 0;
+    this.none = [new Set(), new Set()];
     this.round = null;
     if (leader >= 0) {
       this.side = leader;
@@ -148,6 +151,8 @@ export class Dominoes implements TableGame<DominoMove, DominoView> {
     const name = this.names[me]!;
     if (move.type === "draw") {
       if (this.canPlay() || !this.bone.length) return false;
+      // Everything held lacks these; what it draws may well have a number it lacked before.
+      this.none[me as 0 | 1] = new Set(this.ends()!);
       hand.push(this.bone.pop()!);
       this.last = `${name} draws.`;
       return true;
@@ -155,6 +160,7 @@ export class Dominoes implements TableGame<DominoMove, DominoView> {
     if (move.type === "pass") {
       if (this.canPlay() || this.bone.length) return false;
       this.passes++;
+      for (const n of this.ends()!) this.none[me as 0 | 1].add(n);
       this.last = `${name} knocks.`;
       this.side = 1 - me;
       if (this.passes >= 2) {
@@ -201,12 +207,97 @@ export class Dominoes implements TableGame<DominoMove, DominoView> {
       }
     });
     if (!options.length) return this.bone.length ? { type: "draw" } : { type: "pass" };
-    if (level <= 0 && this.rand() < 0.5) {
+    if (options.length === 1) return { type: "play", tile: options[0]!.tile, end: options[0]!.end };
+    if (level <= 0 && this.rand() < 0.35) {
       const o = options[Math.floor(this.rand() * options.length)]!;
       return { type: "play", tile: o.tile, end: o.end };
     }
     options.sort((a, b) => b.worth - a.worth);
-    const pick = level >= 2 || this.rand() < 0.75 ? options[0]! : options[Math.floor(this.rand() * options.length)]!;
+    let pick = options[0]!;
+    if (level >= 1) {
+      // Deal the tiles it cannot see every way that fits what has been shown, and play each round out.
+      const clock = new Clock(level === 1 ? 40 : 200);
+      const sums = options.map(() => 0);
+      for (let n = 0; n < (level === 1 ? 12 : 400) && !clock.over; n++) {
+        const guess = this.guess();
+        options.forEach((o, k) => (sums[k]! += this.playOut(o.tile, o.end, guess)));
+      }
+      pick = options[sums.indexOf(Math.max(...sums))]!;
+    }
     return { type: "play", tile: pick.tile, end: pick.end };
+  }
+
+  /** The unseen tiles dealt out as they might lie: the other hand, holding nothing it has shown it lacks, and the boneyard. */
+  private guess() {
+    const them = (1 - this.side) as 0 | 1;
+    const all = shuffle([...this.hands[them], ...this.bone], this.rand);
+    const lacks = this.none[them];
+    const could = all.filter((t) => !lacks.has(t[0]) && !lacks.has(t[1]));
+    const rest = all.filter((t) => lacks.has(t[0]) || lacks.has(t[1]));
+    const size = this.hands[them].length;
+    const pool = [...could, ...rest];
+    return { hand: pool.slice(0, size), bone: shuffle(pool.slice(size), this.rand) };
+  }
+
+  /** What a round comes to for the side to move if it lays this tile and both hands then play sensibly. */
+  private playOut(tile: number, end: "L" | "R", guess: { hand: Tile[]; bone: Tile[] }) {
+    const mine = [...this.hands[this.side]!];
+    const theirs = [...guess.hand];
+    const bone = [...guess.bone];
+    const hands = [mine, theirs];
+    const e = this.ends();
+    let [l, r] = e ?? [-1, -1];
+    const lay = (hand: Tile[], i: number, at: "L" | "R") => {
+      const [t] = hand.splice(i, 1);
+      if (l < 0) [l, r] = t!;
+      else if (at === "L") l = t![0] === l ? t![1] : t![0];
+      else r = t![0] === r ? t![1] : t![0];
+    };
+    lay(mine, tile, end);
+    let who = 1;
+    let stuck = 0;
+    const value = (won: number, points: number) => {
+      const now = this.scores[(won === 0 ? this.side : 1 - this.side) as 0 | 1];
+      const v = Math.min(points, this.target - now) + 4 + (now + points >= this.target ? 25 : 0);
+      return won === 0 ? v : -v;
+    };
+    if (!mine.length) return value(0, pips(theirs));
+    for (let turn = 0; turn < 120; turn++) {
+      const hand = hands[who]!;
+      let best = -1;
+      let at: "L" | "R" = "L";
+      let i = -1;
+      for (let k = 0; k < hand.length; k++) {
+        const t = hand[k]!;
+        for (const side of ["L", "R"] as const) {
+          const n = side === "L" ? l : r;
+          if (t[0] !== n && t[1] !== n) continue;
+          const shows = t[0] === n ? t[1] : t[0];
+          let w = t[0] + t[1] + (t[0] === t[1] ? 4 : 0);
+          for (let j = 0; j < hand.length; j++) if (j !== k && (hand[j]![0] === shows || hand[j]![1] === shows)) w += 3;
+          if (w > best) {
+            best = w;
+            at = side;
+            i = k;
+          }
+        }
+      }
+      if (i < 0) {
+        if (bone.length) {
+          hand.push(bone.pop()!);
+          continue;
+        }
+        if (++stuck >= 2) break;
+        who = 1 - who;
+        continue;
+      }
+      stuck = 0;
+      lay(hand, i, at);
+      if (!hand.length) return value(who, pips(hands[1 - who]!));
+      who = 1 - who;
+    }
+    const a = pips(mine);
+    const b = pips(theirs);
+    return a === b ? 0 : value(a < b ? 0 : 1, Math.abs(a - b));
   }
 }

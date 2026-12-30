@@ -211,6 +211,74 @@ def tee(name):
     return best[0]
 
 
+# His cap square from the side: where the name starts, towards his ear, round to where the front hides it.
+BRIM = {
+    "swing": [(118, 31), (171, 14), (181, 47), (127, 62)],
+    "slide": [(193, 36), (236, 8), (250, 36), (203, 60)],
+    "putt": [(236, 58), (288, 59), (292, 95), (238, 91)],
+}
+
+
+def side_cap(name):
+    """The swing, the slide and the putt, turned: from this side the cap shows the first half of the name."""
+    i = load(f"{FITS}/starter/{name}.webp")[:, ::-1].copy()
+    donor = load(f"{FITS}/starter/walk-front-a.webp")
+    on = lettering(donor)
+    ys, xs = np.nonzero(on)
+    x0, x1, y0, y1 = xs.min(), xs.max(), ys.min(), ys.max()
+    half = x0 + (x1 - x0) * 0.6
+    ink = np.where(on[..., None], donor[..., :3] / np.maximum(blank(donor), 0.05), 1).clip(0, 1).astype(np.float32)
+    to = np.float32(BRIM[name])
+    k = 4  # drawn big and brought down, so the small letters stay clean
+    w = cv2.getPerspectiveTransform(np.float32([(x0, y0), (half, y0), (half, y1), (x0, y1)]), to * k)
+    big = cv2.warpPerspective(ink, w, (i.shape[1] * k, i.shape[0] * k), flags=cv2.INTER_CUBIC, borderValue=(1, 1, 1)).clip(0, 1)
+    ink = cv2.resize(big, (i.shape[1], i.shape[0]), interpolation=cv2.INTER_AREA)
+    zone = np.zeros(i.shape[:2], np.uint8)
+    cv2.fillConvexPoly(zone, np.round(to).astype(np.int32), 1)
+    zone = ndi.binary_dilation(zone, iterations=9)
+    old = ndi.binary_dilation((green(i) > 0.06) & zone, iterations=2)
+    white = blank(i)
+    dark = i[..., :3].max(-1) < 0.45
+    line = ndi.binary_dilation(dark & ~(green(i) > 0.06) & zone, iterations=1)  # the line round the cap
+    old &= ~line
+    out = i.copy()
+    base = np.where(old[..., None], white * i[..., 3:], i[..., :3])
+    cloth = (base.min(-1) > 0.55) & zone
+    ink = np.where(ndi.binary_erosion(ndi.binary_closing(cloth, iterations=2), iterations=1)[..., None], ink, 1)
+    out[..., :3] = base * ink
+    solid = i[..., 3] > 0.5
+    rim = solid & ~ndi.binary_erosion(solid, iterations=3) & ndi.binary_dilation(old | line, iterations=2) & zone
+    rim = ndi.gaussian_filter(rim.astype(np.float32), 0.6)[..., None]
+    out[..., :3] = out[..., :3] * (1 - rim) + 0.05 * i[..., 3:] * rim
+    return scraps(out)
+
+
+def scraps(i):
+    """The bits of the tee's name that show beside the chain, each letter turned where it is."""
+    b, g, r = i[..., 0], i[..., 1], i[..., 2]
+    cloth = (g > r * 1.9) & (g > b * 1.3) & (g > 0.3)
+    ink = np.clip((np.minimum(r, b) - 0.3) / 0.45, 0, 1) * (g > r * 0.96) * (b > r * 0.8)
+    h = len(i)
+    ink[: int(h * 0.36)] = ink[int(h * 0.62) :] = 0
+    lab, n = ndi.label(ink > 0.12)
+    out = i.copy()
+    for k, at in enumerate(ndi.find_objects(lab), 1):
+        m = lab[at] == k
+        at = tuple(slice(q.start - 2, q.stop + 2) for q in at)
+        m = np.pad(m, 2)
+        ring = ndi.binary_dilation(m, iterations=3) & ~ndi.binary_dilation(m, iterations=1)
+        if m.sum() < 12 or cloth[at][ring].mean() < 0.35:
+            continue
+        glyph = (ink[at] * ndi.binary_dilation(m))[:, ::-1, None]
+        c = out[at]
+        near = cloth[at] & ~ndi.binary_dilation(m, iterations=1)
+        flat = np.median(c[near][:, :3], 0) if near.any() else np.float32([0.25, 0.6, 0.1])
+        room = (cloth[at] | ndi.binary_dilation(m, iterations=1))[..., None]
+        c[..., :3] = np.where(ndi.binary_dilation(m, iterations=1)[..., None], flat, c[..., :3])
+        c[..., :3] = np.where(room, c[..., :3] * (1 - glyph) + 0.93 * glyph, c[..., :3])
+    return out
+
+
 if __name__ == "__main__":
     where = sys.argv[1] if len(sys.argv) > 1 else None
     only = sys.argv[2:]
@@ -220,3 +288,5 @@ if __name__ == "__main__":
     if not only or "starter" in only:
         for n in ("ready", "drive", "jook-glide", "jook-heel", "jook-spin"):
             save(f"{where}/starter-{n}.webp" if where else f"{FITS}/starter/{n}-turned.webp", tee(n), 92)
+        for n in BRIM:
+            save(f"{where}/starter-{n}.webp" if where else f"{FITS}/starter/{n}-turned.webp", side_cap(n), 92)

@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { CarModel, RACE, type CarKind } from "../actors/vehicle";
 import type { HudState } from "../core/types";
-import { clamp, formatClock, wrapAngle } from "../core/util";
+import { clamp, damp, formatClock, lerp, wrapAngle } from "../core/util";
 import type { Activity, Game } from "../game";
 import { tex } from "../gfx/tex";
 import { STREETS_X, STREETS_Z } from "../world/map";
@@ -87,7 +87,15 @@ function nearest(x: number, z: number) {
   return best;
 }
 
-type Rival = { name: string; model: CarModel; s: number; off: number; speed: number; top: number; done: number; x: number; z: number; heading: number };
+type Rival = {
+  /** How well he drives, 0 to 1: his line, his braking, his timing at the gates. */
+  iq: number;
+  gate: number;
+  kick: number;
+  /** The lane he is making for, and where he has moved to cover on this straight (9: he has not). */
+  lane: number;
+  cover: number;
+  name: string; model: CarModel; s: number; off: number; speed: number; top: number; done: number; x: number; z: number; heading: number };
 
 /** Three laps of downtown against Nitro and two of his people. Traffic is cleared for it. */
 export class StreetRace implements Activity {
@@ -130,16 +138,16 @@ export class StreetRace implements Activity {
   private firstDone = -1;
 
   constructor(private g: Game) {
-    const spec: [string, CarKind, number, number][] = [
-      ["Nitro", "coupe", 0xb3261c, 33.8],
-      ["Deuce", "sedan", 0x23406a, 32.2],
-      ["Big Tone", "suv", 0x1b1d21, 30.8],
+    const spec: [string, CarKind, number, number, number][] = [
+      ["Nitro", "coupe", 0xb3261c, 33.8, 0.85],
+      ["Deuce", "sedan", 0x23406a, 32.2, 0.65],
+      ["Big Tone", "suv", 0x1b1d21, 30.8, 0.45],
     ];
-    for (const [name, kind, color, top] of spec) {
+    for (const [name, kind, color, top, iq] of spec) {
       const model = new CarModel(kind, color);
       model.group.visible = false;
       g.city.exterior.add(model.group);
-      this.rivals.push({ name, model, s: 0, off: 0, speed: 0, top, done: -1, x: 0, z: 0, heading: 0 });
+      this.rivals.push({ iq, gate: 0, kick: 0, lane: 0, cover: 9, name, model, s: 0, off: 0, speed: 0, top, done: -1, x: 0, z: 0, heading: 0 });
     }
     // Chevrons on the road: green down the straights, yellow through the bends.
     const chev = new THREE.Shape();
@@ -241,7 +249,10 @@ export class StreetRace implements Activity {
     ];
     this.rivals.forEach((r, i) => {
       r.s = grid[i]![0];
-      r.off = grid[i]![1];
+      r.off = r.lane = grid[i]![1];
+      r.gate = 0;
+      r.kick = 0;
+      r.cover = 9;
       r.speed = 0;
       r.done = -1;
       r.model.group.visible = true;
@@ -302,20 +313,47 @@ export class StreetRace implements Activity {
       // Brake into the bends, hold the line through them, then back on it.
       const here = at(r.s, 0);
       const soon = at(r.s + 10 + r.speed * 0.9, 0);
-      let want = here.corner ? 15.5 : soon.corner ? 17 : r.top;
+      // The later he can leave his braking, and the tighter he gets to the inside, the quicker he is through.
+      const turning = here.corner;
+      const braking = !turning && soon.corner && at(r.s + 10 + r.speed * (0.9 - r.iq * 0.13), 0).corner;
+      r.kick = Math.max(0, r.kick - dt);
+      const due = GATES[r.gate % GATES.length]! + Math.floor(r.gate / GATES.length) * RACE_LENGTH;
+      if (r.s >= due) {
+        r.gate++;
+        if (Math.random() < r.iq) r.kick = 0.6 + Math.random() * 0.4;
+      }
+      let want = turning ? 15.5 + clamp(-r.off, 0, 2.6) * 0.25 * r.iq : braking ? 17 : r.top + (r.kick > 0 ? 3 : 0);
       const gap = r.s - this.prog;
-      if (gap > 45) want *= 0.84;
+      if (gap > 45) want *= 0.86;
       else if (gap < -70) want *= 1.08;
       // Do not drive through the player.
       const d = g.driver;
       const ahead = (d.x - r.x) * Math.sin(r.heading) + (d.z - r.z) * Math.cos(r.heading);
       const sideways = (d.x - r.x) * Math.cos(r.heading) - (d.z - r.z) * Math.sin(r.heading);
-      let lane = r.off;
-      if (ahead > 0 && ahead < 14 && Math.abs(sideways) < 2.4) {
-        lane += (sideways > 0 ? 1 : -1) * 6 * dt;
-        if (ahead < 6) want = Math.min(want, d.speed + 1);
-      }
-      r.off = clamp(lane, -3.4, 3.4);
+      // Wide going in, tight through the middle, wide coming out.
+      const near = at(r.s + 48, 0).corner;
+      if (turning) {
+        r.lane = lerp(0, -2.7, r.iq);
+        r.cover = 9;
+      } else if (near) r.lane = lerp(r.lane, 2.7 * r.iq, damp(2, dt));
+      // Somebody quicker coming up behind on the straight: one move across to cover, and no weaving after it.
+      const mine = this.off;
+      if (!turning && !near && r.iq > 0.6 && this.phase === "go" && gap > 4 && gap < 20 && d.speed > r.speed + 0.5 && r.cover === 9) r.cover = clamp(mine * 0.8, -2.8, 2.8);
+      let lane = r.cover !== 9 && !near ? r.cover : r.lane;
+      // Whoever is in front of him, Benji or one of his own: tuck in for the tow, then out to the side with more road.
+      const block = (s: number, off: number, speed: number) => {
+        if (s < 0.5 || s > 26 || Math.abs(off - r.off) > 2.6) return;
+        if (s > 9) want += 0.8 * r.iq;
+        else {
+          lane = off > 0 ? off - 3 : off + 3;
+          r.cover = 9;
+          if (s < 5.5) want = Math.min(want, speed + 1);
+        }
+      };
+      block(-gap, mine, d.speed);
+      for (const o of this.rivals) if (o !== r) block(o.s - r.s, o.off, o.speed);
+      r.off = clamp(r.off + clamp(lane - r.off, -4 * dt, 4 * dt), -3.4, 3.4);
+      if (ahead > 0 && ahead < 5 && Math.abs(sideways) < 1.8) want = Math.min(want, d.speed + 1);
       const rate = want < r.speed ? 18 : 9.5;
       r.speed += clamp(want - r.speed, -rate * dt, rate * dt);
     }
@@ -400,6 +438,7 @@ export class StreetRace implements Activity {
 
       // Where the player is on the route. Cutting a corner through town does not count.
       const n = nearest(d.x, d.z);
+      this.off = clamp(n.off, -6, 6);
       const lapS = ((this.prog % RACE_LENGTH) + RACE_LENGTH) % RACE_LENGTH;
       let delta = n.s - lapS;
       if (delta > RACE_LENGTH / 2) delta -= RACE_LENGTH;
@@ -446,6 +485,8 @@ export class StreetRace implements Activity {
   }
 
   private boostWas = false;
+  /** How far outside the middle of the road Benji is. */
+  private off = 0;
   private lap = 0;
 
   /** E inside the launch window: off the line under boost. */

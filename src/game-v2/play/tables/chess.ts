@@ -1,4 +1,4 @@
-import type { Outcome, TableGame } from "./types";
+import { Clock, TIME_UP, type Outcome, type TableGame } from "./types";
 
 export type ChessMove = { from: number; to: number; promo?: "q" | "r" | "b" | "n" };
 
@@ -303,94 +303,211 @@ export class Chess implements TableGame<ChessMove, ChessView> {
     return true;
   }
 
-  /** Material and where it stands, from the side to move's chair. */
+  /** Material and where it stands: pawns past everyone, bishops in pairs, rooks on open files, a king behind its own. */
   private score() {
+    const b = this.b;
     let total = 0;
-    let queens = 0;
-    for (const p of this.b) if (p.toLowerCase() === "q") queens++;
+    let heavy = 0;
+    // The rank of each side's furthest-back pawn on each file, counted from its own end.
+    const back = [Array<number>(10).fill(9), Array<number>(10).fill(9)] as const;
+    const count = [Array<number>(10).fill(0), Array<number>(10).fill(0)] as const;
+    const bishops = [0, 0];
     for (let i = 0; i < 64; i++) {
-      const p = this.b[i]!;
+      const p = b[i]!;
       if (p === "") continue;
-      const who = sideOf(p);
+      const who = sideOf(p) as 0 | 1;
+      const kind = p.toLowerCase();
+      if (kind === "p") {
+        const up = who === 0 ? 7 - (i >> 3) : i >> 3;
+        const f = (i & 7) + 1;
+        back[who][f] = Math.min(back[who][f]!, up);
+        count[who][f]!++;
+      } else if (kind === "b") bishops[who]!++;
+      if (kind !== "p" && kind !== "k") heavy += WORTH[kind]!;
+    }
+    // 1 with everything on the board, 0 when only kings and pawns are left.
+    const full = Math.min(1, heavy / 6200);
+    for (let i = 0; i < 64; i++) {
+      const p = b[i]!;
+      if (p === "") continue;
+      const who = sideOf(p) as 0 | 1;
       const kind = p.toLowerCase();
       const r = i >> 3;
       const c = i & 7;
-      // How far up the board, from the piece's own side, and how near the middle.
+      const f = c + 1;
       const up = who === 0 ? 7 - r : r;
       const mid = 3.5 - Math.max(Math.abs(c - 3.5), Math.abs(r - 3.5));
       let v = WORTH[kind]!;
-      if (kind === "p") v += up * 6 + (c === 3 || c === 4 ? (up >= 3 ? 14 : 4) : 0);
-      else if (kind === "n") v += mid * 9;
-      else if (kind === "b") v += mid * 5;
-      else if (kind === "r") v += up === 6 ? 16 : 0;
+      if (kind === "p") {
+        v += (up - 1) * (4 + 6 * (1 - full)) + (c === 3 || c === 4 ? (up >= 3 ? 16 : 0) : 0);
+        if (count[who][f]! > 1) v -= 9;
+        if (!count[who][f - 1] && !count[who][f + 1]) v -= 11;
+        // Past: no pawn of the other side ahead of it here or on either side.
+        if ([f - 1, f, f + 1].every((q) => !count[1 - who]![q] || 7 - back[1 - who]![q]! <= up)) v += [0, 4, 8, 18, 38, 70, 120, 0][up]! * (1.25 - full * 0.5);
+      } else if (kind === "n") v += mid * 9 - (up === 0 ? 12 : 0);
+      else if (kind === "b") v += mid * 5 - (up === 0 ? 10 : 0) + (bishops[who]! > 1 ? 16 : 0);
+      else if (kind === "r") v += (up === 6 ? 18 : 0) + (!count[who][f] ? (!count[1 - who]![f] ? 20 : 10) : 0);
       else if (kind === "q") v += mid * 2;
-      else if (kind === "k") v += queens ? -mid * 10 + (up === 0 ? 8 : 0) : mid * 8;
+      else {
+        v += (mid * 12 - 8) * (1 - full) - (mid * 14 + up * 12) * full;
+        // Pawns in front of a king that has tucked itself away.
+        if (up === 0 && (c <= 2 || c >= 6)) {
+          v += 14 * full;
+          for (const q of [f - 1, f, f + 1]) if (q >= 1 && q <= 8) v += (back[who][q]! <= 2 ? 9 : -8) * full;
+        }
+      }
       total += who === this.side ? v : -v;
     }
-    return total;
+    return total + 8;
   }
 
-  /** Takes first, the biggest prize with the smallest piece. */
-  private order(moves: ChessMove[]) {
+  private clock!: Clock;
+  private known = new Map<string, { d: number; v: number; f: number; m: number }>();
+  /** Quiet moves that have refuted something before, by square from and to. */
+  private good = new Int32Array(4096);
+
+  /** The move that was best here last time first, then takes, the biggest prize with the smallest piece, then what has worked elsewhere. */
+  private order(moves: ChessMove[], first = -1) {
     const b = this.b;
-    const rank = (m: ChessMove) => (b[m.to] !== "" ? WORTH[b[m.to]!.toLowerCase()]! * 10 - WORTH[b[m.from]!.toLowerCase()]! : 0) + (m.promo === "q" ? 800 : 0);
-    return moves.sort((x, y) => rank(y) - rank(x));
+    const rank = (m: ChessMove) => {
+      const id = m.from * 64 + m.to;
+      if (id === first && (!m.promo || m.promo === "q")) return 1e9;
+      const prize = b[m.to] !== "" ? 1e6 + WORTH[b[m.to]!.toLowerCase()]! * 10 - WORTH[b[m.from]!.toLowerCase()]! : 0;
+      return prize + (m.promo === "q" ? 2e6 : 0) || Math.min(9e5, this.good[id]!);
+    };
+    return moves
+      .map((m) => ({ m, r: rank(m) }))
+      .sort((x, y) => y.r - x.r)
+      .map((x) => x.m);
   }
 
   /** Plays the takes out before judging, so a piece left hanging is seen. */
   private quiet(alpha: number, beta: number, depth: number): number {
+    this.clock.tick();
     const stand = this.score();
-    if (depth === 0) return stand;
-    if (stand >= beta) return stand;
+    if (depth === 0 || stand >= beta) return stand;
     if (stand > alpha) alpha = stand;
-    for (const m of this.order(this.legal(true))) {
+    const me = this.side;
+    for (const m of this.order(this.pseudo(true))) {
+      // Not worth looking at if even winning the piece for nothing would leave us short.
+      if (stand + (WORTH[this.b[m.to]!.toLowerCase()] ?? 100) + 180 + (m.promo ? 800 : 0) < alpha) continue;
       const u = this.make(m);
-      const v = -this.quiet(-beta, -alpha, depth - 1);
-      this.unmake(u);
+      let v = -Infinity;
+      try {
+        if (!this.attacked(this.kingOf(me), 1 - me)) v = -this.quiet(-beta, -alpha, depth - 1);
+      } finally {
+        this.unmake(u);
+      }
       if (v >= beta) return v;
       if (v > alpha) alpha = v;
     }
     return alpha;
   }
 
-  private search(depth: number, alpha: number, beta: number): number {
-    const moves = this.legal();
-    if (!moves.length) return this.inCheck() ? -100000 - depth : 0;
-    if (this.half >= 100 || this.bare()) return 0;
-    if (depth === 0) return this.quiet(alpha, beta, 4);
-    let top = -Infinity;
-    for (const m of this.order(moves)) {
-      const u = this.make(m);
-      const v = -this.search(depth - 1, -beta, -alpha);
-      this.unmake(u);
-      if (v > top) top = v;
-      if (v > alpha) alpha = v;
-      if (alpha >= beta) break;
+  private search(depth: number, alpha: number, beta: number, ply: number, skip = false): number {
+    this.clock.tick();
+    if (this.half >= 100 || (this.half > 3 && (this.seen.get(this.key()) ?? 0) >= 2)) return 0;
+    const check = this.inCheck();
+    // A check is seen through before anything is judged.
+    if (check && ply < 24) depth++;
+    if (depth <= 0) return this.quiet(alpha, beta, 6);
+    const key = this.key();
+    const was = this.known.get(key);
+    if (was && was.d >= depth) {
+      if (was.f === 0) return was.v;
+      if (was.f === 1 && was.v >= beta) return was.v;
+      if (was.f === 2 && was.v <= alpha) return was.v;
     }
+    const me = this.side;
+    // If doing nothing at all would still be too good for them, this line is not one they will allow.
+    if (depth >= 3 && !check && !skip && this.b.some((p) => p !== "" && sideOf(p) === me && !"pk".includes(p.toLowerCase()))) {
+      const ep = this.ep;
+      this.side = 1 - me;
+      this.ep = -1;
+      let v: number;
+      try {
+        v = -this.search(depth - 3, -beta, -beta + 1, ply + 1, true);
+      } finally {
+        this.side = me;
+        this.ep = ep;
+      }
+      if (v >= beta && v < 90000) return v;
+    }
+    const a0 = alpha;
+    let top = -Infinity;
+    let best = -1;
+    let n = 0;
+    for (const m of this.order(this.pseudo(false), was?.m)) {
+      const plain = this.b[m.to] === "" && !m.promo;
+      const u = this.make(m);
+      let v: number;
+      try {
+        if (this.attacked(this.kingOf(me), 1 - me)) continue;
+        n++;
+        // Moves far down the list get a shorter look first, and a full one only if they surprise.
+        if (n > 4 && depth >= 3 && plain && !check) {
+          v = -this.search(depth - 2, -alpha - 1, -alpha, ply + 1);
+          if (v > alpha) v = -this.search(depth - 1, -beta, -alpha, ply + 1);
+        } else v = -this.search(depth - 1, -beta, -alpha, ply + 1);
+      } finally {
+        this.unmake(u);
+      }
+      if (v > top) {
+        top = v;
+        best = m.from * 64 + m.to;
+      }
+      if (v > alpha) alpha = v;
+      if (alpha >= beta) {
+        if (plain) this.good[m.from * 64 + m.to]! += depth * depth;
+        break;
+      }
+    }
+    if (!n) return check ? -100000 + ply : 0;
+    this.known.set(key, { d: depth, v: top, f: top >= beta ? 1 : top <= a0 ? 2 : 0, m: best });
     return top;
   }
 
   think(level: number) {
-    const moves = this.legal().filter((m) => !m.promo || m.promo === "q");
+    let moves = this.order(this.legal().filter((m) => !m.promo || m.promo === "q"));
     if (!moves.length) return null;
-    if (level <= 0 && this.rand() < 0.3) return moves[Math.floor(this.rand() * moves.length)]!;
-    const depth = level <= 0 ? 0 : level === 1 ? 1 : 2;
-    let top = -Infinity;
-    let picks: ChessMove[] = [];
-    for (const m of this.order(moves)) {
-      const u = this.make(m);
-      let v = -this.search(depth, -Infinity, Infinity);
-      // Walking back into a position already seen twice is a draw, whatever the board says.
-      if ((this.seen.get(this.key()) ?? 0) >= 2) v = 0;
-      this.unmake(u);
-      if (v > top + 6) {
-        top = v;
-        picks = [m];
-      } else if (v >= top - 6) {
-        picks.push(m);
-        if (v > top) top = v;
+    if (moves.length === 1) return moves[0]!;
+    // Easy lets one go by now and then, but does not walk past a mate or a free queen every other move.
+    if (level <= 0 && this.rand() < 0.16) return moves[Math.floor(this.rand() * moves.length)]!;
+    const most = level <= 0 ? 1 : level === 1 ? 3 : 12;
+    this.clock = new Clock(level <= 0 ? 1000 : undefined);
+    this.known.clear();
+    this.good.fill(0);
+    let choice = moves[0]!;
+    // Any of the near-equals in the opening, so no two games start the same.
+    const loose = this.seen.size < 8 ? 12 : 4;
+    for (let depth = 1; depth <= most; depth++) {
+      const got: { m: ChessMove; v: number }[] = [];
+      let top = -Infinity;
+      try {
+        for (const m of moves) {
+          const u = this.make(m);
+          try {
+            // Walking back into a position already seen twice is a draw, whatever the board says.
+            let v = (this.seen.get(this.key()) ?? 0) >= 2 ? 0 : -this.search(depth - 1, -Infinity, -(top - loose - 1), 1);
+            if (v <= top - loose - 1) v = -Infinity;
+            got.push({ m, v });
+            top = Math.max(top, v);
+          } finally {
+            this.unmake(u);
+          }
+        }
+      } catch (e) {
+        if (e !== TIME_UP) throw e;
+        // The best from last time is looked at first, so if something has already beaten it, that stands.
+        if (got.length > 1 && top > got[0]!.v + loose) choice = got.find((g) => g.v === top)!.m;
+        break;
       }
+      got.sort((p, q) => q.v - p.v);
+      moves = got.map((g) => g.m);
+      const even = top > 90000 ? got.slice(0, 1) : got.filter((g) => g.v >= top - loose);
+      choice = even[Math.floor(this.rand() * even.length)]!.m;
+      if (Math.abs(top) > 90000) break;
     }
-    return picks[Math.floor(this.rand() * picks.length)]!;
+    return choice;
   }
 }

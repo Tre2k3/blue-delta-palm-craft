@@ -98,7 +98,9 @@ type Tagger = {
   node: number;
   /** The node they are making for (-1 when they have nowhere in mind), and why. */
   goal: number;
-  want: "benji" | "base" | "post";
+  want: "benji" | "base" | "post" | "flank" | "cover" | "guard";
+  /** Seconds before they will duck out of his crosshair again. */
+  duck: number;
   tx: number;
   tz: number;
   home: { x: number; z: number };
@@ -304,7 +306,7 @@ export class LaserTag implements Activity {
       // A team mate's name shows through the walls, so he always knows where his side is.
       (p.material as THREE.SpriteMaterial).depthTest = t.team === 1;
       this.group.add(card.group, p);
-      this.bots.push({ card, plate: p, name, team: t.team, height: t.height, playing: false, x: 0, z: 0, y: 0, node: 0, goal: -1, want: "post", tx: 0, tz: 0, home: { x: 0, z: 0 }, hp: VEST, out: 0, aim: 0, cool: 1, stuck: 0, at: null, shot: -9, alert: 0 });
+      this.bots.push({ card, plate: p, name, team: t.team, height: t.height, playing: false, x: 0, z: 0, y: 0, node: 0, goal: -1, want: "post", tx: 0, tz: 0, home: { x: 0, z: 0 }, hp: VEST, out: 0, aim: 0, cool: 1, stuck: 0, at: null, shot: -9, alert: 0, duck: 0 });
     }
   }
 
@@ -1138,7 +1140,8 @@ export class LaserTag implements Activity {
       let seen: Tagger | "benji" | "base" | null = null;
       if (this.phase === "go") {
         let near = 15 + lv;
-        if (b.team === 1 && benjiUp) {
+        // No more than two line him up at once to begin with, three once it warms up: the others work round him instead.
+        if (b.team === 1 && benjiUp && (b.at === "benji" || this.bots.filter((o) => o.playing && o.team === 1 && o.aim > 0 && o.at === "benji").length < (lv >= 2 ? 3 : 2))) {
           const dd = Math.hypot(g.pos.x - b.x, g.pos.z - b.z);
           if (dd < (b.alert > 0 ? 40 : near) && A.clear(b.x, b.y + 1.2, b.z, g.pos.x, chest, g.pos.z)) {
             near = b.alert > 0 ? 0 : dd;
@@ -1147,17 +1150,20 @@ export class LaserTag implements Activity {
         }
         for (const o of this.bots) {
           if (!o.playing || o.team === b.team || o.out > 0) continue;
-          const dd = Math.hypot(o.x - b.x, o.z - b.z);
+          // Somebody one hit from out is worth a longer shot.
+          const dd = Math.hypot(o.x - b.x, o.z - b.z) - (o.hp < VEST ? 4 : 0);
           if (dd < near && A.clear(b.x, b.y + 1.2, b.z, o.x, o.y + 1.1, o.z)) {
             near = dd;
             seen = o;
           }
         }
         // Nobody about and their base in the open: go for it. Pinks only once the arena has warmed up.
-        if (!seen && enemyBase.dark <= 0 && (b.team === 0 || lv >= 3) && Math.hypot(enemyBase.x - b.x, enemyBase.z - b.z) < 12 && A.clear(b.x, b.y + 1.2, b.z, enemyBase.x, 2.05, enemyBase.z)) seen = "base";
+        if (!seen && enemyBase.dark <= 0 && (b.team === 0 || lv >= 3 || (lv >= 2 && b.want === "base")) && Math.hypot(enemyBase.x - b.x, enemyBase.z - b.z) < 12 && A.clear(b.x, b.y + 1.2, b.z, enemyBase.x, 2.05, enemyBase.z)) seen = "base";
       }
 
-      if (dist < 0.5 || b.stuck > 1.2) {
+      // In a good spot with Benji in view and nearly ready to fire again: hold it, rather than walk off.
+      const holding = b.team === 1 && dist < 0.5 && seen === "benji" && b.want === "flank" && b.cool < 1.6 && b.alert <= 0;
+      if ((dist < 0.5 && !holding) || b.stuck > 1.2) {
         // Next stop. Nodes are joined where one can be walked to from another in a straight line,
         // and a ramp joins its foot to its head: going somewhere is following the joins.
         if (b.stuck > 1.2) b.node = A.near(b.x, b.z, b.y, true);
@@ -1171,13 +1177,16 @@ export class LaserTag implements Activity {
           if (b.goal < 0 || b.goal === here || Math.random() < 0.1) {
             const r = Math.random();
             b.want = "post";
-            if (b.team === 1) {
+            const plan = this.plan(b, live, lv);
+            if (plan >= 0) b.goal = plan;
+            else if (b.team === 1) {
               // Pinks hunt Benji harder as it heats up, and some of them make a run on the green base.
               if (live && r < 0.18 + lv * 0.1) b.want = "benji";
               else if (lv >= 3 && r > 0.78) b.want = "base";
             } else if (r < 0.4) b.want = "benji";
             else if (r > 0.68) b.want = "base";
-            if (b.want === "benji") b.goal = A.near(g.pos.x, g.pos.z, this.y);
+            if (plan >= 0) b.goal = plan;
+            else if (b.want === "benji") b.goal = A.near(g.pos.x, g.pos.z, this.y);
             else if (b.want === "base") b.goal = A.near(enemyBase.x, enemyBase.z, 0);
             // Otherwise somewhere to hold for a while: half the time upstairs, where there is one.
             else b.goal = A.upper.length && Math.random() < 0.5 ? A.upper[Math.floor(Math.random() * A.upper.length)]! : Math.floor(Math.random() * A.nodes.length);
@@ -1192,8 +1201,26 @@ export class LaserTag implements Activity {
         b.tz = to.z;
         b.stuck = 0;
       }
+      // His crosshair is on them and they are not shooting back: get behind something.
+      b.duck -= dt;
+      if (live && b.team === 1 && b.duck <= 0 && this.target === b && b.aim <= 0 && this.onTarget > 0.12) {
+        b.duck = 3.4 - lv * 0.3;
+        if (Math.random() < 0.3 + lv * 0.1 + this.skill * 0.2) {
+          const here = A.near(b.x, b.z, b.y, true);
+          const hid = A.nodes[here]!.links.concat(here).filter((i) => A.nodes[i]!.y === A.nodes[here]!.y && !A.clear(g.pos.x, chest, g.pos.z, A.nodes[i]!.x, A.nodes[i]!.y + 1.1, A.nodes[i]!.z));
+          if (hid.length) {
+            const far = (i: number) => Math.hypot(A.nodes[i]!.x - b.x, A.nodes[i]!.z - b.z);
+            const to = hid.reduce((p, q) => (far(q) < far(p) ? q : p));
+            b.node = to;
+            b.goal = -1;
+            b.tx = A.nodes[to]!.x;
+            b.tz = A.nodes[to]!.z;
+            b.stuck = 0;
+          }
+        }
+      }
       let moved = 0;
-      if (this.phase === "go" && b.aim <= 0 && dist > 0.01) {
+      if (this.phase === "go" && b.aim <= 0 && dist > 0.01 && !holding) {
         const v = b.team ? 2.4 + lv * 0.34 : 3.1;
         const bx = b.x;
         const bz = b.z;
@@ -1235,7 +1262,7 @@ export class LaserTag implements Activity {
         c.heading = Math.atan2(tx - b.x, tz - b.z);
         b.aim -= dt;
         if (b.aim <= 0) {
-          b.cool = b.team ? (2.9 + Math.random() * 2) * (1 - lv * 0.08) : 2 + Math.random() * 1.4;
+          b.cool = b.team ? (2.9 + Math.random() * 2) * (1 - lv * 0.1) : 2 + Math.random() * 1.4;
           b.shot = now;
           const ty = b.at === "benji" ? chest : b.at === "base" ? 2.05 : b.at.y + 1.1;
           const clear = A.clear(b.x, b.y + 1.2, b.z, tx, ty, tz);
@@ -1290,6 +1317,79 @@ export class LaserTag implements Activity {
       c.update(dt, g.camera.position, g.tint, room.floorY + b.y + 0.03);
     }
     for (let i = lines; i < this.sights.length; i++) this.sights[i]!.visible = false;
+  }
+
+  /**
+   * Where a tagger who is thinking about it goes next, as a node, or -1 to leave it to chance.
+   * Hurt: out of sight. Their base being shot at: somebody back to it. Otherwise pinks work round to
+   * a spot that sees Benji from the side or behind, each to a different one, and greens go where
+   * they can see whoever is on him, or their base.
+   */
+  private plan(b: Tagger, live: boolean, lv: number): number {
+    const g = this.g;
+    const A = this.arena;
+    if (Math.random() > (b.team ? clamp(0.28 + lv * 0.1 + this.skill * 0.25, 0, 0.92) : 0.4)) return -1;
+    const mates = this.bots.filter((o) => o !== b && o.playing && o.team === b.team && o.out <= 0);
+    const foes: { x: number; y: number; z: number }[] = this.bots.filter((o) => o.playing && o.team !== b.team && o.out <= 0);
+    if (b.team === 1 && live) foes.push({ x: g.pos.x, y: this.y, z: g.pos.z });
+    const chest = this.y + EYE - 0.3;
+    const taken = (i: number) => mates.some((o) => o.goal >= 0 && Math.hypot(A.nodes[o.goal]!.x - A.nodes[i]!.x, A.nodes[o.goal]!.z - A.nodes[i]!.z) < 4);
+    const pick = (score: (n: { x: number; y: number; z: number }, i: number) => number) => {
+      let best = -1;
+      let top = -50;
+      A.nodes.forEach((n, i) => {
+        const v = score(n, i);
+        if (v > -50) {
+          const w = v - Math.hypot(n.x - b.x, n.z - b.z) * 0.12 - (n.y !== b.y ? 1 : 0) + Math.random() * 1.2 - (taken(i) ? 3 : 0);
+          if (w > top) {
+            top = w;
+            best = i;
+          }
+        }
+      });
+      return best;
+    };
+    if (b.hp < VEST && b.alert > 0) {
+      b.want = "cover";
+      return pick((n) => (Math.hypot(n.x - b.x, n.z - b.z) > 9 || foes.some((f) => A.clear(f.x, f.y + 1.2, f.z, n.x, n.y + 1.1, n.z)) ? -99 : 2));
+    }
+    const own = this.bases[b.team]!;
+    if (own.dark <= 0 && foes.some((f) => Math.hypot(f.x - own.x, f.z - own.z) < 9) && !mates.some((o) => o.want === "guard")) {
+      b.want = "guard";
+      return pick((n) => {
+        const d = Math.hypot(n.x - own.x, n.z - own.z);
+        return d > 10 || d < 2 || !A.clear(n.x, n.y + 1.2, n.z, own.x, 2.05, own.z) ? -99 : 2;
+      });
+    }
+    if (b.team === 1) {
+      // One of them always has the green base in mind once it has warmed up.
+      const target = this.bases[0]!;
+      if (lv >= 2 && target.dark <= 0 && !mates.some((o) => o.want === "base") && Math.random() < 0.5) {
+        b.want = "base";
+        return pick((n) => {
+          const d = Math.hypot(n.x - target.x, n.z - target.z);
+          return d > 11 || d < 2 || !A.clear(n.x, n.y + 1.2, n.z, target.x, 2.05, target.z) ? -99 : 3;
+        });
+      }
+      if (!live) return -1;
+      b.want = "flank";
+      return pick((n) => {
+        const dx = n.x - g.pos.x;
+        const dz = n.z - g.pos.z;
+        const d = Math.hypot(dx, dz);
+        if (d < 4 || d > 14 || !A.clear(n.x, n.y + 1.2, n.z, g.pos.x, chest, g.pos.z)) return -99;
+        // Nothing for in front of him, most for behind.
+        const round = Math.abs(wrapAngle(Math.atan2(dx, dz) - g.camYaw)) / Math.PI;
+        return round * 4 + (n.y > this.y + 1 ? 1 : 0) - Math.abs(d - 8) * 0.12;
+      });
+    }
+    const near = this.bots.filter((o) => o.playing && o.team === 1 && o.out <= 0).sort((p, q) => Math.hypot(p.x - g.pos.x, p.z - g.pos.z) - Math.hypot(q.x - g.pos.x, q.z - g.pos.z))[0];
+    if (!near || Math.hypot(near.x - g.pos.x, near.z - g.pos.z) > 13) return -1;
+    b.want = "flank";
+    return pick((n) => {
+      const d = Math.hypot(n.x - near.x, n.z - near.z);
+      return d < 3 || d > 13 || !A.clear(n.x, n.y + 1.2, n.z, near.x, near.y + 1.1, near.z) ? -99 : 2 - Math.abs(d - 7) * 0.15;
+    });
   }
 
   /** The room through his eyes, and what the HUD needs every frame to draw the blaster in his hands. */

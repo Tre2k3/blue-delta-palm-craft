@@ -236,6 +236,8 @@ export class HopContest extends Machine {
   private run = 0;
   private best = 0;
   private peak = 0;
+  /** Inches to beat. */
+  private bar = 60;
   private early = 0;
   private over = false;
   private cam = new THREE.Vector3();
@@ -256,6 +258,8 @@ export class HopContest extends Machine {
     this.power = this.run = this.best = this.peak = this.early = 0;
     this.over = false;
     const g = this.g;
+    // Cotton Candy has seen his best and set the switches for it.
+    this.bar = Math.round(clamp((g.save.best.hop ?? 0) * 0.92, 60, 78));
     g.benji.visible = true;
     g.sound.countdown();
     this.say("Hit it when the wheels touch", 2.2);
@@ -337,7 +341,7 @@ export class HopContest extends Machine {
     const g = this.g;
     this.over = true;
     const got = this.inches();
-    const bar = 60;
+    const bar = this.bar;
     const win = got >= bar;
     const record = got > (g.save.best.hop ?? 0);
     if (record) g.save.best.hop = got;
@@ -379,7 +383,7 @@ export class HopContest extends Machine {
       name: "Hop contest",
       stats: [
         ["Time", String(Math.ceil(this.t)), this.t < 5 ? "#ff5a5a" : undefined],
-        ["Best", `${this.inches()} in`, "#39ff14"],
+        ["Best", `${this.inches()} / ${this.bar} in`, "#39ff14"],
         ["Run", String(this.run)],
       ],
       call: this.call,

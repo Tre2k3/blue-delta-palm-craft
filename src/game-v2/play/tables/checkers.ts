@@ -1,4 +1,4 @@
-import type { Outcome, TableGame } from "./types";
+import { Clock, TIME_UP, type Outcome, type TableGame } from "./types";
 
 /** One hop: a step to the next square, or a jump over a piece. */
 export type Hop = { from: number; to: number; over?: number };
@@ -147,60 +147,124 @@ export class Checkers implements TableGame<Hop, CheckersView> {
     return true;
   }
 
-  /** Material and how far the men have come, from the side to move's chair. */
+  /** Material, how far the men have come, who holds the middle and the crown squares, and who can chase whom. */
   private score() {
     let total = 0;
+    let mine = 0;
+    let theirs = 0;
+    let near = 0;
+    const kings: number[] = [];
     for (let i = 0; i < 64; i++) {
       const v = this.cells[i]!;
       if (!v) continue;
       const who = owner(v);
-      const row = Math.floor(i / 8);
-      const col = i % 8;
-      let worth = king(v) ? 175 : 100 + (who === 0 ? 7 - row : row) * 4;
-      // The back row guards the crown squares; the middle is worth holding.
-      if (!king(v) && ((who === 0 && row === 7) || (who === 1 && row === 0))) worth += 9;
-      if (col >= 2 && col <= 5 && row >= 2 && row <= 5) worth += 4;
+      const row = i >> 3;
+      const col = i & 7;
+      const up = who === 0 ? 7 - row : row;
+      let worth: number;
+      if (king(v)) {
+        worth = 160 - (Math.abs(row - 3.5) + Math.abs(col - 3.5)) * 2;
+        if (who === this.side) kings.push(i);
+      } else {
+        worth = 100 + up * 3;
+        // Two on the back row keep the other side from being crowned.
+        if (up === 0) worth += col === 1 || col === 2 || col === 5 || col === 6 ? 14 : 6;
+        if (col >= 2 && col <= 5 && row >= 3 && row <= 4) worth += 6;
+        // Nothing left in front to stop it.
+        if (up >= 4) {
+          let free = true;
+          for (let r = row + (who === 0 ? -1 : 1); r >= 0 && r < 8 && free; r += who === 0 ? -1 : 1)
+            for (let c = Math.max(0, col - Math.abs(r - row)); c <= Math.min(7, col + Math.abs(r - row)); c++) if (this.cells[r * 8 + c] && owner(this.cells[r * 8 + c]!) !== who) free = false;
+          if (free) worth += up * 6;
+        }
+      }
+      if (who === this.side) mine += worth;
+      else {
+        theirs += worth;
+        for (const k of kings) near += Math.max(Math.abs((k >> 3) - row), Math.abs((k & 7) - col));
+      }
       total += who === this.side ? worth : -worth;
     }
+    // Ahead: swap pieces off and close in. Behind: do neither.
+    const lead = mine - theirs;
+    total += (lead * 60) / (mine + theirs + 1);
+    if (lead > 60) total -= near * 0.6;
     return total;
   }
 
+  private clock!: Clock;
+  private known = new Map<string, { d: number; v: number; f: number; m: number }>();
+
   private search(depth: number, alpha: number, beta: number): number {
+    this.clock.tick();
     const hops = this.hops();
     if (!hops.length) return -100000 - depth;
     if (this.quiet >= 80) return 0;
-    if (depth <= 0 && this.chain < 0) return this.score();
+    // Never judged in the middle of a swap: jumps on the board are played out first.
+    if (depth <= 0 && this.chain < 0 && hops[0]!.over === undefined) return this.score();
+    const key = String.fromCharCode(...this.cells) + (this.side + 2 * (this.chain + 1));
+    const was = this.known.get(key);
+    if (was && was.d >= depth && this.quiet < 40) {
+      if (was.f === 0) return was.v;
+      if (was.f === 1 && was.v >= beta) return was.v;
+      if (was.f === 2 && was.v <= alpha) return was.v;
+    }
+    if (was) hops.sort((p, q) => Number(q.from * 64 + q.to === was.m) - Number(p.from * 64 + p.to === was.m));
+    const a0 = alpha;
     let top = -Infinity;
+    let best = -1;
     for (const h of hops) {
       const mover = this.side;
       const u = this.apply(h);
-      // A piece that goes on jumping keeps the move, so the score is not turned round.
-      const v = this.side === mover ? this.search(depth, alpha, beta) : -this.search(depth - 1, -beta, -alpha);
-      this.undo(u);
-      if (v > top) top = v;
+      let v: number;
+      try {
+        // A piece that goes on jumping keeps the move, so the score is not turned round.
+        v = this.side === mover ? this.search(depth, alpha, beta) : -this.search(depth - 1, -beta, -alpha);
+      } finally {
+        this.undo(u);
+      }
+      if (v > top) {
+        top = v;
+        best = h.from * 64 + h.to;
+      }
       if (v > alpha) alpha = v;
       if (alpha >= beta) break;
     }
+    this.known.set(key, { d: depth, v: top, f: top >= beta ? 1 : top <= a0 ? 2 : 0, m: best });
     return top;
   }
 
   think(level: number) {
-    const hops = this.hops();
+    let hops = this.hops();
     if (!hops.length) return null;
-    if (level <= 0 && this.rand() < 0.35) return hops[Math.floor(this.rand() * hops.length)]!;
-    const depth = level <= 0 ? 1 : level === 1 ? 3 : 5;
-    let top = -Infinity;
-    let picks: Hop[] = [];
-    for (const h of hops) {
-      const mover = this.side;
-      const u = this.apply(h);
-      const v = this.side === mover ? this.search(depth, -Infinity, Infinity) : -this.search(depth, -Infinity, Infinity);
-      this.undo(u);
-      if (v > top + 0.5) {
-        top = v;
-        picks = [h];
-      } else if (Math.abs(v - top) <= 0.5) picks.push(h);
+    if (hops.length === 1) return hops[0]!;
+    if (level <= 0 && this.rand() < 0.2) return hops[Math.floor(this.rand() * hops.length)]!;
+    const most = level <= 0 ? 2 : level === 1 ? 5 : 24;
+    this.clock = new Clock(level <= 0 ? 1000 : undefined);
+    this.known.clear();
+    let choice = hops[0]!;
+    for (let depth = 1; depth <= most; depth++) {
+      const got: { h: Hop; v: number }[] = [];
+      try {
+        for (const h of hops) {
+          const mover = this.side;
+          const u = this.apply(h);
+          try {
+            got.push({ h, v: this.side === mover ? this.search(depth, -Infinity, Infinity) : -this.search(depth - 1, -Infinity, Infinity) });
+          } finally {
+            this.undo(u);
+          }
+        }
+      } catch (e) {
+        if (e !== TIME_UP) throw e;
+        break;
+      }
+      got.sort((p, q) => q.v - p.v);
+      hops = got.map((g) => g.h);
+      const even = got.filter((g) => g.v > got[0]!.v - 0.5);
+      choice = even[Math.floor(this.rand() * even.length)]!.h;
+      if (Math.abs(got[0]!.v) > 90000) break;
     }
-    return picks[Math.floor(this.rand() * picks.length)]!;
+    return choice;
   }
 }

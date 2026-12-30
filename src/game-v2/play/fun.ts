@@ -80,6 +80,10 @@ type Bot = {
   drift: number;
   speed: number;
   top: number;
+  /** How well they drive, 0 to 1. */
+  iq: number;
+  /** Seconds of a pad still in the motor. */
+  kick: number;
   done: number;
   x: number;
   z: number;
@@ -141,6 +145,8 @@ export class KartRace implements Activity {
         drift: 0,
         speed: 0,
         top: 13.5 - i * 0.42,
+        iq: 0.9 - i * 0.14,
+        kick: 0,
         done: -1,
         x: 0,
         z: 0,
@@ -165,6 +171,7 @@ export class KartRace implements Activity {
       b.speed = 0;
       b.done = -1;
       b.drift = 0;
+      b.kick = 0;
       b.kart.group.visible = true;
       b.driver.visible = true;
       this.poseBot(b, 0, 0);
@@ -323,15 +330,35 @@ export class KartRace implements Activity {
         const bend = Math.PI * KART_TRACK.halfZ;
         const onBend = (here > str - 2.5 && here < str + bend - 3) || here > 2 * str + bend - 2.5;
         let want =
-          b.done >= 0 && b.s > KART_LENGTH * KART_LAPS + 12 ? 0 : onBend ? b.top * 0.74 : b.top;
+          b.done >= 0 && b.s > KART_LENGTH * KART_LAPS + 12 ? 0 : onBend ? b.top * (0.74 + clamp(-b.off, 0, 1.4) * 0.05 * b.iq) : b.top;
         // The pack stays a pack: leaders ease up a touch, back markers push.
         const gap = b.s - this.prog;
         want *= gap > 30 ? 0.86 : gap > 12 ? 0.95 : gap < -30 ? 1.12 : gap < -12 ? 1.05 : 1;
-        for (const pad of KART_PADS) if (Math.abs(here - pad * KART_LENGTH) < 4) want *= 1.16;
+        // A pad only pays the ones who drive over it.
+        b.kick = Math.max(0, b.kick - dt);
+        for (const pad of KART_PADS) if (Math.abs(here - pad * KART_LENGTH) < 1.2 && Math.abs(b.off) < 1.1) b.kick = 0.75;
+        if (b.kick > 0) want *= 1.17;
         b.speed += clamp(want - b.speed, -12 * dt, 7.5 * dt);
         // Each driver has a line of their own and wanders off it.
         b.drift += dt * (0.5 + (b.top % 1));
-        b.off = clamp(b.off + Math.sin(b.drift + b.top * 3) * 0.5 * dt, -1.5, 1.5);
+        // Tight to the inside through the bends, over the pads on the way, and round whoever is in front.
+        let lane = onBend ? -1.4 : 0.9;
+        for (const pad of KART_PADS) {
+          const to = ((pad * KART_LENGTH - here) + KART_LENGTH) % KART_LENGTH;
+          if (to < 9) lane = 0;
+        }
+        lane = lane * b.iq + Math.sin(b.drift + b.top * 3) * (1.1 - b.iq);
+        const front = [{ s: this.prog, off: clamp(n.off, -1.6, 1.6), speed: d.speed }, ...this.bots.filter((o) => o !== b)]
+          .filter((o) => o.s > b.s && o.s - b.s < 5 && Math.abs(o.off - b.off) < 1.2)
+          .sort((p, q) => p.s - q.s)[0];
+        if (front) {
+          const close = front.s - b.s;
+          // In the tow, then out to pass on the open side.
+          if (close > 2.4) want *= 1 + 0.03 * b.iq;
+          lane = front.off > 0 ? front.off - 1.5 : front.off + 1.5;
+          if (close < 1.7) want = Math.min(want, front.speed + 0.4);
+        } else if (!onBend && b.iq > 0.7 && gap > 1.5 && gap < 5 && d.speed > b.speed) lane = clamp(n.off, -1.2, 1.2);
+        b.off = clamp(b.off + clamp(lane - b.off, -1.7 * dt, 1.7 * dt), -1.5, 1.5);
         const travel = b.speed * dt;
         b.s += travel;
         this.poseBot(b, travel, dt);

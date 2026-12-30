@@ -288,6 +288,74 @@ export class Cornhole implements Activity {
     return moving;
   }
 
+  /** How far off a throw comes out from what he meant. */
+  private shake(): [number, number] {
+    const k = this.level / 3;
+    const wild = () => (Math.random() + Math.random() + Math.random() - 1.5) / 1.5;
+    return [wild() * lerp(0.37, 0.2, k), wild() * lerp(0.076, 0.039, k)];
+  }
+
+  /** Runs throws through his head, each a few times over with his own unsteady hand, and picks the one that leaves the board best. */
+  private plan(): [number, number] {
+    const down = this.bags.filter((b) => b.state === "board" || b.state === "in").map((b) => ({ who: b.who, in: b.state === "in", u: b.u, v: b.v }));
+    const hands = Array.from({ length: 5 + this.level * 2 }, () => this.shake());
+    let best: [number, number] = [0, 0.645];
+    let top = -99;
+    for (const aim of [-0.4, -0.25, -0.12, 0, 0.12, 0.25, 0.4])
+      for (let power = 0.58; power < 0.74; power += 0.02) {
+        let v = aim === 0 ? 0.02 : 0;
+        for (const [a, p] of hands) v += this.foresee(down, aim + a, power + p) / hands.length;
+        if (v > top) {
+          top = v;
+          best = [aim, power];
+        }
+      }
+    return best;
+  }
+
+  /** The board after a throw of his, his points less Benji's: the same slide and bump as the real one, in his head. */
+  private foresee(down: { who: 0 | 1; in: boolean; u: number; v: number }[], aim: number, power: number) {
+    const [u, v] = this.target(aim, power);
+    const bags = down.map((b) => ({ ...b, su: 0, sv: 0, off: false }));
+    if (v >= 0 && v <= C.len && Math.abs(u) <= C.wide / 2) bags.push({ who: 1, in: Math.hypot(u, v - C.holeV) < C.holeR - 0.012, u, v, su: aim * 0.12, sv: 0.8 + 1.9 * power, off: false });
+    const dt = 1 / 40;
+    for (let n = 0, moving = true; moving && n < 80; n++) {
+      moving = false;
+      for (const b of bags) {
+        const speed = Math.hypot(b.su, b.sv);
+        if (b.in || b.off || speed < 0.02) continue;
+        moving = true;
+        const drop = Math.min(speed, GRIP * dt);
+        b.su -= (b.su / speed) * drop;
+        b.sv -= (b.sv / speed) * drop;
+        b.u += b.su * dt;
+        b.v += b.sv * dt;
+        for (const o of bags) {
+          if (o === b || o.in || o.off) continue;
+          const d = Math.hypot(o.u - b.u, o.v - b.v);
+          if (d > BAG * 2 || d < 1e-4) continue;
+          const nu = (o.u - b.u) / d;
+          const nv = (o.v - b.v) / d;
+          const along = b.su * nu + b.sv * nv;
+          if (along <= 0) continue;
+          o.su += nu * along * 0.75;
+          o.sv += nv * along * 0.75;
+          b.su -= nu * along * 0.8;
+          b.sv -= nv * along * 0.8;
+        }
+        if (Math.hypot(b.u, b.v - C.holeV) < C.holeR + 0.02 && Math.hypot(b.su, b.sv) < 2.6) b.in = true;
+        else if (Math.abs(b.u) > C.wide / 2 + 0.03 || b.v > C.len + 0.03 || b.v < -0.03) b.off = true;
+      }
+    }
+    let total = 0;
+    for (const b of bags) {
+      // A bag sat just short of the hole can still be pushed in, and is in the other man's way until it is.
+      const doorstep = !b.in && Math.abs(b.u) < 0.13 && b.v < C.holeV && b.v > C.holeV - 0.45 ? 0.4 : 0;
+      total += (b.off ? 0 : b.in ? 3 : 1 + doorstep) * (b.who === 1 ? 1 : -1);
+    }
+    return total;
+  }
+
   private count(who: 0 | 1) {
     let n = 0;
     for (const b of this.bags) if (b.who === who) n += b.state === "in" ? 3 : b.state === "board" ? 1 : 0;
@@ -337,10 +405,10 @@ export class Cornhole implements Activity {
       }
     } else if (this.phase === "think") {
       if (this.t > 0.9) {
-        // He aims to land it halfway up and let it slide. The better he has been beaten, the steadier he is.
-        const k = this.level / 3;
-        const wild = () => (Math.random() + Math.random() + Math.random() - 1.5) / 1.5;
-        this.toss(1, wild() * lerp(0.34, 0.18, k), lerp(0.63, 0.655, k) + wild() * lerp(0.07, 0.035, k), 0, 0);
+        // Slide one in, push his own up, knock Benji's off: whatever the board says. The better he has been beaten, the steadier his hand.
+        const [aim, power] = this.plan();
+        const [a, p] = this.shake();
+        this.toss(1, aim + a, power + p, 0, 0);
       }
     } else if (this.phase === "fly") {
       const b = this.live!;

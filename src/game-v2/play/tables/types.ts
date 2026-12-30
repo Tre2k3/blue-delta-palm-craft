@@ -18,6 +18,30 @@ export interface TableGame<M = unknown, V = unknown> {
   think(level: number): M | null;
 }
 
+/** How long a sharp player may think, in milliseconds: long enough to see a good way ahead, short enough not to be felt. */
+export const THINK = 260;
+
+/** Thrown out of a search when its time is up. */
+export const TIME_UP = Symbol("time");
+
+/** Counts positions and says when time has run out; looking at the clock itself only now and then. */
+export class Clock {
+  private n = 0;
+  private readonly end: number;
+
+  constructor(ms = THINK) {
+    this.end = performance.now() + ms;
+  }
+
+  tick() {
+    if ((++this.n & 127) === 0 && performance.now() > this.end) throw TIME_UP;
+  }
+
+  get over() {
+    return performance.now() > this.end;
+  }
+}
+
 /** A small repeatable dice, so a test can replay a game. */
 export function dice(seed: number) {
   let s = seed >>> 0 || 1;

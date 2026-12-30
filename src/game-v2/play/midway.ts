@@ -540,6 +540,10 @@ export class AirHockey extends Machine {
   private them = 0;
   private serve = 0;
   private idle = 0;
+  /** Where the far end is trying to put it, across the goal line; picked fresh each time the puck comes to them. */
+  private shot: number | null = null;
+  /** How far out their read of this one is; a new one for each shot at them, smaller as they fall behind. */
+  private slip = 0;
   private done = false;
 
   constructor(g: Game) {
@@ -594,6 +598,46 @@ export class AirHockey extends Machine {
     this.idle = 0;
   }
 
+  /** Where the puck will be across the table when it gets to `z`, off the rails and all. Null if it is not on its way there. */
+  private foresee(z: number): { x: number; t: number } | null {
+    const p = this.p;
+    const t = (z - p.z) / p.vz;
+    if (!Number.isFinite(t) || t < 0 || t > 3) return null;
+    return { x: this.fold(p.x + p.vx * t), t };
+  }
+
+  /** A distance across the table, folded back off the rails as often as it needs to be. */
+  private fold(x: number) {
+    const w = this.g.rooms.fun.hockey.hw - PUCK;
+    const u = (((x + w) % (4 * w)) + 4 * w) % (4 * w);
+    return u < 2 * w ? u - w : 3 * w - u;
+  }
+
+  /** How hard they are playing, 0 to 1: easy while they are ahead, all of it once the player is. */
+  private sharp() {
+    return clamp(0.2 + (this.you - this.them) * 0.2, 0, 1);
+  }
+
+  /** The straight shot and one off each rail, and whichever leaves the player's mallet furthest to go. */
+  private pickShot() {
+    const h = this.g.rooms.fun.hockey;
+    const w = h.hw - PUCK;
+    const p = this.p;
+    let best = 0;
+    let top = -9;
+    for (const goal of [-0.28, 0, 0.28].map((k) => k * h.goal))
+      for (const x of [goal, 2 * w - goal, -2 * w - goal]) {
+        // How far across it is when it goes by the mallet.
+        const at = this.fold(p.x + (x - p.x) * clamp((this.me.z - p.z) / (h.hl - p.z), 0, 1));
+        const v = Math.abs(at - this.me.x) - Math.abs(x - p.x) * 0.06 + Math.random() * lerp(1.1, 0.08, this.sharp());
+        if (v > top) {
+          top = v;
+          best = x;
+        }
+      }
+    return best;
+  }
+
   private strike(m: { x: number; z: number; vx: number; vz: number }) {
     const p = this.p;
     const dx = p.x - m.x;
@@ -642,18 +686,45 @@ export class AirHockey extends Machine {
     const ax = ai.x;
     const az = ai.z;
     // Slower than the player's hand, and a little slower to read the puck: it gets sharper as it falls behind.
-    const quick = 0.95 + this.you * 0.1;
-    let tx = clamp(p.x * 0.7, -h.hw + MALLET, h.hw - MALLET);
+    const sharp = this.sharp();
+    let quick = lerp(0.62, 1.35, sharp);
     let tz = -h.hl * 0.72;
+    // Coming: be where it is going to be, rails and all. Going away: square to the goal, a little to the puck's side.
+    // They pick it up late to begin with, and sooner as they fall behind.
+    const due = p.vz < -0.25 && p.z < h.hl * lerp(-0.1, 0.7, sharp) ? this.foresee(tz) : null;
+    let tx = clamp(due ? due.x + this.slip : p.x * 0.4, -h.goal * 0.62, h.goal * 0.62);
+    if (p.z > 0) {
+      this.shot = null;
+      if (p.vz >= 0) this.slip = (Math.random() - 0.5) * lerp(0.75, 0.1, sharp);
+    } else if (due && due.t < 0.13 && this.serve <= 0 && sharp > 0.4) {
+      // Steps into it, a little to one side, to send it back where they want it and not just away.
+      this.shot ??= this.pickShot();
+      tx -= clamp(this.shot - p.x, -1, 1) * 0.05;
+      tz += 0.1;
+      quick *= 1.6;
+    }
     if (this.serve <= 0 && p.z < -0.02) {
       const behind = p.z < ai.z + 0.02;
       if (behind) {
         // It got past: go round it, not through it into the goal.
         tx = clamp(p.x + (p.x >= 0 ? -0.2 : 0.2), -h.hw + MALLET, h.hw - MALLET);
         tz = Math.max(-h.hl + MALLET, p.z - 0.14);
-      } else if (p.vz < 0.6 || p.z < -h.hl * 0.45) {
-        tx = clamp(p.x - p.x * 0.12, -h.hw + MALLET, h.hw - MALLET);
-        tz = Math.min(-MALLET - 0.02, p.z + 0.03);
+      } else if (Math.hypot(p.vx, p.vz) < 1.5) {
+        // Slow enough to play: get behind it on the line of the shot, then through it.
+        this.shot ??= this.pickShot();
+        const lx = this.shot - p.x;
+        const lz = h.hl - p.z;
+        const l = Math.hypot(lx, lz);
+        const bx = p.x + p.vx * 0.06 - (lx / l) * (PUCK + MALLET + 0.035);
+        const bz = p.z + p.vz * 0.06 - (lz / l) * (PUCK + MALLET + 0.035);
+        const set = Math.hypot(bx - ai.x, bz - ai.z) < 0.05 || bz < -h.hl + MALLET;
+        tx = clamp(set ? p.x : bx, -h.hw + MALLET, h.hw - MALLET);
+        tz = Math.min(-MALLET - 0.02, set ? p.z + 0.02 : bz);
+        if (set) quick *= lerp(1.1, 1.5, sharp);
+      } else if (p.z < -h.hl * 0.4) {
+        // Too hot to aim: just get a mallet on it.
+        tx = clamp(p.x + p.vx * 0.05, -h.hw + MALLET, h.hw - MALLET);
+        tz = Math.max(-h.hl + MALLET, Math.min(tz, p.z - 0.1));
       }
     }
     const ddx = tx - ai.x;

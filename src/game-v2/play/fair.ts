@@ -371,7 +371,7 @@ export class BumperCars extends FairThing {
   private score = 0;
   private hits = 0;
   private cool = new Map<number, number>();
-  private ai: { heading: number; speed: number; chase: number }[] = [];
+  private ai: { heading: number; want: number; speed: number; chase: number }[] = [];
 
   start() {
     const g = this.g;
@@ -385,7 +385,7 @@ export class BumperCars extends FairThing {
     const B = FAIR.bumper;
     const cars = this.fair.bumperCars;
     cars[0]!.position.set(B.minX + 4, Y0, (B.minZ + B.maxZ) / 2);
-    this.ai = cars.map((_, i) => ({ heading: i * 1.3, speed: 3 + (i % 3) * 0.6, chase: 0 }));
+    this.ai = cars.map((_, i) => ({ heading: i * 1.3, want: i * 1.3, speed: 3 + (i % 3) * 0.6, chase: 0 }));
     this.say("Hit them square, hit them fast.", 2.4);
     this.frame(0, true);
     g.push();
@@ -407,16 +407,33 @@ export class BumperCars extends FairThing {
     me.position.x += Math.sin(this.heading) * this.speed * dt;
     me.position.z += Math.cos(this.heading) * this.speed * dt;
     me.rotation.y = this.heading;
-    // The others: wander, and now and then come for Benji.
+    // The others: some hunt Benji, coming at where he is going to be; the rest keep moving and get out of
+    // the road when he lines them up. Nobody turns on the spot.
+    let hunting = 0;
     for (let i = 1; i < cars.length; i++) {
       const c = cars[i]!;
       const a = this.ai[i]!;
       a.chase -= dt;
+      const dx = me.position.x - c.position.x;
+      const dz = me.position.z - c.position.z;
+      const far = Math.hypot(dx, dz) || 1;
+      // Square in his sights, close, and he is moving.
+      const lined = (-dx * Math.sin(this.heading) - dz * Math.cos(this.heading)) / far > 0.88 && far < 6.5 && this.speed > 2.5;
+      const hunt = i % 2 === 1 && a.chase > 1 && hunting < 2;
+      if (hunt) hunting++;
       if (a.chase <= 0) {
-        a.chase = 1.5 + (i % 3);
-        const toMe = Math.atan2(me.position.x - c.position.x, me.position.z - c.position.z);
-        a.heading = i % 2 && Math.random() < 0.5 ? toMe : a.heading + (Math.random() - 0.5) * 2;
+        a.chase = 2 + Math.random() * 3;
+        a.want = a.heading + (Math.random() - 0.5) * 2.4;
       }
+      if (lined && (i + this.hits) % 3 !== 0) {
+        // Off to whichever side is further from his nose.
+        const side = Math.sin(this.heading) * dz - Math.cos(this.heading) * dx > 0 ? 1 : -1;
+        a.want = this.heading + side * 1.5;
+      } else if (hunt) {
+        const t = far / 7;
+        a.want = Math.atan2(dx + Math.sin(this.heading) * this.speed * t, dz + Math.cos(this.heading) * this.speed * t);
+      }
+      a.heading = wrapAngle(a.heading + clamp(wrapAngle(a.want - a.heading), -2.4 * dt, 2.4 * dt));
       c.position.x += Math.sin(a.heading) * a.speed * dt;
       c.position.z += Math.cos(a.heading) * a.speed * dt;
       c.rotation.y = a.heading;
@@ -428,10 +445,10 @@ export class BumperCars extends FairThing {
         return clamp(v, lo, hi);
       };
       c.position.x = keep(c.position.x, B.minX + 1.4, B.maxX - 1.4, () =>
-        i ? (this.ai[i]!.heading = -this.ai[i]!.heading) : (this.speed *= -0.4),
+        i ? (this.ai[i]!.want = this.ai[i]!.heading = -this.ai[i]!.heading) : (this.speed *= -0.4),
       );
       c.position.z = keep(c.position.z, B.minZ + 1.4, B.maxZ - 1.4, () =>
-        i ? (this.ai[i]!.heading = Math.PI - this.ai[i]!.heading) : (this.speed *= -0.4),
+        i ? (this.ai[i]!.want = this.ai[i]!.heading = Math.PI - this.ai[i]!.heading) : (this.speed *= -0.4),
       );
     });
     // Bumps.
@@ -457,7 +474,7 @@ export class BumperCars extends FairThing {
             const pts = Math.round(hit * 25);
             this.score += pts;
             this.hits++;
-            this.ai[j]!.heading = Math.atan2(dx, dz);
+            this.ai[j]!.want = this.ai[j]!.heading = Math.atan2(dx, dz);
             this.say(hit > 5 ? `BOOM! +${pts}` : `+${pts}`, 0.8);
             g.sound.crash(Math.min(0.6, hit / 10));
             g.buzz(30);
@@ -874,9 +891,15 @@ export class EatingContest extends FairThing {
     this.tickCall(dt);
     this.left -= dt;
     if (g.input.hit("action")) this.bite();
-    for (let i = 0; i < 3; i++)
+    // Each paces off Benji: they ease up when he is behind, dig in when he is level, and the best of
+    // them saves a kick for the last eight seconds.
+    const mine = this.bites / 5;
+    for (let i = 0; i < 3; i++) {
+      const gap = mine - this.rivals[i]!;
+      const push = 1 + clamp(gap * 0.22, -0.12, 0.5 + i * 0.08) + (this.left < 8 && i === 2 && gap > -1 ? 0.25 : 0);
       this.rivals[i] =
-        this.rivals[i]! + this.rates[i]! * dt * (0.8 + Math.sin(g.time * 2 + i) * 0.25);
+        this.rivals[i]! + this.rates[i]! * push * dt * (0.95 + Math.sin(g.time * 2 + i) * 0.25);
+    }
     if (this.left <= 0) return this.done();
     g.benji.pose = null;
     g.benji.lift = 0;

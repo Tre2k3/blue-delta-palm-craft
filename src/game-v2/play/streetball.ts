@@ -483,6 +483,18 @@ export class Streetball implements Activity {
     }
   }
 
+  /**
+   * What everybody has picked up about how Benji plays, a little at a time and kept between games:
+   * which way he likes to go (-1 to 1), what he goes up for, how often he leaves his feet or
+   * reaches on defence, and how many of his fakes have worked lately.
+   */
+  private read = { way: 0, three: 0, mid: 0, rim: 0, jumps: 0.3, reaches: 0.3, fooled: 0 };
+
+  /** How well a player thinks the game, 0.15 to 1: the ones who are better at everything see more too. */
+  private iq(m: Player) {
+    return clamp((overall(m.r) - 56) / 30, 0.15, 1);
+  }
+
   private deadFor = 1;
   private nextPoss: 0 | 1 = 0;
   private dead(next: 0 | 1, seconds: number) {
@@ -555,6 +567,10 @@ export class Streetball implements Activity {
           this.armed = false;
           this.pressAt = this.now;
           this.rise(m);
+          const r = this.read;
+          for (const k of ["three", "mid", "rim"] as const) r[k] *= 0.9;
+          r[m.shot.kind === "layup" || m.shot.kind === "dunk" ? "rim" : this.toHoop(m) > ARC ? "three" : "mid"]++;
+          r.fooled = Math.max(0, r.fooled - 0.3);
         }
       }
     } else if (has && m.shot.kind && m.shot.release < 0 && !m.shot.done) {
@@ -569,10 +585,14 @@ export class Streetball implements Activity {
       if (i.hit("action") && this.armed) {
         this.armed = false;
         this.jump(m, loose ? "board" : "block");
+        if (!loose) this.read.jumps = lerp(this.read.jumps, 1, 0.3);
       }
       if (i.hit("interact")) {
         const h = this.holder;
-        if (h && h.team !== m.team) this.reachFor(m);
+        if (h && h.team !== m.team) {
+          this.reachFor(m);
+          this.read.reaches = lerp(this.read.reaches, 1, 0.25);
+        }
         else if (h && h.team === m.team && h !== m && this.phase === "live" && !this.inAct(h)) this.pass(h, m);
       }
     }
@@ -607,6 +627,7 @@ export class Streetball implements Activity {
     m.gas = Math.max(0, m.gas - 0.07);
     // Which way the move goes: the stick if it says, else away from the hand the ball is in.
     const way = Math.abs(across) > 0.3 ? Math.sign(across) : -m.side;
+    if (m.human && (kind === "cross" || kind === "back")) this.read.way = lerp(this.read.way, way, 0.28);
     const quick = lerp(0.85, 1.15, m.r.handle / 99);
     const side = kind === "legs" ? 1.4 : kind === "hesi" ? 0.4 : kind === "step" ? 0.8 : 5.4;
     const fwd = kind === "hesi" ? 1.2 : kind === "step" ? -6.2 : kind === "back" ? 1.4 : 1;
@@ -696,7 +717,9 @@ export class Streetball implements Activity {
     for (const q of this.foes(m)) {
       if (this.inAct(q) || Math.hypot(q.x - m.x, q.z - m.z) > 2.1) continue;
       if (q.human) continue;
-      if (this.rand() < lerp(0.72, 0.26, q.r.defense / 99)) {
+      // Fool him once. The same fake over and over stops working, the sooner the smarter he is.
+      if (this.rand() < lerp(0.72, 0.26, q.r.defense / 99) * (m.human ? Math.max(0.15, 1 - this.read.fooled * 0.3 * (0.6 + this.iq(q))) : 1)) {
+        if (m.human) this.read.fooled++;
         this.jump(q, "block");
         if (m.human) this.say("GOT HIM IN THE AIR", 1.1);
       }
@@ -1319,27 +1342,37 @@ export class Streetball implements Activity {
     }
     const cover = this.coverage(m);
     const { who, d: gap } = this.guardOf(m);
+    const iq = this.iq(m);
+    // His man has left his feet, reached or lost his balance: go, now, without waiting to think about it.
+    if (who && a.plan !== "drive" && gap < 2.3 && d > 2 && m.gas > 0.12 && (who.leap.why === "block" || who.stumble > 0.15 || (who.reach > 0 && iq > 0.4)) && this.rand() < iq * 7 * dt) {
+      a.plan = "drive";
+      a.think = 0.35;
+    }
     if (a.think <= 0) {
       a.think = 0.2 + this.rand() * 0.22;
       if (a.plan === "shoot" && d < 7.4) {
         a.plan = "";
         return this.pullUp(m, cover);
       }
-      const skill = d > ARC ? m.r.three : m.r.mid;
       const range = d > ARC ? d < 7.6 : true;
-      const want = clamp((skill - 48) / 60, 0.05, 0.85) * clamp(1 - cover * 1.9, 0, 1);
       const late = this.clock < 3.2;
       const lane = this.laneOpen(m);
       const beat = !!who && this.toHoop(who) > d - 0.2;
       const mate = this.mateOf(m);
       if (d < 3.4 && (lane || beat || late || this.rand() < 0.25)) return this.finishAt(m);
-      if (range && d > 2.6 && (this.rand() < want * (m.caught < 0.9 ? 1 : 0.42) || late)) return this.pullUp(m, cover);
-      if (mate && this.phase === "live") {
-        const mc = this.coverage(mate);
-        const alone = this.toHoop(mate) < 7.4 && mc < cover - 0.25;
-        if (alone && this.rand() < (mate.human ? 0.42 : 0.3)) return this.pass(m, mate);
-      }
-      if ((lane || beat) && m.gas > 0.2 && this.rand() < lerp(0.35, 0.8, m.r.rim / 99)) a.plan = "drive";
+      // What each thing he could do is worth in points, as near as he can judge it.
+      const guess = () => 1 + (this.rand() - 0.5) * (1.3 - iq);
+      // A hand that is near will be nearer by the time it is out of his: count it now.
+      const hand = lerp(cover, Math.max(cover, clamp((2.9 - gap) / 1.7, 0, 0.85) * (who && who.stumble > 0.15 ? 0 : 1)), iq);
+      const jumper = range && d > 2.6 ? this.worth(m, hand) * (d > ARC && hand > 0.12 ? 0.68 : 1) * guess() : 0;
+      const atRim = m.gas > 0.2 ? 2 * clamp(0.36 + (m.r.rim - 50) / 115, 0.25, 0.82) * (beat ? 1 : lane ? 0.88 : 0.55) * guess() : 0;
+      const dish = mate && this.phase === "live" && this.toHoop(mate) < 7.4 && this.passOpen(m, mate) ? this.worth(mate, this.coverage(mate)) * 1.08 * guess() : 0;
+      // Early in the clock only a good look will do; the bar comes down as it runs out.
+      const bar = lerp(0.3, lerp(0.9, 1.05, iq), clamp((this.clock - 2) / 8, 0, 1));
+      const best = Math.max(jumper, atRim, dish);
+      if (range && d > 2.6 && (late || (jumper >= best && jumper > bar))) return this.pullUp(m, cover);
+      if (mate && dish >= best && dish > bar && this.rand() < 0.75) return this.pass(m, mate);
+      if (atRim >= best && atRim > Math.min(bar, 0.85)) a.plan = "drive";
       else if (who && gap < 1.9 && this.rand() < lerp(0.1, 0.5, m.r.handle / 99) && m.sinceMove > 0.8) {
         const side = this.rand() < 0.5 ? -1 : 1;
         const back = this.rand() < 0.18 && d < 6.4;
@@ -1349,10 +1382,22 @@ export class Streetball implements Activity {
         return;
       } else if (a.plan !== "drive" || this.rand() < 0.3) {
         a.plan = "probe";
-        const ang = clamp(Math.atan2(m.x - h.x, m.z - h.z) + (this.rand() - 0.5) * 1.5, -1.2, 1.2);
-        const rad = 4.6 + this.rand() * 2.6;
-        a.tx = h.x + Math.sin(ang) * rad;
-        a.tz = h.z + Math.cos(ang) * rad;
+        // Looks at a few places on the floor and dribbles for the one with the most room to work.
+        let top = -9;
+        for (let k = 0; k < (iq > 0.45 ? 5 : 2); k++) {
+          const ang = clamp(Math.atan2(m.x - h.x, m.z - h.z) + (this.rand() - 0.5) * 1.5, -1.2, 1.2);
+          const rad = 4.6 + this.rand() * 2.6;
+          const x = h.x + Math.sin(ang) * rad;
+          const z = h.z + Math.cos(ang) * rad;
+          let room = 4;
+          for (const q of this.men) if (q !== m) room = Math.min(room, Math.hypot(q.x - x, q.z - z));
+          room += (rad > ARC ? m.r.three - m.r.mid : 0) / 25;
+          if (room > top) {
+            top = room;
+            a.tx = x;
+            a.tz = z;
+          }
+        }
       }
     }
     if (m.move.kind) return;
@@ -1360,11 +1405,33 @@ export class Streetball implements Activity {
     else this.go(m, a.tx || m.x, a.tz || m.z, dt, false, 0.62);
   }
 
+  /** The points a jumper from where he stands is good for, on average. */
+  private worth(m: Player, cover: number) {
+    const d = this.toHoop(m);
+    const p = clamp(0.24 + ((d > ARC ? m.r.three : m.r.mid) - 45) / 105 - Math.max(0, d - 4) * 0.028, 0.12, 0.8);
+    return p * (1 - cover * 0.62) * (m.gas < 0.2 ? 0.85 : 1) * (d > ARC ? 3 : 2);
+  }
+
+  /** Is there a line to throw it down, with nobody stood in it? */
+  private passOpen(from: Player, to: { x: number; z: number }) {
+    const dx = to.x - from.x;
+    const dz = to.z - from.z;
+    const l = dx * dx + dz * dz || 1;
+    return this.foes(from).every((q) => {
+      const u = ((q.x - from.x) * dx + (q.z - from.z) * dz) / l;
+      return u < 0.12 || u > 0.92 || Math.hypot(q.x - from.x - dx * u, q.z - from.z - dz * u) > 0.7;
+    });
+  }
+
   private pullUp(m: Player, cover: number) {
     const d = this.toHoop(m);
     const skill = d > ARC ? m.r.three : m.r.mid;
     // Up with it and down again, when there is somebody to send flying.
-    if (cover > 0.3 && this.clock > 4 && this.rand() < m.r.handle / 420) {
+    // Against Benji it depends on Benji: somebody who jumps at everything gets faked a lot.
+    const guard = this.guardOf(m).who;
+    const bait = guard?.human ? this.read.jumps * 0.8 * this.iq(m) : 0;
+    if (guard?.human) this.read.jumps *= 0.88;
+    if (cover > 0.3 && this.clock > 4 && this.rand() < m.r.handle / 420 + bait) {
       this.pumpFake(m);
       m.ai.think = 0.34;
       m.ai.plan = "drive";
@@ -1406,7 +1473,11 @@ export class Streetball implements Activity {
     if (a.think <= 0) {
       a.think = 1 + this.rand() * 1.3;
       const away = b.x > h.x ? -1 : 1;
-      if (this.rand() < 0.28 && this.cleared) {
+      const iq = this.iq(m);
+      const { who, d: loose } = this.guardOf(m);
+      // His man has wandered off or got the wrong side of him: that is the moment to cut.
+      const asleep = !!who && (loose > 2.2 || this.toHoop(who) > this.toHoop(m));
+      if (this.cleared && this.rand() < (asleep ? 0.3 + iq * 0.45 : 0.2)) {
         a.tx = h.x + away * 0.9;
         a.tz = h.z + 1.6;
         a.run = true;
@@ -1418,9 +1489,23 @@ export class Streetball implements Activity {
           [2.4, 6.5],
           [3, 3.4],
         ];
-        const s = spots[Math.floor(this.rand() * spots.length)]!;
-        a.tx = h.x + away * s[0];
-        a.tz = h.z + s[1];
+        // Where nobody is, off the ball, with a line back to it, and where his shot is good from.
+        let top = -9;
+        for (const s of spots) {
+          const x = h.x + away * s[0];
+          const z = h.z + s[1];
+          let w = this.rand() * (1.6 - iq);
+          let room = 3.5;
+          for (const q of this.foes(m)) if (q !== who) room = Math.min(room, Math.hypot(q.x - x, q.z - z));
+          w += (room * 0.5 + Math.min(4, Math.hypot(b.x - x, b.z - z)) * 0.25) * iq;
+          if (this.passOpen(b, { x, z })) w += 0.8 * iq;
+          w += ((Math.hypot(s[0], s[1]) > ARC ? m.r.three : m.r.mid) / 50) * iq;
+          if (w > top) {
+            top = w;
+            a.tx = x;
+            a.tz = z;
+          }
+        }
         a.run = this.rand() < 0.4;
       }
     }
@@ -1460,7 +1545,7 @@ export class Streetball implements Activity {
       }
     }
     // Where his man was a moment ago.
-    const lag = Math.min(man.past.length - 1, Math.round(lerp(12, 3, m.r.defense / 99)));
+    const lag = Math.min(man.past.length - 1, Math.round(lerp(11, 2, m.r.defense / 99)));
     const at = man.past[Math.max(0, man.past.length - 1 - lag)] ?? man;
     const dx = h.x - at.x;
     const dz = h.z - at.z;
@@ -1468,9 +1553,19 @@ export class Streetball implements Activity {
     const onBall = man === ball;
     let space = onBall ? (d > ARC + 0.8 ? 1.5 : d > 3 ? 1.12 : 0.9) : 1.9;
     // Shooters are crowded, drivers are given a step.
-    space *= lerp(1.12, 0.86, clamp((man.r.three - man.r.rim + 20) / 40, 0, 1));
+    // Benji by what he has actually been doing; anybody else by what they are known for.
+    const n = this.read.three + this.read.mid + this.read.rim;
+    const known = clamp((man.r.three - man.r.rim + 20) / 40, 0, 1);
+    const shoots = man.human && n > 2 ? lerp(known, clamp(0.5 + ((this.read.three + this.read.mid * 0.4 - this.read.rim) / n) * 0.7, 0, 1), this.iq(m)) : known;
+    space *= lerp(1.14, 0.84, shoots);
     let tx = at.x + (dx / d) * space;
     let tz = at.z + (dz / d) * space;
+    if (onBall && man.human) {
+      // Sits on the side he likes to go, so he has to beat them with the other one.
+      const lean = this.read.way * 0.34 * this.iq(m);
+      tx += (-dz / d) * lean;
+      tz += (dx / d) * lean;
+    }
     if (!onBall) {
       tx = lerp(tx, ball.x, 0.16);
       tz = lerp(tz, ball.z, 0.16);

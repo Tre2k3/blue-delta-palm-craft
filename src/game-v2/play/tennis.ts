@@ -84,6 +84,10 @@ export class Tennis implements Activity {
   private call = "";
   private callLeft = 0;
   private level = 0;
+  /** What Coach Renee has picked up: the side Benji likes to hit to (-1 to 1), and the points he has lost on each of his own. */
+  private read = { side: 0, lost: [1, 1] as [number, number] };
+  /** Which way he is running, smoothed. */
+  private run = { x: 0, z: 0 };
   private rallies = 0;
   private longest = 0;
   private aces = 0;
@@ -216,6 +220,13 @@ export class Tennis implements Activity {
     g.push();
   }
 
+  /** Which corner of the box she serves to: the one he is not stood nearest, more often the better she is playing. */
+  private serveTo() {
+    if (Math.random() > 0.35 + this.level * 0.25) return (Math.random() - 0.5) * 1.6;
+    const wideOf = (this.g.pos.z - T.cz) * this.box > 2.05 ? -1 : 1;
+    return wideOf * this.box * (0.45 + Math.random() * 0.45);
+  }
+
   /** Is a bounce at (x, z) good for whoever hit it? */
   private good(x: number, z: number) {
     const side: Who = x > T.cx ? 1 : 0;
@@ -272,6 +283,7 @@ export class Tennis implements Activity {
     this.t = 0;
     this.faults = 0;
     this.longest = Math.max(this.longest, this.rallies);
+    if (winner === 1 && this.last === 1) this.read.lost[this.land.z > T.cz ? 1 : 0]++;
     this.award(winner, why);
   }
 
@@ -318,7 +330,10 @@ export class Tennis implements Activity {
     this.touched = true;
     this.rallies++;
     this.launch(tx, tz, lerp(1.25, 0.8, q) + (my < -0.35 ? 0.15 : 0));
-    this.rivalRead = lerp(0.5, 0.34, this.level / 2);
+    // She is off sooner when he hits it where he always hits it.
+    const way = clamp((tz - T.cz) / T.wide, -1, 1);
+    this.rivalRead = lerp(0.5, 0.32, this.level / 2) * (1 - Math.max(0, way * this.read.side) * lerp(0.3, 0.7, this.level / 2));
+    this.read.side = lerp(this.read.side, Math.sign(way) * Math.min(1, Math.abs(way) * 1.6), 0.3);
     this.mark.visible = false;
     g.sound.board();
     g.buzz(20);
@@ -328,13 +343,24 @@ export class Tennis implements Activity {
   /** Coach Renee's reply. She misses more when she is stretched, and less the more she has been beaten. */
   private reply(stretch: number) {
     const g = this.g;
-    const error = Math.random() < 0.085 - this.level * 0.02 + (stretch > 0.75 ? 0.2 : 0) + Math.min(0.2, this.rallies * 0.012);
+    const error = Math.random() < 0.075 - this.level * 0.022 + (stretch > 0.75 ? 0.2 : 0) + Math.min(0.2, this.rallies * 0.012);
     // Away from where he is, nearer the lines the more she has been beaten; now and then back behind him.
     const away = g.pos.z > T.cz ? -1 : 1;
     const wide = lerp(T.wide - 2.3, T.wide - 0.7, this.level / 2);
-    let tx = T.cx - (T.half - 1.2 - Math.random() * lerp(4.2, 2.6, this.level / 2));
-    let tz = T.cz + away * (1.2 + Math.random() * (wide - 1.2)) * (Math.random() < 0.22 ? -0.5 : 1);
-    let time = lerp(1.32, 1.02, this.level / 2) + Math.random() * 0.12;
+    const pace = lerp(1.32, 1.02, this.level / 2) + Math.random() * 0.12;
+    // Deep to either side, back behind him, or short when he is camped on the baseline: whichever leaves
+    // him the furthest to run from where he is about to be, and more often to the side he loses points on.
+    const bx = g.pos.x + this.run.x * 0.35;
+    const bz = g.pos.z + this.run.z * 0.35;
+    const plays: { x: number; z: number; t: number }[] = [-1, 1, -0.4, 0.4].map((s) => ({ x: T.cx - (T.half - 1.2 - Math.random() * lerp(4.2, 2.4, this.level / 2)), z: T.cz + s * (1.2 + Math.random() * (wide - 1.2)), t: pace }));
+    if (this.level > 0 && stretch < 0.55 && g.pos.x < T.cx - T.half + 1) plays.push({ x: T.cx - 3, z: T.cz + away * (wide - 0.5), t: 1.12 });
+    const [l, r] = this.read.lost;
+    const grade = (p: { x: number; z: number; t: number }) =>
+      Math.hypot(p.x - bx, p.z - bz) - p.t * 2 + ((p.z > T.cz ? r : l) / (l + r) - 0.5) * 2.4 + Math.random() * lerp(5, 1.2, this.level / 2);
+    const play = plays.map((p) => ({ p, v: grade(p) })).sort((a, b) => b.v - a.v)[0]!.p;
+    let tx = play.x;
+    let tz = play.z;
+    let time = play.t;
     let clear = true;
     if (error) {
       const how = Math.random();
@@ -436,7 +462,7 @@ export class Tennis implements Activity {
       } else if (this.t > 1.3) {
         // Hers come harder the more she has been beaten, and now and then she misses the box.
         const long = Math.random() < 0.07;
-        this.serve(1, long ? 0.95 : lerp(0.5, 0.74, Math.random() * 0.5 + this.level * 0.25), (Math.random() - 0.5) * 1.6);
+        this.serve(1, long ? 0.95 : lerp(0.5, 0.74, Math.random() * 0.5 + this.level * 0.25), this.serveTo());
       }
     } else if (this.phase === "rally") {
       // Benji runs where the stick says. Left alone, he drifts to where the ball is going.
@@ -456,6 +482,8 @@ export class Tennis implements Activity {
       g.pos.x = clamp(g.pos.x + wx * PACE * dt, T.cx - T.half - 1.1, T.cx - 0.9);
       g.pos.z = clamp(g.pos.z + wz * PACE * dt, F.minZ + 0.8, F.maxZ - 0.8);
       moved = Math.hypot(g.pos.x - px, g.pos.z - pz) / Math.max(dt, 1e-4);
+      this.run.x = lerp(this.run.x, (g.pos.x - px) / Math.max(dt, 1e-4), damp(8, dt));
+      this.run.z = lerp(this.run.z, (g.pos.z - pz) / Math.max(dt, 1e-4), damp(8, dt));
 
       // Back at the baseline he lets it bounce (and a ball going long is left alone); up at the net he can take it out of the air.
       const mine = this.live && this.last === 1 && (this.bounces === 1 || (this.bounces === 0 && g.pos.x > T.cx - T.service)) && this.p.x < T.cx + 0.4;
@@ -475,7 +503,9 @@ export class Tennis implements Activity {
       if (this.rivalRead > 0) this.rivalRead -= dt;
       const chasing = this.live && this.last === 0 && !this.netted && this.rivalRead <= 0;
       const tx = chasing ? clamp(this.meet.x, T.cx + 1.4, T.cx + T.half + 2.6) : T.cx + T.half - 0.4;
-      const tz = chasing ? clamp(this.meet.z, F.minZ + 0.8, F.maxZ - 0.8) : T.cz;
+      const tz = chasing ? clamp(this.meet.z, F.minZ + 0.8, F.maxZ - 0.8)
+        : // Splits the angles he has from where he will hit it, leaning toward the side he favours.
+          T.cz + (this.last === 1 && this.live ? clamp((T.cz - this.land.z) * 0.22 + this.read.side * 0.9, -1.3, 1.3) * lerp(0.35, 1, this.level / 2) : 0);
       const ox = tx - this.opp.x;
       const oz = tz - this.opp.z;
       const od = Math.hypot(ox, oz);

@@ -85,6 +85,8 @@ export class Jook implements Activity {
   private heat = 0.3;
   private roared = -99;
   private level = 0;
+  /** How often he has dropped each move lately. The other two notice, and throw him more of what he drops. */
+  private weak = [0, 0, 0, 0];
   private runs = 0;
   private round = 0;
   private call = "";
@@ -201,8 +203,14 @@ export class Jook implements Activity {
     const notes: Note[] = [];
     let last = -1;
     let before = -1;
+    const sum = this.weak.reduce((a, b) => a + b, 0);
+    const any = () => {
+      if (sum < 2 || rand() > 0.3 + level * 0.08) return Math.floor(rand() * 4);
+      let at = rand() * sum;
+      return Math.max(0, this.weak.findIndex((w) => (at -= w) <= 0));
+    };
     const pick = () => {
-      let lane = Math.floor(rand() * 4);
+      let lane = any();
       while (lane === last && lane === before) lane = Math.floor(rand() * 4);
       before = last;
       last = lane;
@@ -233,6 +241,7 @@ export class Jook implements Activity {
     const g = this.g;
     this.on = true;
     this.level = clamp(g.save.best.jookWins ?? 0, 0, 3);
+    this.weak = this.weak.map((w) => w * 0.5);
     this.notes = this.chart(this.level, 901 + this.runs++ * 7 + this.level * 31);
     this.max = this.notes.reduce((sum, n, i) => sum + this.worth(n, true, i), 0);
     this.score = 0;
@@ -379,6 +388,7 @@ export class Jook implements Activity {
         n.state = 2;
         this.combo = 0;
         this.tally.miss++;
+        if (n.lane !== SPIN) this.weak[n.lane]!++;
         this.heat = Math.max(0, this.heat - 0.1);
         g.live.jookWord = 3;
         g.live.jookWordAge = 0;

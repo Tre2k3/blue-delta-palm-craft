@@ -1,4 +1,4 @@
-import { shuffle, type Outcome, type TableGame } from "./types";
+import { Clock, shuffle, type Outcome, type TableGame } from "./types";
 
 /** A card is its rank and its suit: "AS", "TD", "7C". */
 export type Card = string;
@@ -59,6 +59,8 @@ export class Spades implements TableGame<SpadesMove, SpadesView> {
   private last = "";
   /** Cards gone from play this hand, for the computer's counting. */
   private gone = new Set<Card>();
+  /** Suits each seat has shown it is out of. */
+  private out: Set<string>[] = [0, 1, 2, 3].map(() => new Set<string>());
   readonly target: number;
 
   constructor(
@@ -82,6 +84,7 @@ export class Spades implements TableGame<SpadesMove, SpadesView> {
     this.taker = -1;
     this.summary = null;
     this.gone.clear();
+    this.out = [0, 1, 2, 3].map(() => new Set<string>());
     this.dealer = (this.dealer + 1) % 4;
     this.side = (this.dealer + 1) % 4;
     this.phase = "bid";
@@ -225,6 +228,9 @@ export class Spades implements TableGame<SpadesMove, SpadesView> {
     if (move.type !== "card" || !this.allowed().includes(move.card)) return false;
     const hand = this.hands[me]!;
     hand.splice(hand.indexOf(move.card), 1);
+    if (this.trick.length && suit(move.card) !== suit(this.trick[0]!.card)) this.out[me]!.add(suit(this.trick[0]!.card));
+    // Leading trumps before they are broken says there is nothing else in the hand.
+    if (!this.trick.length && !this.broken && suit(move.card) === "S") for (const s of ["C", "D", "H"]) this.out[me]!.add(s);
     this.trick.push({ seat: me, card: move.card });
     if (suit(move.card) === "S") this.broken = true;
     if (this.trick.length === 4) {
@@ -273,14 +279,25 @@ export class Spades implements TableGame<SpadesMove, SpadesView> {
     const ok = this.allowed();
     const low = (cards: Card[]) => cards.reduce((a, b) => (rank(b) < rank(a) ? b : a));
     const high = (cards: Card[]) => cards.reduce((a, b) => (rank(b) > rank(a) ? b : a));
-    if (level <= 0 && this.rand() < 0.35) return ok[Math.floor(this.rand() * ok.length)]!;
+    if (ok.length === 1) return ok[0]!;
+    if (level <= 0 && this.rand() < 0.25) return ok[Math.floor(this.rand() * ok.length)]!;
     const nil = this.bids[me] === 0;
+    const mate = (me + 2) % 4;
+    const cover = level > 0 && this.bids[mate] === 0 && this.tricks[mate] === 0;
+    // Bid already made, and theirs safe too or far off: more tricks are only bags.
+    const need = (t: number) => this.bids[t]! + this.bids[t + 2]! - this.tricks[t]! - this.tricks[t + 2]!;
+    const left = hand.length;
+    const theirs = need(1 - team(me));
+    const full = level > 0 && !nil && need(team(me)) <= 0 && (theirs <= 0 || theirs < left - 2);
     if (!this.trick.length) {
       if (nil) return low(ok);
       // Cash a card nothing can beat; otherwise get off lead cheaply from the longest side suit.
       const plain = ok.filter((c) => suit(c) !== "S");
+      if (full && !cover) return low(plain.length ? plain : ok);
       const top = plain.filter((c) => this.boss(c, hand));
-      if (top.length) return high(top);
+      // The one from the shortest suit first, before anybody runs out of it.
+      if (top.length) return top.reduce((a, b) => (hand.filter((c) => suit(c) === suit(b)).length < hand.filter((c) => suit(c) === suit(a)).length ? b : a));
+      if (cover && plain.length) return high(plain);
       if (plain.length) {
         const longest = ["C", "D", "H"].map((s) => plain.filter((c) => suit(c) === s)).sort((a, b) => b.length - a.length)[0]!;
         return low(longest);
@@ -298,6 +315,16 @@ export class Spades implements TableGame<SpadesMove, SpadesView> {
       // Duck under whatever is winning; with nothing under it, lose the biggest loser.
       const under = ok.filter((c) => !beats(c));
       return under.length ? high(under) : low(ok);
+    }
+    // Partner is trying to take nothing: get over the top of whatever they have put down.
+    if (cover && best.seat === mate) {
+      const over = ok.filter(beats);
+      if (over.length) return lastToPlay ? low(over) : high(over);
+    }
+    if (full && !(cover && this.trick.length < 3)) {
+      const under = ok.filter((c) => !beats(c));
+      // Throw away the biggest card that loses, so it cannot win one later.
+      if (under.length) return high(under.some((c) => suit(c) !== "S") ? under.filter((c) => suit(c) !== "S") : under);
     }
     if (follows) {
       const winners = ok.filter(beats);
@@ -319,10 +346,106 @@ export class Spades implements TableGame<SpadesMove, SpadesView> {
     if (this.phase === "hand") return { type: "next" };
     if (this.phase === "trick") return { type: "collect" };
     if (this.phase === "bid") {
-      const est = this.estimate(this.hands[this.side]!) + (level <= 0 ? (this.rand() - 0.5) * 2 : 0);
-      return { type: "bid", n: Math.max(1, Math.min(13, Math.round(est))) };
+      const me = this.side;
+      const hand = this.hands[me]!;
+      const est = this.estimate(hand) + (level <= 0 ? (this.rand() - 0.5) * 1.6 : 0);
+      if (level >= 2) {
+        // Nil when nothing in the hand looks like winning: few, small trumps and a low card in every suit.
+        const spades = hand.filter((c) => suit(c) === "S");
+        const safe = ["C", "D", "H"].every((s) => {
+          const cards = hand.filter((c) => suit(c) === s).map(rank).sort((a, b) => a - b);
+          return !cards.length || (cards[0]! <= 3 && (cards.length < 2 || cards[1]! <= 6));
+        });
+        if (est < 1.3 && spades.length <= 3 && spades.every((c) => rank(c) <= 8) && safe && this.bids[(me + 2) % 4] !== 0) return { type: "bid", n: 0 };
+      }
+      // The table cannot take more than thirteen between them: last to speak leaves room.
+      const said = this.bids.reduce((n, b) => n + Math.max(0, b), 0);
+      const last = this.bids.filter((b) => b >= 0).length === 3;
+      const n = Math.round(est - (level > 0 && last && said + est > 12.4 ? 0.5 : 0));
+      return { type: "bid", n: Math.max(1, Math.min(13, n)) };
     }
+    if (level >= 2) return { type: "card", card: this.weigh() };
     return { type: "card", card: this.pickCard(level) };
+  }
+
+  /** Deals the cards it cannot see every way that fits what has been shown, plays each hand out, and takes the card that comes off best. */
+  private weigh(): Card {
+    const ok = this.allowed();
+    if (ok.length === 1) return ok[0]!;
+    // Cards next to each other in a suit are the same card: only one of each run is worth trying.
+    const hand = this.hands[this.side]!;
+    const tries = ok.filter((c) => {
+      for (let r = rank(c) + 1; r < 13; r++) {
+        const up = RANKS[r]! + suit(c);
+        if (hand.includes(up)) return false;
+        if (!this.gone.has(up)) return true;
+      }
+      return true;
+    });
+    if (tries.length === 1) return tries[0]!;
+    const clock = new Clock(220);
+    const sums = tries.map(() => 0);
+    const us = team(this.side) as 0 | 1;
+    let n = 0;
+    for (; n < 300 && !clock.over; n++) {
+      const deal = this.imagine();
+      tries.forEach((card, k) => {
+        const s = this.copy(deal);
+        s.play({ type: "card", card });
+        for (let turn = 0; turn < 80 && (s.phase === "play" || s.phase === "trick"); turn++) s.play(s.phase === "trick" ? { type: "collect" } : { type: "card", card: s.pickCard(1) });
+        // Ten bags cost a hundred, so each is worth about ten off whatever it paid today.
+        const bags = (t: 0 | 1) => (s.bags[t] - this.bags[t] + 10) % 10;
+        const v = (t: 0 | 1) => s.scores[t] - this.scores[t] - bags(t) * 9;
+        sums[k]! += v(us) - v((1 - us) as 0 | 1) + (s.phase === "over" ? (s.scores[us] > s.scores[1 - us as 0 | 1] ? 80 : -80) : 0);
+      });
+    }
+    return tries[sums.indexOf(Math.max(...sums))]!;
+  }
+
+  /** The hands as they might be, going by what is in front of this seat and nothing else. */
+  private imagine(): Card[][] {
+    const me = this.side;
+    const others = [1, 2, 3].map((k) => (me + k) % 4);
+    const unseen = others.flatMap((s) => this.hands[s]!);
+    for (let go = 0; go < 12; go++) {
+      const room = this.hands.map((h) => h.length);
+      const deal: Card[][] = [[], [], [], []];
+      deal[me] = [...this.hands[me]!];
+      shuffle(unseen, this.rand);
+      // The cards fewest seats could hold are placed first.
+      const cards = [...unseen].sort((a, b) => others.filter((s) => !this.out[s]!.has(suit(a))).length - others.filter((s) => !this.out[s]!.has(suit(b))).length);
+      let fits = true;
+      for (const c of cards) {
+        const open = others.filter((s) => deal[s]!.length < room[s]! && (go === 11 || !this.out[s]!.has(suit(c))));
+        if (!open.length) {
+          fits = false;
+          break;
+        }
+        // A seat with more room is likelier to hold it; one that bid nil is not likely to hold the big ones.
+        const w = open.map((s) => (room[s]! - deal[s]!.length) * (this.bids[s] === 0 && (rank(c) >= 11 || (suit(c) === "S" && rank(c) >= 9)) ? 0.15 : 1));
+        let at = this.rand() * w.reduce((a, b) => a + b, 0);
+        let k = 0;
+        while (k < open.length - 1 && (at -= w[k]!) > 0) k++;
+        deal[open[k]!]!.push(c);
+      }
+      if (fits) return deal;
+    }
+    return this.hands.map((h) => [...h]);
+  }
+
+  private copy(deal: Card[][]): Spades {
+    const s = Object.create(Spades.prototype) as Spades;
+    Object.assign(s, this, {
+      hands: deal.map((h) => [...h]),
+      bids: [...this.bids],
+      tricks: [...this.tricks],
+      trick: [...this.trick],
+      scores: [...this.scores],
+      bags: [...this.bags],
+      gone: new Set(this.gone),
+      out: this.out.map((o) => new Set(o)),
+    });
+    return s;
   }
 
   /** What a careful player would bid on seat 0's cards: shown as a hint. */
