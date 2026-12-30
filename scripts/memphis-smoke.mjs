@@ -2481,6 +2481,8 @@ try {
     );
     // Somebody who is staying put for the next few seconds: one about to walk off drops their hands as they go.
     const near = still.find((m) => m.posted || m.t > 6) ?? still[0];
+    // Some days everyone out is on the point of leaving: ask this one to stay for it.
+    near.t = Math.max(near.t, 9);
     g.warp(near.x + 3, near.z + 3, 0);
     g.tick(1 / 30);
     g.cheer(near.x, near.z, 6, 2);
