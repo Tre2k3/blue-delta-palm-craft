@@ -65,11 +65,13 @@ def under(view, tee):
 WIDE = {"back": 126, "front": 122, "left": 112}
 
 
+LOGO = f"{FITS}/../../mat/logo-ink.webp"
+
 # The name across the chest shows in three pieces past the chain: where each is in the two side drawings, in px of the
 # canvas with the hem's middle at 217.
 NAME = {
-    "walk-left-a": ("170,283 182,283 182,293 177,309 170,309", "195,273 223,273 219,282 206,295 195,295", "231,286 252,287 252,308 240,306 228,297"),
-    "walk-left-b": ("165,287 179,287 181,297 173,312 165,312", "189,278 216,278 211,288 199,300 189,300", "219,303 224,289 237,289 231,306 220,307"),
+    "walk-left-a": ("170,281 188,281 188,309 170,309", "194,272 224,272 221,290 194,290", "228,284 253,284 253,309 240,309 228,298"),
+    "walk-left-b": ("165,286 183,286 183,313 165,313", "188,277 218,277 215,295 188,295", "219,304 219,289 238,289 231,308"),
 }
 
 
@@ -77,26 +79,27 @@ def turned_name(i, name, cx):
     """The side drawing with the name on the tee back to front, so that it reads right once the drawing is turned round."""
     at = cx - 217
     zone = lambda p: poly(i.shape, [(x + at, y) for x, y in P(p)], 0)
-    clear = top("walk-left-a", "left", cx)
 
     def white(d):
         b, g, r = d[..., 0], d[..., 1], d[..., 2]
         return np.clip((r - 0.2) / 0.45, 0, 1) * (b > r * 0.72) * (g > r * 0.95)
 
-    ink = [white(clear) * zone(p) for p in NAME["walk-left-a"]]
-    # How each piece moves: the first and last change places about the middle of the name, the middle one turns where it is.
-    dx, dy = (0, 0) if name.endswith("a") else (-5, 5)
-    turn = lambda k, mid: cv2.warpAffine(k.astype(np.float32), np.float32([[-1, 0, 2 * (mid + at) + dx], [0, 1, dy]]), (i.shape[1], i.shape[0]))
-    new = np.maximum.reduce([turn(ink[0], 210.5), turn(ink[1], 207.5), turn(ink[2], 210.5)])
+    # The name off the logo itself, without the small word under it: the shirt has only the name.
+    logo = cv2.imread(LOGO, cv2.IMREAD_UNCHANGED)[62:402, 60:964, 3].astype(np.float32) / 255
+    logo[170:, 300:610] = 0
+    x, y, w, h = (170 + at, 275, 81, 31) if name.endswith("a") else (166 + at, 280, 76, 31)
+    small = cv2.resize(logo[:, ::-1], (w * 4, h * 4), interpolation=cv2.INTER_AREA)
+    move = np.float32([[0.25, 0, x], [0, 0.25, y]])
+    new = cv2.warpAffine(ndi.gaussian_filter(small, 1.6), move, (i.shape[1], i.shape[0])).clip(0, 1)
     green = (i[..., 1] > i[..., 2] * 1.5) & (i[..., 1] > i[..., 0] * 1.3) & (i[..., 1] > 0.22)
     old = white(i) * np.maximum.reduce([zone(p) for p in NAME[name]])
     gold = (i[..., 2] > i[..., 1] * 1.08) & (i[..., 2] > 0.25)
     gold = ndi.binary_opening(gold)
     marks = ndi.binary_dilation(old > 0.06, iterations=3) & ~gold & (i[..., 1] > 0.25)
-    cloth = (green & ~marks).astype(np.float32)
-    near = ndi.gaussian_filter(cloth, 3) + 1e-6
-    clean = np.dstack([ndi.gaussian_filter(i[..., c] * cloth, 3) / near for c in range(3)])
-    w = ndi.gaussian_filter((marks & (near > 0.004)).astype(np.float32), 0.6)[..., None]
+    cloth = (green & (i[..., 1] > i[..., 2] * 1.9) & ~marks).astype(np.float32)
+    near = ndi.gaussian_filter(cloth, 3) + ndi.gaussian_filter(cloth, 9) * 0.05 + 1e-6
+    clean = np.dstack([(ndi.gaussian_filter(i[..., c] * cloth, 3) + ndi.gaussian_filter(i[..., c] * cloth, 9) * 0.05) / near for c in range(3)])
+    w = ndi.gaussian_filter(marks.astype(np.float32), 0.6)[..., None]
     out = i.copy()
     out[..., :3] = i[..., :3] * (1 - w) + clean * w
     # On the front of the shirt only, not on the sleeve that crosses it.
