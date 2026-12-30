@@ -54,3 +54,22 @@ export function talk(rand: () => number, names: [string, string], to: [string, s
   for (const l of out) l.text = l.text.replace(/(^|[.?!] )([a-z])/g, (_, gap: string, c: string) => gap + c.toUpperCase());
   return out;
 }
+
+/** The regulars on the benches. Each talk opens on the time of day, then runs to its laugh and stops. */
+type Bench = "river" | "court" | "beale" | "food";
+type When = "day" | "sunset" | "night";
+const OPEN: Record<Bench, Record<When, [string, string]>> = {
+  river: { day: ["That river's moving today.", "It's always moving. You just sat down."], sunset: ["Tinyy's on tonight. You coming?", "Baby, I'm already dressed!"], night: ["Look at them lights on the bridge.", "Never gets old, does it?"] },
+  court: { day: ["We got next?", "Soon as they find the ball."], sunset: ["One more before the lights come on?", "Make it quick. I'm hungry."], night: ["Last game under the lights?", "You said that three games ago."] },
+  beale: { day: ["Hear that piano?", "Sound check. That's my nephew."], sunset: ["Beale's lighting up.", "Save me a seat for Tinyy."], night: ["How's your knee tonight?", "Depends on the bass line."] },
+  food: { day: ["What's for lunch?", "I can smell Veli's from here."], sunset: ["Wings or a fish plate?", "You get one, I'll get the other."], night: ["After the show, we eat.", "I ordered during the encore."] },
+};
+const REST: Record<Bench, string[][]> = {
+  river: [["Wings after the show?", "You buying this time?", "I bought the last two plates!", "And ate 'em both!"], ["You still got that jacket.", "Class of never you mind.", "It still fits!", "It fits if I don't breathe."]],
+  court: [["You see my crossover?", "I saw you lose a shoe.", "Still got the layup.", "In one sock!"], ["Court OG said I got potential.", "Potential to sit down.", "He pointed right at me!", "He was pointing at the exit."]],
+  beale: [["Remember our first dance?", "You stepped on my shoes.", "You kept dancing!", "Couldn't get my feet out!"], ["They playing our song.", "We don't have a song.", "Forty years and we don't have a song?", "We got a whole jukebox, baby."]],
+  food: [["You want fries?", "No, I'm good.", "Then whose hand is in my bag?", "Just checking the salt!"], ["Hot or honey gold?", "Honey gold. I learned my lesson.", "You cried last time.", "Them were happy tears!"]],
+};
+export function benchTalk(at: Bench, when: When, turn: number) {
+  return [...OPEN[at][when], ...REST[at][turn % REST[at].length]!];
+}

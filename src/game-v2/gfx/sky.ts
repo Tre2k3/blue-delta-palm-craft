@@ -355,6 +355,12 @@ export class Sky {
     if (instant) this.from = cloneLook(LOOKS[phase]);
   }
 
+  /** Which part of the day it is, as people live it. */
+  get part(): "morning" | "day" | "sunset" | "night" {
+    if (this.phase === "day") return this.clock < PHASE_SECONDS.day * 0.42 ? "morning" : "day";
+    return this.phase === "night" ? "night" : "sunset";
+  }
+
   /** The time of day as a watch shows it: each phase is a stretch of the real clock. */
   watch() {
     const [from, to] = HOURS[this.phase];

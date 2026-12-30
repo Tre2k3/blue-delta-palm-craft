@@ -960,6 +960,7 @@ export class Game {
     );
     this.populate();
     this.doings = new Doings(this.city.exterior, this.city.solids, this.stage.quality === "low");
+    this.people.citizens.settle(this.sky.part);
   }
 
   /**
@@ -5284,7 +5285,7 @@ export class Game {
           this.city.anchors.trucks.screen.z,
           wheels,
           {
-            night: this.sky.phase === "night" || this.sky.phase === "dusk",
+            part: this.sky.part,
             rain: this.weather.want > 0.1,
             signals: this.city.signals,
             cars: this.traffic.hidden ? [] : this.traffic.cars,
@@ -5330,6 +5331,7 @@ export class Game {
         this.zooFolk.update(dt, cam, this.tint, afoot, this.time, -1, reach, wheels);
         this.zooSounds(dt);
         this.parkFolk.update(dt, cam, this.tint, afoot, this.time, -1, reach, wheels);
+        this.doings.when = this.sky.part === "morning" ? "day" : this.sky.part;
         this.doings.update(dt, cam, this.tint, this.pos, reach, wheels);
         const atShell = Math.hypot(cam.x - SHELL.cx, cam.z - SHELL.stageZ) < reach;
         const sb = this.beatOf("beale");

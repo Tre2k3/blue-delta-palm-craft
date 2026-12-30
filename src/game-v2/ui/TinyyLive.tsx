@@ -176,7 +176,7 @@ export function TinyyLive({ game, asset = localAsset }: { game: Game; asset?: (n
       />
       <canvas
         ref={canvas}
-        aria-label="Tinyy sings with a keyboardist and bassist in front of four fans"
+        aria-label="Tinyy sings with a keyboardist and bassist as a crowd of eight dances"
       />
       <header>
         <div className="tinyy-location">

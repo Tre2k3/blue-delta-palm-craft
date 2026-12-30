@@ -1846,7 +1846,7 @@ try {
       const cars = g.traffic.cars;
       g.city.update(0.05, i * 0.05, g.camera.position);
       g.traffic.update(0.05, g.city.signals, C.onRoad(g.pos, 1e4), g.camera.position);
-      C.update(0.05, g.camera.position, g.tint, g.pos, null, { night: i > 3000, rain: i > 5000, signals: g.city.signals, cars });
+      C.update(0.05, g.camera.position, g.tint, g.pos, null, { part: i < 1500 ? "morning" : i < 3000 ? "day" : i < 4500 ? "sunset" : "night", rain: i > 5000, signals: g.city.signals, cars });
       for (const k of C.chats) {
         age.set(k, (age.get(k) ?? 0) + 0.05);
         longest = Math.max(longest, age.get(k));
@@ -1867,7 +1867,7 @@ try {
     const t = Object.fromEntries(Object.keys(was).map((k) => [k, C.tally[k] - was[k]]));
     return { people: C.all.length, venues: C.venues.length, been: been.size, ...t, longest: Math.round(longest), hit, wrong: [...new Set(wrong)].slice(0, 6), walked: C.all.filter((c, i) => c.s - from[i] > 20).length };
   });
-  check(minds.venues >= 22 && minds.been >= 12 && minds.arrived >= 30 && minds.walked >= minds.people * 0.9, "the people of the city make their own plans and get about: food, music, shops, games, home", minds);
+  check(minds.venues >= 22 && minds.been >= 10 && minds.arrived >= 30 && minds.walked >= minds.people * 0.9, "the people of the city make their own plans and get about: food, music, shops, games, home", minds);
   check(minds.crossed >= 40 && minds.hit <= 2 && minds.wrong.length === 0, "they cross at the lights and nobody gets stuck, stands in the road or ends up in a wall", minds);
   check(minds.chats >= 8 && minds.ended >= minds.chats - 4 && minds.longest < 40, "people who meet stop to talk, and every talk comes to an end", minds);
   // A talk with Benji ends too: a few lines, goodbye, and they leave him be. And the groups stood talking break up.
@@ -1910,6 +1910,34 @@ try {
   });
   check(byes.said.length === 4 && new Set(byes.said).size === 4 && !byes.offered && byes.again, "a talk with Benji ends: three lines, a goodbye, and they are left alone for a while", byes);
   check(byes.parted > 1 && byes.quiet > 5 && byes.back, "people stood talking say goodbye, wander off, and get together again later", byes);
+  // The regulars on the benches: a talk, a laugh, and then a good quiet while. And two fans dancing outside the show.
+  const regulars = await page.evaluate(() => {
+    const g = window.__GAME__;
+    const D = g.doings;
+    const all = D.scenes.filter((s) => s.folk[0].card.has("laugh"));
+    const out = all.map((s) => {
+      const t = s.folk[0].face;
+      const at = { x: s.x + Math.sin(t) * 4, z: s.z + Math.cos(t) * 4 };
+      let laughs = 0;
+      let quiet = 0;
+      let longest = 0;
+      let was = null;
+      const said = new Set();
+      for (let i = 0; i < 30 * 90; i++) {
+        D.update(1 / 30, g.camera.position.clone().set(at.x, 2, at.z), g.tint, at, 60);
+        const [text] = D.speech.reading();
+        if (text) said.add(text);
+        const pose = s.folk[0].card.pose;
+        if (pose === "laugh" && was !== "laugh") laughs++;
+        was = pose;
+        quiet = pose || s.folk[1].card.pose ? 0 : quiet + 1 / 30;
+        longest = Math.max(longest, quiet);
+      }
+      return { said: said.size, laughs, quiet: Math.round(longest) };
+    });
+    return { out, fans: D.all.filter((f) => f.doing === "fan").length, wrong: D.audit().filter((d) => d.stuck || d.road) };
+  });
+  check(regulars.out.length === 4 && regulars.out.every((r) => r.said >= 5 && r.laughs >= 1 && r.quiet >= 15) && regulars.fans === 2 && regulars.wrong.length === 0, "the regulars on the four benches talk, laugh and then sit quiet, and two fans dance outside the show", regulars);
   // The house on South Mendenhall: a ride drops him out front, and the plaque reads.
   const house = await page.evaluate(() => {
     const g = window.__GAME__;

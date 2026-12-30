@@ -9,6 +9,32 @@ const reaches = [
   [6, 15.8, 42.5, 62.1, 72.3, 88.9, 97.8, 113.6, 133.6, 150.6, 160.3, 200.9, 209.8],
 ];
 
+// Draw the new neighbors behind the regulars. Each entrance has its own aisle
+// and cue in seconds; negative cues put the first pair in place at the start.
+const audience = [
+  { seat: -0.294, start: 0.2, height: 0.63, cell: 0, regular: false, move: "rock" },
+  { seat: 0.089, start: 0.95, height: 0.56, cell: 3, regular: false, move: "swing" },
+  { seat: -0.092, start: 2.7, height: 0.59, cell: 1, regular: false, move: "tap" },
+  { seat: 0.296, start: 4.3, height: 0.61, cell: 2, regular: false, move: "bounce" },
+  { seat: -0.205, start: -2, height: 0.68, cell: 1, regular: true, move: "bounce" },
+  { seat: 0.204, start: -2, height: 0.69, cell: 2, regular: true, move: "swing" },
+  { seat: 0.422, start: 1.9, height: 0.71, cell: 3, regular: true, move: "tap" },
+  { seat: -0.428, start: 3.6, height: 0.7, cell: 0, regular: true, move: "rock" },
+];
+
+// Horizontal position between the shoes at the upper thigh, in source pixels.
+// The lifted-arm poses have different stances from the same fans at rest.
+const seams = {
+  arrivals: [80, 87, 88, 84],
+  fans: [123, 123, 121, 122],
+  cheer: [124, 117, 114, 119],
+};
+
+function smooth(value: number) {
+  const x = Math.max(0, Math.min(1, value));
+  return x * x * (3 - 2 * x);
+}
+
 export function runStage(
   canvas: HTMLCanvasElement,
   audio: HTMLAudioElement,
@@ -20,15 +46,23 @@ export function runStage(
 ) {
   const ctx = canvas.getContext("2d")!;
   const less = window.matchMedia("(prefers-reduced-motion: reduce)");
-  const images = ["room", set ? "gray" : "red", "players", "fans", "cheer", "mouths"].map(
-    (name) => {
-      const image = new Image();
-      image.src = asset(name + ".webp");
-      return image;
-    },
-  );
-  const [room, tiny, band, crowd, raised, face] = images;
+  const images = [
+    "room",
+    set ? "gray" : "red",
+    "players",
+    "fans",
+    "cheer",
+    "mouths",
+    "arrivals",
+  ].map((name) => {
+    const image = new Image();
+    image.src = asset(name + ".webp");
+    return image;
+  });
+  const [room, tiny, band, crowd, raised, face, neighbors] = images;
   const cues = mouths[set];
+  const controls = canvas.parentElement?.querySelector(".tinyy-deck");
+  let controlsTop = 1;
   let lastView: StageView | null = null;
   let frame = 0,
     disposed = false,
@@ -40,6 +74,7 @@ export function runStage(
     dirty = true;
   });
   resize.observe(canvas);
+  if (controls) resize.observe(controls);
   function sprite(
     image: HTMLImageElement,
     cell: number,
@@ -49,21 +84,15 @@ export function runStage(
     skew = 0,
     shape = 0,
   ) {
-    const w = (h * image.width) / image.height;
+    const sw = image.width / 2,
+      sh = image.height / 2;
+    const sx = (cell % 2) * sw,
+      sy = Math.floor(cell / 2) * sh;
+    const w = (h * sw) / sh;
     ctx.save();
     ctx.translate(x, y);
     ctx.transform(1, 0, skew, 1, 0, 0);
-    ctx.drawImage(
-      image,
-      ((cell % 2) * image.width) / 2,
-      (Math.floor(cell / 2) * image.height) / 2,
-      image.width / 2,
-      image.height / 2,
-      -w / 2,
-      -h,
-      w,
-      h,
-    );
+    ctx.drawImage(image, sx, sy, sw, sh, -w / 2, -h, w, h);
     if (image === tiny) {
       // 4 rows per costume, 16 mouth shapes per pose. Each patch already
       // accounts for the head tilt, fingers and the rim of the microphone.
@@ -81,6 +110,61 @@ export function runStage(
         cw * px,
         ch * px,
       );
+    }
+    ctx.restore();
+  }
+  function dance(
+    image: HTMLImageElement,
+    cell: number,
+    x: number,
+    feet: number,
+    height: number,
+    hips: number,
+    lean: number,
+    dip: number,
+    step: number,
+    kick: number,
+  ) {
+    const sw = image.width / 2,
+      sh = image.height / 2;
+    const sx = (cell % 2) * sw,
+      sy = Math.floor(cell / 2) * sh;
+    const split = (
+      image === neighbors ? seams.arrivals : image === raised ? seams.cheer : seams.fans
+    )[cell];
+    const cut = Math.round(sh * 0.68);
+    const legs = 1 - cut / sh;
+    const left = -sw / (2 * sh);
+    const roll = lean * 0.7;
+    ctx.save();
+    ctx.translate(x, feet);
+    ctx.scale(height, height);
+    // All three pieces share one tilted hip line, even as the shoulders
+    // swing over the planted shoe and the other heel comes off the floor.
+    ctx.translate(hips, dip - legs);
+    ctx.save();
+    ctx.transform(1, roll, -lean, 1, 0, 0);
+    ctx.drawImage(image, sx, sy, sw, cut + 1, left, -cut / sh, sw / sh, (cut + 1) / sh);
+    ctx.restore();
+    for (const side of [-1, 1]) {
+      const offset = side === -1 ? 0 : split;
+      const width = side === -1 ? split : sw - split;
+      const lift = Math.max(0, side * step);
+      const heel = 0.058 * lift + roll * side * 0.074;
+      ctx.save();
+      ctx.transform(1, roll, (side * kick * lift - hips) / legs, 1 - (dip + heel) / legs, 0, 0);
+      ctx.drawImage(
+        image,
+        sx + offset,
+        sy + cut,
+        width,
+        sh - cut,
+        left + offset / sh,
+        0,
+        width / sh,
+        legs,
+      );
+      ctx.restore();
     }
     ctx.restore();
   }
@@ -113,6 +197,11 @@ export function runStage(
       );
       canvas.width = Math.round(canvas.clientWidth * scale);
       canvas.height = Math.round(canvas.clientHeight * scale);
+      if (controls && canvas.clientHeight) {
+        controlsTop =
+          (controls.getBoundingClientRect().top - canvas.getBoundingClientRect().top) /
+          canvas.clientHeight;
+      }
       dirty = false;
     }
     lastView = camera.current;
@@ -138,9 +227,10 @@ export function runStage(
     const sway = Math.sin(beat * Math.PI) * motion;
     const energy = motion * level;
     const excited = reaction < 1;
-    // Ease into the first phrase, then trade the spotlight with the ensemble.
+    // Hold the opening wide while the audience gathers.
     const phase = t % 22;
-    const mix = Math.max(0, Math.min(1, (phase - 1.6) / 2.4, (13.6 - phase) / 2.4));
+    const pushIn = t < 22 ? 6.6 : 1.6;
+    const mix = Math.max(0, Math.min(1, (phase - pushIn) / 2.4, (13.6 - phase) / 2.4));
     const close =
       lastView === "Close"
         ? 1
@@ -204,13 +294,72 @@ export function runStage(
       shape,
     );
     const edge = Math.min(width, 1.72);
-    for (const [i, pos] of [-0.39, -0.235, 0.235, 0.39].entries()) {
-      const up = excited || (active && (high || (Math.floor(beat / 3) + i) % 5 === 0));
-      const height = Math.min(0.7, width * 0.51);
-      const bob = motion * Math.sin(beat * Math.PI * 2 + i * 1.8) * (up ? 0.017 : 0.008);
-      const feet = (i === 1 || i === 2 ? (width > 1.27 ? 0.745 : 0.814) : 0.72) + height;
-      if (h > size) pool(pos * edge, feet, 0.105, 0.023, "#030013f0");
-      sprite(up ? raised : crowd, i, pos * edge, feet, height - bob, sway * 0.028);
+    const bottom = 1 + 0.66 * (h / size - 1);
+    // Leave headroom above the controls on short windows, while keeping
+    // the middle aisle clear for Tinyy's feet in portrait.
+    const deck = bottom - ((1 - controlsTop) * h) / size;
+    const fanScale = Math.min(0.9, width * 0.64);
+    // Interpolate the recording's 8 Hz level track so movement never snaps
+    // between samples. A high note or a cheer brings both rows up together.
+    const next = Number.parseInt(levels[set][sample + 1] || "0", 16) / 15;
+    const intensity = level + (next - level) * (t * 8 - sample);
+    const peak = reaches[set].reduce(
+      (k, cue) => Math.max(k, smooth((1.35 - Math.abs(t - cue)) / 0.42)),
+      0,
+    );
+    const cheerLift = smooth(reaction * 7) * smooth((1 - reaction) * 5);
+    const accent = Math.max(peak, cheerLift);
+    for (const { seat, start, height, cell, regular, move } of audience) {
+      // The audio clock is authoritative even after skipping, pausing or replaying.
+      const elapsed = t - start;
+      if (elapsed < 0) continue;
+      const remaining = motion * Math.max(0, 1 - elapsed / 1.85);
+      const walk = smooth(remaining);
+      const stride = Math.sin(elapsed * 6.5) * Math.min(1, remaining * 6);
+      const row = Math.abs(seat) < 0.1 ? 0.81 : regular ? 0.745 : 0.683;
+      const top = Math.min(row, Math.max(0.655, deck - height * fanScale * 0.255));
+      const tall = height * fanScale * (1 + 0.17 * walk);
+      // Reserve enough room for the outer pair's raised hands, including
+      // the slight zoom in the wide shot and the sway at the top of a step.
+      const aisle = edge * (Math.abs(seat) + 0.045 * walk + 0.009 * stride);
+      const x = Math.sign(seat) * Math.min(aisle, width * 0.48 - tall * 0.255);
+      const feet = top + (bottom - top) * walk + tall;
+      if (h > size) pool(x, feet - tall * 0.02, tall * 0.24, 0.023, "#030013f0");
+      if (!motion || audio.ended) {
+        sprite(regular ? crowd : neighbors, cell, x, feet, tall);
+        continue;
+      }
+      const wave = beat - seat * 0.8;
+      // One regular at a time raises their hands on a twelve-count cycle.
+      // Dip through the change of pose instead of switching on syllables.
+      const call = smooth((1.6 - Math.abs(((wave + 12 + cell * 3) % 12) - 6)) / 0.5);
+      const lift = regular ? Math.max(accent, call) * smooth((elapsed - 1.85) / 0.35) : 0;
+      const up = lift >= 0.5;
+      // Finish the entrance stride before mixing into a two-step. Swing and
+      // rock lead with the shoulders; the other pair play the off-beats.
+      const groove = smooth((elapsed - 1.42) / 0.6) * (0.55 + 0.37 * intensity + 0.4 * accent);
+      const phase = Math.PI * wave;
+      const pulse = Math.sin(phase * 2);
+      const side = Math.sin(phase * (move === "tap" ? 2 : 1));
+      const hips = -side * (move === "swing" ? 0.045 : 0.024) * groove;
+      const lean = (move === "rock" ? 0.12 : 0.084) * groove * Math.sin(phase + 0.82);
+      const dip =
+        groove * (move === "bounce" ? 0.043 * pulse : 0.023 * pulse) +
+        0.14 * lift * (1 - lift) -
+        0.017 * Math.abs(stride);
+      const step = stride + groove * side * Math.abs(side);
+      dance(
+        regular ? (up ? raised : crowd) : neighbors,
+        cell,
+        x,
+        feet,
+        tall,
+        hips,
+        lean,
+        dip,
+        step,
+        move === "tap" ? 0.044 : 0.023,
+      );
     }
     if (excited) {
       ctx.textAlign = "center";

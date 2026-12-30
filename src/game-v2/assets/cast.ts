@@ -288,6 +288,29 @@ export const VENDORS = {
   catch: crew("catch", 1.74),
 };
 
+/** Two of Tinyy's fans, who turn up outside her show. `sides`: the drawings from the side match the ones from in front. */
+const fan = (id: string, height: number, sides = true): { art: CardArt; height: number } => {
+  const f = (n: string) => `/game-v2/characters/fans/${id}-${n}.webp`;
+  return { art: { front: f("front"), back: f("back"), ...(sides ? { left: f("left"), right: f("right") } : {}), walk: { front: [f("walk"), `flip:${f("walk")}`] } }, height };
+};
+export const FANS = { lavender: fan("lavender", 1.7, false), yellow: fan("yellow", 1.68) };
+
+/**
+ * Regulars who are always on the same bench, drawn sat down: listening, talking with a hand out,
+ * and laughing, from in front and from behind. The first of each two sits on the left as you face them.
+ */
+const sitter = (id: string): { art: CardArt; height: number } => {
+  const f = (n: string) => `/game-v2/characters/bench/${id}-${n}.webp`;
+  const pose = (n: string) => ({ front: f(`${n}-front`), back: f(`${n}-back`) });
+  return { art: { front: f("listen-front"), back: f("listen-back"), poses: { talk: pose("talk"), laugh: pose("laugh") } }, height: 1.42 };
+};
+export const BENCHED = {
+  river: [sitter("male-letterman"), sitter("female-braids")],
+  court: [sitter("male-tank"), sitter("male-cap")],
+  beale: [sitter("female-floral"), sitter("male-hat")],
+  food: [sitter("female-puff"), sitter("female-beanie")],
+} as const;
+
 export const PEDS = [
   ped("male-01", 1.78),
   ped("female-01", 1.72),

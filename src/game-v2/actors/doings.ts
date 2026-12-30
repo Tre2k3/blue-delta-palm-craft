@@ -1,12 +1,14 @@
 import * as THREE from "three";
-import { EVERYONE, NEIGHBOURS, PEDS, RESIDENTS, SITTERS } from "../assets/cast";
+import { BENCHED, EVERYONE, FANS, NEIGHBOURS, PEDS, RESIDENTS, SITTERS } from "../assets/cast";
 import type { Solid } from "../core/types";
 import { rng, wrapAngle } from "../core/util";
 import { FIT_CITY, bikeMesh, deckMesh, rideLift } from "../play/rides";
 import { skateHeight, skateLayout } from "../world/lost";
-import { COURT, FUN, GARDEN, HOME, HQ, HYDE, LANDMARKS, PARK, PLAZA, RIVER_Z, SHELL, SKATE_PLAZA, inRoad, slab, type Rect } from "../world/map";
+import { COURT, FUN, GARDEN, HOME, HQ, HYDE, LANDMARKS, NEW_DAISY, PARK, PLAZA, RIVER_Z, SHELL, SKATE_PLAZA, TRUCKS, inRoad, slab, type Rect } from "../world/map";
+import { benchTalk } from "../play/smalltalk";
 import { Card } from "./card";
 import { stepClear, type Moving, type Talker } from "./crowd";
+import { Speech } from "./speech";
 
 /**
  * People in the middle of something: out on a bike, running, walking the dog, throwing a ball,
@@ -174,11 +176,18 @@ export class Doings {
   private time = 0;
   private rand = rng(901);
 
+  /** The time of day, for what they have to say about it. */
+  when: "day" | "sunset" | "night" = "day";
+  /** Their words, over the ones close enough to him to be overheard. */
+  readonly speech = new Speech(2);
+  private ear = { x: 0, z: 0 };
+
   constructor(
     private parent: THREE.Object3D,
     private solids: Solid[],
     few: boolean,
   ) {
+    parent.add(this.speech.group);
     const riders = [...SITTERS, ...NEIGHBOURS];
     const colors = [0xe0402a, 0x1f7ad0, 0xf2b21c, 0x8a35c8, 0x18a058, 0xe86a1a, 0x12a5b8, 0xd8d8dc, 0x2a2a30, 0xd23a8a];
     // Bikes: in the gutter lane of the busy blocks, and round the lake at Shelby Farms.
@@ -268,6 +277,12 @@ export class Doings {
     this.seated(LANDMARKS.tomLee.x + 51, LANDMARKS.tomLee.z + 5, 0.4, c, d);
     this.seated(GARDEN.cx - 16, GARDEN.minZ + 24, -0.3, b, SITTERS[6]!);
     if (!few) this.seated(SHELL.cx - 20, SHELL.stageZ - 30, 0.5, e, SITTERS[0]!);
+    // The regulars on their benches.
+    this.benched("river", PLAZA.maxX - 44, -158, Math.PI);
+    this.benched("court", COURT.cx - 4, COURT.cz + COURT.halfL + 4.4, 0);
+    this.benched("beale", -50.5, 158, -Math.PI / 2);
+    this.benched("food", TRUCKS.x + 6, TRUCKS.z - 14, Math.PI);
+    this.outside(NEW_DAISY.x - 2.2, NEW_DAISY.z + 4.6);
     // Street shows, and whoever is passing.
     this.show(LANDMARKS.tomLee.x - 16, LANDMARKS.tomLee.z + 2, 0, R.guitarPatch, [R.sundress, SITTERS[2]!, R.camo, R.bomber, d, R.cornrows, SITTERS[5]!, R.greenDress, a].slice(0, few ? 5 : 9), 0);
     this.show(PLAZA.minX + 14, -156, 0, R.flannel, [SITTERS[7]!, R.puffer, b, R.floral, SITTERS[0]!, R.student, f, R.lavender, R.uncle].slice(0, few ? 5 : 9), 34);
@@ -667,6 +682,90 @@ export class Doings {
     this.add(p.x, p.z, folk, (s) => this.conversation(s, folk, 0));
   }
 
+  /** Tinyy's two biggest fans, dancing on the sidewalk to what comes through the doors. */
+  private outside(x: number, z: number) {
+    const p = this.clear(x, z, 0.9);
+    const folk = [this.person(FANS.lavender, "fan", p.x, p.z - 0.6, -Math.PI / 2 + 0.5), this.person(FANS.yellow, "fan", p.x, p.z + 0.6, -Math.PI / 2 - 0.5)];
+    this.add(p.x, p.z, folk, () => (_dt, t) => {
+      folk.forEach((f, i) => {
+        f.card.groove = f.hail > 0 ? -1 : t + i * 0.32;
+        f.card.lift = f.hail > 0 ? 0 : Math.max(0, Math.sin((t + i * 0.32) * Math.PI * 1.58)) ** 3 * 0.09;
+        // Round to the doors and back, on the phrase.
+        const to = -Math.PI / 2 + (Math.floor((t + i * 2.5) / 5) % 3 === 0 ? Math.PI : i ? -0.5 : 0.5);
+        f.face = turnTo(f.face, to, _dt);
+      });
+    });
+  }
+
+  /** Two regulars sat on a bench, a talk with a laugh at the end of it, then a while just watching. `turn`: the way they look. */
+  private benched(at: keyof typeof BENCHED, x: number, z: number, turn: number) {
+    const p = this.clear(x, z, 1.25);
+    const c = Math.cos(turn);
+    const n = Math.sin(turn);
+    // Along the bench, and out from the back of it.
+    const spot = (along: number, out: number) => ({ x: p.x + c * along + n * out, z: p.z - n * along + c * out });
+    const folk = BENCHED[at].map((l, i) => {
+      const q = spot(i ? 0.47 : -0.47, 0.3);
+      const f = this.person(l, "sat", q.x, q.z, turn);
+      f.fixed = true;
+      return f;
+    });
+    const seat = new THREE.Group();
+    const wood = std(0x8a5a34, 0.75);
+    const iron = std(0x17171a, 0.5, 0.45);
+    const put = (w: number, h: number, d: number, px: number, py: number, pz: number, m: THREE.Material) => {
+      const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
+      o.position.set(px, py, pz);
+      o.castShadow = o.receiveShadow = true;
+      seat.add(o);
+    };
+    for (let i = 0; i < 4; i++) put(2.3, 0.045, 0.1, 0, 0.44, -0.2 + i * 0.125, wood);
+    for (let i = 0; i < 3; i++) put(2.3, 0.1, 0.04, 0, 0.6 + i * 0.14, -0.28 - i * 0.02, wood);
+    for (const s of [-1.05, 1.05]) {
+      put(0.06, 0.44, 0.06, s, 0.22, 0.16, iron);
+      put(0.06, 0.94, 0.06, s, 0.47, -0.31, iron);
+      put(0.06, 0.05, 0.5, s, 0.64, -0.06, iron);
+    }
+    seat.rotation.y = turn;
+    const w = Math.abs(c) * 1.15 + Math.abs(n) * 0.36;
+    const d = Math.abs(n) * 1.15 + Math.abs(c) * 0.36;
+    const back = spot(0, -0.1);
+    this.solids.push({ minX: back.x - w, maxX: back.x + w, minZ: back.z - d, maxZ: back.z + d });
+    let turns = Math.floor(this.rand() * 2);
+    let lines = benchTalk(at, this.when, turns);
+    let line = -1;
+    let left = 2 + this.rand() * 6;
+    this.add(p.x, p.z, folk, (s) => {
+      s.group.add(seat);
+      return (dt, _t, held) => {
+        after.push(() => seat.position.set(p.x, folk[0]!.card.group.position.y, p.z));
+        if (!held) left -= dt;
+        if (left < 0) {
+          line++;
+          if (line < lines.length) left = 1.6 + lines[line]!.length * 0.045;
+          else if (line === lines.length) left = 3;
+          else {
+            // Said all they had to say. A good quiet while, then something else.
+            line = -1;
+            left = 24 + this.rand() * 18;
+            lines = benchTalk(at, this.when, ++turns);
+          }
+        }
+        const text = held ? undefined : lines[line];
+        folk.forEach((f, i) => {
+          const mine = !!text && line % 2 === i;
+          f.card.pose = f.hail > 0 ? "talk" : line === lines.length ? "laugh" : mine ? "talk" : null;
+          f.card.lift = f.card.pose === "laugh" ? Math.abs(Math.sin(left * 9)) * 0.02 : 0;
+        });
+        if (text && Math.hypot(p.x - this.ear.x, p.z - this.ear.z) < 14)
+          after.push(() => {
+            const g = folk[line % 2]!.card.group.position;
+            this.speech.show(text, g.x, g.y + 1.5, g.z);
+          });
+      };
+    });
+  }
+
   /** A little round table, two cold drinks and two people on stools. */
   private seated(x: number, z: number, turn: number, one: Look, two: Look) {
     const p = this.clear(x, z, 1.9);
@@ -977,6 +1076,9 @@ export class Doings {
 
   update(dt: number, camera: THREE.Vector3, tint: THREE.Color, player: { x: number; z: number }, reach: number, car: Moving | null = null) {
     this.time += dt;
+    this.ear.x = player.x;
+    this.ear.z = player.z;
+    this.speech.begin();
     for (const s of this.scenes) {
       // Off stage they are left where they are, bar the ones going somewhere, who keep going.
       const near = Math.abs(s.x - camera.x) + Math.abs(s.z - camera.z) < reach;
@@ -1010,6 +1112,7 @@ export class Doings {
       }
       if (near) for (const put of after) put();
     }
+    this.speech.end();
   }
 
   /** Where everybody is, for the tests: what they are doing and whether they are stood inside something. */

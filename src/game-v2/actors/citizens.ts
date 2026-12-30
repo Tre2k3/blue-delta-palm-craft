@@ -24,6 +24,35 @@ const NEEDS: Need[] = ["hunger", "fun", "social", "rest", "style"];
 /** How fast each need comes back, a second. */
 const RATE: Record<Need, number> = { hunger: 1 / 420, fun: 1 / 300, social: 1 / 200, rest: 1 / 480, style: 1 / 620 };
 
+export type Part = "morning" | "day" | "sunset" | "night";
+/** When a place is at its best. What is not here is good whenever. */
+const BEST: Record<string, Partial<Record<Part, number>>> = {
+  gibsons: { morning: 2.2, night: 0.7 },
+  river: { morning: 1.4, sunset: 1.7 },
+  tomlee: { morning: 1.9, day: 1.2, sunset: 1.3, night: 0.3 },
+  park: { morning: 1.4, day: 1.4, night: 0.3 },
+  trucks: { morning: 0.5, day: 1.6, sunset: 1.2 },
+  hq: { morning: 0.7, day: 1.5, night: 0.5 },
+  superd: { morning: 1.3, day: 1.2, night: 0.5 },
+  museum: { morning: 1.3, day: 1.4, night: 0.2 },
+  stax: { day: 1.4, night: 0.5 },
+  sun: { day: 1.4, night: 0.6 },
+  peabody: { day: 1.4, sunset: 1.4 },
+  courts: { morning: 1.4, day: 1.2, night: 0.4 },
+  court: { day: 1, sunset: 1.6 },
+  cornhole: { day: 1.2, sunset: 1.4, night: 0.4 },
+  ballpark: { sunset: 1.4 },
+  race: { morning: 0.5, sunset: 1.2, night: 1.4 },
+  cypher: { morning: 0.5, sunset: 1.3, night: 1.4 },
+  stage: { morning: 0.2, day: 0.6, sunset: 1.4, night: 1.7 },
+  daisy: { morning: 0.1, day: 0.4, sunset: 1.3, night: 1.8 },
+  memphian: { morning: 0.1, day: 0.4, sunset: 1.2, night: 1.7 },
+  rink: { morning: 0.3, day: 0.8, night: 1.6 },
+  bowl: { morning: 0.5, night: 1.3 },
+  fun: { morning: 0.5, day: 1.1, night: 1.2 },
+};
+const EVERY: Record<Part, string> = { morning: "every morning", day: "every afternoon", sunset: "every evening", night: "every night" };
+
 type P = { x: number; z: number };
 type Venue = {
   id: string;
@@ -36,8 +65,6 @@ type Venue = {
   /** What being there does for you. */
   gives: Partial<Record<Need, number>>;
   act: "watch" | "eat" | "dance" | "cheer" | "inside";
-  /** Best after dark, best by day, or whenever. */
-  when?: "night" | "day";
   stay: [number, number];
   /** What someone there says about it, and someone on the way. */
   here: string;
@@ -57,6 +84,8 @@ export type Citizen = {
   /** Metres walked, all told. */
   s: number;
   home: P;
+  /** Their day: where they like to be in the morning, the afternoon, at sunset and at night. */
+  routine: Record<Part, Venue>;
   need: Record<Need, number>;
   /** How much each thing matters to them. */
   likes: Record<Need, number>;
@@ -95,7 +124,7 @@ export type Citizen = {
 };
 type Chat = { a: Citizen; b: Citizen; lines: Line[]; at: number; left: number; join: Venue | null; was: [Citizen["mode"], Citizen["mode"]] };
 /** What the street is like at the moment. */
-export type Town = { night: boolean; rain: boolean; signals: SignalState; cars: { x: number; z: number; heading: number; speed: number }[] };
+export type Town = { part: Part; rain: boolean; signals: SignalState; cars: { x: number; z: number; heading: number; speed: number }[] };
 
 const SIDE = ROAD_HALF + 1.9;
 const CELL = 12;
@@ -117,11 +146,16 @@ export class Citizens {
   private time = 0;
   private lit = { ns: 0, ew: 0 };
   private hushed = 0;
-  private town: Town = { night: false, rain: false, signals: { ns: "green", ew: "red" }, cars: [] };
+  private town: Town = { part: "day", rain: false, signals: { ns: "green", ew: "red" }, cars: [] };
 
-  constructor(count: number, solids: Solid[], private reach: number) {
+  constructor(private count: number, private solids: Solid[], private reach: number) {
     this.group.add(this.speech.group);
-    for (const s of solids)
+  }
+
+  /** Everything in the city is in its place: learn the way about and start the day. */
+  settle(part: Part) {
+    this.town.part = part;
+    for (const s of this.solids)
       for (let i = Math.floor((s.minX - 1) / CELL); i <= Math.floor((s.maxX + 1) / CELL); i++)
         for (let j = Math.floor((s.minZ - 1) / CELL); j <= Math.floor((s.maxZ + 1) / CELL); j++) {
           const k = i * 4096 + j;
@@ -131,7 +165,7 @@ export class Citizens {
         }
     this.streets();
     this.places();
-    this.people(count);
+    this.people(this.count);
   }
 
   // ---------------------------------------------------------------- the way about
@@ -286,7 +320,7 @@ export class Citizens {
       const p = POIS.find((q) => q.id === id)!;
       return p.arrive ?? p;
     };
-    const add = (id: string, name: string, at: P, look: P, act: Venue["act"], gives: Venue["gives"], stay: [number, number], why: string, here: string, room = 6, when?: Venue["when"]) => {
+    const add = (id: string, name: string, at: P, look: P, act: Venue["act"], gives: Venue["gives"], stay: [number, number], why: string, here: string, room = 6) => {
       const c = { x: at.x, z: at.z };
       // Somewhere to stand, as near as there is.
       for (let d = 0, k = 0; !this.free(c.x, c.z, 0.45) && d < 9; k++) {
@@ -311,7 +345,7 @@ export class Citizens {
             const p = { x: c.x + Math.cos(a) * r, z: c.z + Math.sin(a) * r, by: null };
             if (p.z > RIVER_Z + 1 && !inRoad(p.x, p.z, 0.6) && this.free(p.x, p.z, 0.45) && this.open(c, p, 0.35) && slots.every((q) => Math.hypot(q.x - p.x, q.z - p.z) > 1.25)) slots.push(p);
           }
-        if (slots.length) this.venues.push({ id, name, ...c, fx: look.x, fz: look.z, gives, act, when, stay, here, why, gate: n.i, path, slots, room: slots.length });
+        if (slots.length) this.venues.push({ id, name, ...c, fx: look.x, fz: look.z, gives, act, stay, here, why, gate: n.i, path, slots, room: slots.length });
         return;
       }
     };
@@ -319,19 +353,19 @@ export class Citizens {
     add("trucks", "the food trucks", { x: TRUCKS.x + 4, z: TRUCKS.z - 9 }, TRUCKS, "eat", { hunger: 1, social: 0.2 }, [22, 40], "I ain't ate since this morning. Going to the food trucks.", "Had to get me a plate. Best lunch in Memphis is right here.", 8);
     add("court", "the 901 Court", { x: COURT.cx + 13, z: COURT.cz + 2 }, { x: COURT.cx, z: COURT.cz }, "cheer", { fun: 0.8, social: 0.3 }, [20, 45], "Going to watch them hoop at the 901.", "Somebody always cooking on this court. I had to see it.", 6);
     add("hq", "the boutique", { x: HQ.doorX, z: HQ.frontZ + 1.4 }, HQ as unknown as P, "inside", { style: 1 }, [18, 34], "Going to see what K Blanco got on the racks.", "", 5);
-    add("stage", "Handy Park", { x: BEALE_STAGE.x, z: BEALE_STAGE.z - 18 }, BEALE_STAGE, "dance", { fun: 0.9, social: 0.4 }, [26, 55], "Headed to Handy Park. The band is on.", "I came for the band. My feet did the rest.", 7, "night");
+    add("stage", "Handy Park", { x: BEALE_STAGE.x, z: BEALE_STAGE.z - 18 }, BEALE_STAGE, "dance", { fun: 0.9, social: 0.4 }, [26, 55], "Headed to Handy Park. The band is on.", "I came for the band. My feet did the rest.", 7);
     add("cypher", "the cypher", { x: CYPHER.x + 1, z: CYPHER.z + 6 }, CYPHER, "cheer", { fun: 0.9 }, [18, 36], "Going to catch them jookers in Handy Park.", "You ever see somebody float like that? I can't leave.", 5);
-    add("daisy", "Tinyy's show", { x: NEW_DAISY.x - 1.3, z: NEW_DAISY.z - 3.4 }, NEW_DAISY, "inside", { fun: 1.1 }, [30, 55], "Going to see Tinyy at the New Daisy. Don't make me late.", "", 6, "night");
-    add("memphian", "the Memphian", door(MEMPHIAN, 2.6, 2), MEMPHIAN, "inside", { fun: 0.7, rest: 0.6 }, [28, 50], "Got a seat waiting at the Memphian. Blues tonight.", "", 5, "night");
+    add("daisy", "Tinyy's show", { x: NEW_DAISY.x - 1.3, z: NEW_DAISY.z - 3.4 }, NEW_DAISY, "inside", { fun: 1.1 }, [30, 55], "Going to see Tinyy at the New Daisy. Don't make me late.", "", 6);
+    add("memphian", "the Memphian", door(MEMPHIAN, 2.6, 2), MEMPHIAN, "inside", { fun: 0.7, rest: 0.6 }, [28, 50], "Got a seat waiting at the Memphian. Blues tonight.", "", 5);
     add("bowl", "901 Bowl", { x: BOWL.doorX, z: BOWL.frontZ + 1.6 }, BOWL as unknown as P, "inside", { fun: 0.9, social: 0.4 }, [26, 48], "Got a lane at 901 Bowl. I'm feeling a strike.", "", 6);
     add("fun", "the Fun House", { x: FUN.doorX, z: FUN.frontZ - 1.6 }, FUN as unknown as P, "inside", { fun: 1 }, [26, 50], "Headed to the Fun House. Them tickets add up.", "", 8);
-    add("park", "the park", { x: PARK.cx - 6, z: PARK.cz + 3 }, { x: PARK.cx, z: PARK.cz }, "watch", { rest: 1, social: 0.4 }, [26, 50], "Going to sit in the park a minute. I need some air.", "Just needed a minute in the shade.", 8, "day");
+    add("park", "the park", { x: PARK.cx - 6, z: PARK.cz + 3 }, { x: PARK.cx, z: PARK.cz }, "watch", { rest: 1, social: 0.4 }, [26, 50], "Going to sit in the park a minute. I need some air.", "Just needed a minute in the shade.", 8);
     add("river", "the river", { x: 4, z: -192 }, { x: 4, z: -300 }, "watch", { rest: 1 }, [22, 44], "Going down to look at the river. Clears my head.", "Ain't nothing like watching this river go by.", 8);
     add("race", "the car meet", door(RACE_MEET, 6, 3), RACE_MEET, "watch", { fun: 0.6, style: 0.3 }, [16, 32], "Going to see what they brought to the car meet.", "Look at the paint on that one. That's money.", 5);
-    add("tomlee", "Tom Lee Park", poi("tomlee"), { x: LANDMARKS.tomLee.x, z: RIVER_Z }, "watch", { rest: 0.9, fun: 0.2 }, [22, 40], "Headed to Tom Lee Park to stretch my legs.", "I come here to think. Best view in the city.", 6, "day");
-    add("museum", "the Civil Rights Museum", poi("museum"), { x: LANDMARKS.lorraine.x, z: LANDMARKS.lorraine.z }, "watch", { rest: 0.7 }, [18, 32], "Going by the Lorraine. I like to stop and remember.", "I bring everybody here who comes to visit.", 5, "day");
+    add("tomlee", "Tom Lee Park", poi("tomlee"), { x: LANDMARKS.tomLee.x, z: RIVER_Z }, "watch", { rest: 0.9, fun: 0.2 }, [22, 40], "Headed to Tom Lee Park to stretch my legs.", "I come here to think. Best view in the city.", 6);
+    add("museum", "the Civil Rights Museum", poi("museum"), { x: LANDMARKS.lorraine.x, z: LANDMARKS.lorraine.z }, "watch", { rest: 0.7 }, [18, 32], "Going by the Lorraine. I like to stop and remember.", "I bring everybody here who comes to visit.", 5);
     add("ballpark", "the ballpark", poi("ballpark"), LANDMARKS.ballpark, "cheer", { fun: 0.6, hunger: 0.4 }, [16, 30], "Going by the ballpark. A hot dog is calling me.", "Smell that? That's a ballpark hot dog.", 5);
-    add("rink", "the Crystal Palace", { x: RINK.doorX, z: RINK.frontZ - 1.6 }, RINK as unknown as P, "inside", { fun: 1, social: 0.4 }, [28, 50], "It's skate night at the Crystal Palace.", "", 8, "night");
+    add("rink", "the Crystal Palace", { x: RINK.doorX, z: RINK.frontZ - 1.6 }, RINK as unknown as P, "inside", { fun: 1, social: 0.4 }, [28, 50], "It's skate night at the Crystal Palace.", "", 8);
     for (const [id, name, why, here, act, gives] of [
       ["sun", "Sun Studio", "Going past Sun Studio. Everybody need to see it once.", "Elvis, Johnny Cash, B.B. All in that one little room.", "watch", { rest: 0.4, fun: 0.4 }],
       ["stax", "Stax", "Headed to Stax. That's the real soul museum.", "Soulsville. That sound came from right here.", "watch", { fun: 0.6 }],
@@ -364,7 +398,7 @@ export class Citizens {
       const some = () => Object.fromEntries(NEEDS.map((n) => [n, r()])) as Record<Need, number>;
       const likes = some();
       for (const n of NEEDS) likes[n] = 0.55 + likes[n] * 0.9;
-      const c: Citizen = { id: i, card, name: nameOf(`w${i}`, card.face.includes("female")), x: p.x, z: p.z, s: 0, home: { ...p }, need: some(), likes, pace: 1.15 + r() * 0.5, lane: 0.3 + r() * 0.75, mode: "stay", goal: null, slot: null, route: [], prev: { ...p }, node, left: 0, since: 0, rethink: false, last: null, news: null, met: 0, hail: 0, hop: 0, dodging: 0, held: 0, checkT: 0, check: { ...p }, ghost: 0, chatted: -r() * 60, greeted: -99, bark: null, with: null, prop: null, side: 1, bag: 0 };
+      const c: Citizen = { id: i, card, name: nameOf(`w${i}`, card.face.includes("female")), x: p.x, z: p.z, s: 0, home: { ...p }, routine: this.routine(p), need: some(), likes, pace: 1.15 + r() * 0.5, lane: 0.3 + r() * 0.75, mode: "stay", goal: null, slot: null, route: [], prev: { ...p }, node, left: 0, since: 0, rethink: false, last: null, news: null, met: 0, hail: 0, hop: 0, dodging: 0, held: 0, checkT: 0, check: { ...p }, ghost: 0, chatted: -r() * 60, greeted: -99, bark: null, with: null, prop: null, side: 1, bag: 0 };
       this.all.push(c);
       this.decide(c);
       // The day is already under way: they are somewhere along the road, or there.
@@ -386,13 +420,32 @@ export class Citizens {
     }
   }
 
+  /** A day of their own, out of the places that are good at each hour and not too far from home. */
+  private routine(home: P) {
+    const pick = (part: Part) => {
+      let best = this.venues[0]!;
+      let most = -9;
+      for (const v of this.venues) {
+        const w = (BEST[v.id]?.[part] ?? 1) + this.rand() * 1.1 - (Math.abs(v.x - home.x) + Math.abs(v.z - home.z)) / 260;
+        if (w > most) {
+          most = w;
+          best = v;
+        }
+      }
+      return best;
+    };
+    return { morning: pick("morning"), day: pick("day"), sunset: pick("sunset"), night: pick("night") };
+  }
+
   /** What would do them the most good, given everything. */
   private worth(c: Citizen, v: Venue) {
     if (v === c.last || !v.slots.some((s) => !s.by)) return -1;
-    const { night, rain } = this.town;
+    const { part, rain } = this.town;
     let good = 0;
     for (const n of NEEDS) good += (v.gives[n] ?? 0) * c.need[n] ** 1.5 * c.likes[n];
-    if (v.when) good *= (v.when === "night") === night ? 1.35 : 0.4;
+    good *= BEST[v.id]?.[part] ?? 1;
+    // A habit is a habit.
+    if (c.routine[part] === v) good += 0.45;
     if (rain) good *= v.act === "inside" ? 2.2 : 0.35;
     if (c.news && this.time - c.news.at < 90 && c.news.where === v.name) good += 0.5;
     const from = c.x;
@@ -549,7 +602,8 @@ export class Citizens {
   about(c: Citizen) {
     const v = c.goal;
     const there = c.last === v && v && c.mode !== "go";
-    const plan = !v ? "Just out walking. Got nowhere to be and all day to get there." : there ? v.here || v.why : v.why;
+    const usual = !!v && c.routine[this.town.part] === v;
+    const plan = usual && c.met > 1 ? `You know me. I'm at ${v.name} ${EVERY[this.town.part]}.` : !v ? "Just out walking. Got nowhere to be and all day to get there." : there ? v.here || v.why : v.why;
     const news = c.news && this.time - c.news.at < 300 ? `You hear it over by ${c.news.where}? It was live.` : "";
     const bye = there ? "Alright, I'm going to get back to it. Be easy, Benji." : v ? `Alright, let me get to ${v.name}. See you around, Benji.` : "Alright, let me finish my walk. Be easy, Benji.";
     return { plan, news, bye, met: c.met };
@@ -593,7 +647,7 @@ export class Citizens {
     this.time += dt;
     for (const axis of ["ns", "ew"] as const) this.lit[axis] = town.signals[axis] === "red" ? this.lit[axis] + dt : 0;
     // The weather turning, or the evening coming on, changes everybody's plans.
-    const turned = town.rain !== this.town.rain || town.night !== this.town.night;
+    const turned = town.rain !== this.town.rain || town.part !== this.town.part;
     this.town = town;
     if (turned) for (const c of this.all) if (c.mode !== "inside" && this.rand() < 0.75) c.rethink = true;
     this.hushed -= dt;
