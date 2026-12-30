@@ -1,8 +1,9 @@
 import * as THREE from "three";
 import { rng } from "../core/util";
-import { paintMat, tex } from "../gfx/tex";
+import { brickTex, paintMat, tex } from "../gfx/tex";
 import { lotSurface } from "./buildings";
 import { Frame, MAT, bush, emissiveMat, neon, poolMat, std, storefront, tiledBox, tree, type BuildCtx } from "./kit";
+import { BADGE, bigStarSign, cartGeo, seesselsBadge } from "./groceries";
 import { dressDeck, towerFront } from "./ascend";
 import { DECKS, CURB, SITES, TOWER_YARD, siteFrame, type Rect, type Site } from "./map";
 
@@ -607,23 +608,33 @@ export function seessels(ctx: BuildCtx, L: Rect) {
   f.add(tiledBox(68, h, z1 - z0, 3.8), MAT.brick("#9a5a40", 4), 0, Y0 + h / 2, (z0 + z1) / 2);
   f.box(68.4, 0.5, z1 - z0 + 0.4, 0, Y0 + h + 0.05, (z0 + z1) / 2, MAT.darkConcrete());
   f.wall(48, 3.4, 0, Y0 + 1.7, z1 + 0.06, storefront(ctx, 0, "#7a1f1f"), ctx.solid, 0, 5, 1);
-  // The burgundy canopy, to go with the lettering, along the front, and the white fascia raised over the middle.
-  const wine = std(0x6e1a30, 0.6);
-  f.box(66, 0.5, 3.6, 0, Y0 + 4, z1 + 1.8, wine);
-  f.box(65, 0.06, 3.2, 0, Y0 + 3.72, z1 + 1.8, emissiveMat(ctx, 0xfff0d0, 0.3, 2.2));
+  // The canopy along the front in the badge's own raspberry and green, and the badge itself up on a
+  // white gable over the doors, with what it says round the rim either side.
+  const rasp = std(0xb52f57, 0.6);
+  const green = std(0x3a8a7a, 0.6);
+  const cream = std(0xf6efe8, 0.7);
+  f.box(66, 0.5, 3.6, 0, Y0 + 4, z1 + 1.8, rasp);
+  f.box(66.1, 0.12, 3.7, 0, Y0 + 3.7, z1 + 1.8, green);
+  f.box(65, 0.06, 3.2, 0, Y0 + 3.6, z1 + 1.8, emissiveMat(ctx, 0xfff0d0, 0.3, 2.2));
   for (let x = -32; x <= 32; x += 8) {
-    f.box(0.32, 3.9, 0.32, x, Y0 + 1.95, z1 + 3.4, wine);
+    f.box(0.32, 3.9, 0.32, x, Y0 + 1.95, z1 + 3.4, rasp);
     f.solid(x - 0.2, x + 0.2, z1 + 3.2, z1 + 3.6);
   }
-  f.box(30, 4.4, 0.6, 0, Y0 + 7.4, z1 + 0.3, std(0xf1ece0, 0.7));
-  const name = lit(ctx, letters((g, w, H) => {
-    g.textAlign = "center";
-    g.textBaseline = "middle";
-    fit(g, "Seessel's", w - 80, 230, `400 %px ${SCRIPT}`);
-    g.fillStyle = "#7d1a34";
-    g.fillText("Seessel's", w / 2, H / 2 + 10);
-  }, 1024, 300), 0.95, 1.45, true);
-  f.wall(27, 4, 0, Y0 + 7.4, z1 + 0.62, name, ctx.flat);
+  f.box(56, 2.5, 0.5, 0, Y0 + 6.2, z1 + 0.25, cream);
+  f.box(56.2, 0.2, 0.6, 0, Y0 + 7.5, z1 + 0.28, green);
+  f.box(13, 8, 0.9, 0, Y0 + 8.2, z1 + 0.45, cream);
+  f.box(13.4, 0.3, 1.1, 0, Y0 + 12.3, z1 + 0.5, green);
+  f.wall(BADGE * 7.3, 7.3, 0, Y0 + 8.3, z1 + 0.94, lit(ctx, seesselsBadge(), 0.86, 0.96, true), ctx.flat);
+  for (const [text, x] of [["WORLD CLASS FOOD", -17.3], ["HOMETOWN PRICES", 17.3]] as const) {
+    const line = lit(ctx, letters((g, w, H) => {
+      g.textAlign = "center";
+      g.textBaseline = "middle";
+      fit(g, text, w - 30, 110, '700 %px "Bodoni 72", Didot, "Playfair Display", Georgia, serif');
+      g.fillStyle = "#c4355f";
+      g.fillText(text, w / 2, H / 2 + 4);
+    }, 1024, 128), 0.9, 1.05, true);
+    f.wall(16, 2, x, Y0 + 6.2, z1 + 0.53, line, ctx.flat);
+  }
   f.flat(60, 9, 0, Y0 + 0.02, z1 + 5, poolMat(ctx, 0xfff0d0, 0.32), ctx.flat);
   f.lamp(0, Y0 + 3.4, z1 + 3, 0xfff0d8);
   f.lamp(0, Y0 + 8, z1 + 3, 0xffd8c8);
@@ -635,6 +646,139 @@ export function seessels(ctx: BuildCtx, L: Rect) {
   bays(ctx, f, -30, 20, -8);
   lotLight(ctx, f, -36, -6);
   plaque(ctx, s);
+}
+
+// ------------------------------------------------------------------ Big Star
+
+/** A sloped awning: `w1` wide at the bottom edge and `out` from the wall there, `w0` wide at the top, flat to it. */
+function slope(w0: number, w1: number, h: number, out: number, uv: [number, number] = [1, 1]) {
+  const g = new THREE.BoxGeometry(1, h, 1);
+  const p = g.attributes.position as THREE.BufferAttribute;
+  const t = g.attributes.uv as THREE.BufferAttribute;
+  for (let i = 0; i < p.count; i++) {
+    const low = p.getY(i) < 0;
+    p.setX(i, Math.sign(p.getX(i)) * (low ? w1 : w0) * 0.5);
+    p.setZ(i, p.getZ(i) < 0 ? 0 : low ? out : 0.06);
+    t.setXY(i, t.getX(i) * uv[0], t.getY(i) * uv[1]);
+  }
+  g.computeVertexNormals();
+  return g;
+}
+
+/**
+ * Tan brick, low and very long: a taller block over the doors with rounded corners and the big
+ * blue slope that carried the star, white glazed awnings down both wings with what they sold
+ * lettered under them, and brick towers at the ends with a white arch let in.
+ */
+export function bigStar(ctx: BuildCtx, L: Rect) {
+  lotSurface(ctx, L, "parking");
+  const f = frameOf(ctx, SITES.bigstar);
+  const z0 = -43;
+  const z1 = -19;
+  // Pale tan with light joints, not the red the rest of town is built of.
+  const brick = std(0xffffff, 0.93).clone();
+  brick.map = brickTex("#dfcdb8", "#9a8672", 4);
+  const cap = std(0x4a3a30, 0.8);
+  const fascia = std(0xf0ebe2, 0.7);
+  const mid = (z0 + z1) / 2;
+  const block = (x: number, w: number, h: number, front: number) => {
+    // Square at the back, rounded where it meets the lot.
+    const r = 1.5;
+    f.add(tiledBox(w, h, front - r - z0, 2.6), brick, x, Y0 + h / 2, (front - r + z0) / 2);
+    f.add(tiledBox(w - 2 * r, h, r, 2.6), brick, x, Y0 + h / 2, front - r / 2);
+    for (const s of [-1, 1]) {
+      f.add(new THREE.CylinderGeometry(r, r, h, 20), brick, x + s * (w / 2 - r), Y0 + h / 2, front - r);
+      f.add(new THREE.CylinderGeometry(r + 0.12, r + 0.12, 0.45, 20), cap, x + s * (w / 2 - r), Y0 + h + 0.1, front - r);
+    }
+    f.box(w - 2 * r, 0.45, r + 0.12, x, Y0 + h + 0.1, front - r / 2 + 0.06, cap);
+    f.box(w + 0.24, 0.45, front - r - z0, x, Y0 + h + 0.1, (front - r + z0) / 2, cap);
+    f.solid(x - w / 2, x + w / 2, z0, front);
+  };
+  // The middle, and its doors under the blue.
+  block(0, 30, 10.4, z1 + 1.6);
+  const front = z1 + 1.6;
+  f.wall(20, 3.5, 0, Y0 + 1.75, front + 0.05, storefront(ctx, 2, "#1a5f9a"), ctx.solid, 0, 2, 1);
+  for (const x of [-10.2, -3.6, 3.6, 10.2]) f.box(1.1, 3.8, 0.7, x, Y0 + 1.9, front + 0.3, brick);
+  const out = 3;
+  const tall = 4.2;
+  f.add(slope(24.4, 27, tall, out), std(0x0f62a4, 0.55), 0, Y0 + 5 + tall / 2, front);
+  f.box(27.4, 0.95, out + 0.2, 0, Y0 + 4.5, front + (out + 0.2) / 2, fascia);
+  f.box(27.5, 0.1, out + 0.3, 0, Y0 + 4.32, front + (out + 0.2) / 2, std(0xc9a98a, 0.7));
+  f.box(26, 0.05, out - 0.3, 0, Y0 + 4, front + out / 2, emissiveMat(ctx, 0xfff4e0, 0.3, 2.2));
+  const lean = Math.atan2(out - 0.06, tall);
+  f.add(new THREE.PlaneGeometry(17.2, 4.3), lit(ctx, bigStarSign(), 0.96, 1.2, true), 0, Y0 + 5 + tall / 2 + 0.05, front + (out + 0.06) / 2 + 0.05, ctx.flat, 0, -lean);
+  // The wings.
+  const panes = std(0xffffff, 0.35).clone();
+  panes.map = tex(256, 128, (g, w, h) => {
+    g.fillStyle = "#eef2f4";
+    g.fillRect(0, 0, w, h);
+    g.fillStyle = "rgba(150,165,178,0.28)";
+    g.fillRect(0, 0, w, h * 0.35);
+    g.strokeStyle = "#aab4bc";
+    g.lineWidth = 3;
+    for (let x = 0; x <= 4; x++) g.strokeRect(x * 64, -4, 64, h + 8);
+    for (let y = 0; y <= 2; y++) g.strokeRect(-4, y * 64, w + 8, 64);
+  });
+  const wing = 19;
+  for (const s of [-1, 1]) {
+    const x = s * (15 + wing / 2);
+    f.add(tiledBox(wing, 7, z1 - z0, 2.6), brick, x, Y0 + 3.5, mid);
+    f.box(wing, 0.4, z1 - z0 + 0.2, x, Y0 + 7.05, mid, cap);
+    f.add(slope(wing, wing, 2.5, 2.4, [3, 1]), panes, x, Y0 + 5.35, z1);
+    f.box(wing, 0.75, 2.5, x, Y0 + 3.75, z1 + 1.25, fascia);
+    for (let i = 0; i <= 4; i++) {
+      const px = x - wing / 2 + 0.5 + (i * (wing - 1)) / 4;
+      f.box(0.9, 3.4, 0.9, px, Y0 + 1.7, z1 + 1.8, brick);
+      f.solid(px - 0.45, px + 0.45, z1 + 1.35, z1 + 2.25);
+    }
+    f.solid(x - wing / 2, x + wing / 2, z0, z1);
+    const words = s < 0 ? ["PHOTO FINISHING", "POSTAL SERVICE"] : ["BAKERY", "DELICATESSEN", "SMOKEHOUSE"];
+    const line = lit(ctx, letters((g, w, H) => {
+      g.textAlign = "center";
+      g.textBaseline = "middle";
+      g.fillStyle = "#23262c";
+      fit(g, "DELICATESSEN", w / 3 - 50, 60, "700 %px Arial, Helvetica, sans-serif");
+      words.forEach((t, i) => g.fillText(t, (w * (i + 0.5)) / words.length, H / 2 + 3));
+    }, 2048, 80), 0.95, 1.2, true);
+    f.wall(wing - 0.4, 0.72, x, Y0 + 3.75, z1 + 2.53, line, ctx.flat);
+    // The tower at the end, with its arch.
+    const ex = s * (15 + wing + 2.4);
+    block(ex, 4.8, 8.4, z1 + 1.9);
+    const arch = new THREE.Shape().moveTo(-1, 0).lineTo(-1, 3.2).lineTo(-0.7, 3.8).lineTo(0, 4.4).lineTo(0.7, 3.8).lineTo(1, 3.2).lineTo(1, 0);
+    f.add(new THREE.ShapeGeometry(arch), std(0xf4efe6, 0.75), ex, Y0 + 2.2, z1 + 1.94);
+    tree(ctx, f.wx(ex, -14.6), f.wz(ex, -14.6), 0.5, Y0, false, "elm");
+  }
+  f.flat(26, 8, 0, Y0 + 0.02, front + 4.4, poolMat(ctx, 0xfff0d0, 0.36), ctx.flat);
+  f.lamp(0, Y0 + 3.6, front + 2, 0xfff0d8);
+  f.lamp(0, Y0 + 8, front + 5, 0xcfe4ff);
+  for (const x of [-9, 9]) tree(ctx, f.wx(x, -13), f.wz(x, -13), 0.5, Y0, false, "elm");
+  // Newspaper racks and a run of carts by the doors.
+  for (let i = 0; i < 3; i++) f.box(0.5, 1.1, 0.45, 11.6 + i * 0.62, Y0 + 0.55, front + 2.2, std([0xd8262e, 0x1f5fb0, 0xf0c030][i]!, 0.5));
+  const run = cartGeo();
+  for (let i = 0; i < 7; i++) {
+    f.add(run.wire, MAT.chrome(), -7.6 - i * 0.3, Y0, front + 2.1, ctx.solid, Math.PI / 2);
+    f.add(run.paint, std(0x1a6fb0, 0.5), -7.6 - i * 0.3, Y0, front + 2.1, ctx.solid, Math.PI / 2);
+  }
+  f.solid(-10.1, -7, front + 1.8, front + 2.4);
+  // The lot: bays, tall lamp posts, and strings of pennants between them.
+  bays(ctx, f, -33, 33, -7.5);
+  const posts = [-30, -10, 10, 30];
+  for (const x of posts) lotLight(ctx, f, x, -4);
+  const flags = [0xe0262a, 0xf4c020, 0x1f8a4a, 0x1a6fb0, 0xffffff];
+  const tri = new THREE.ShapeGeometry(new THREE.Shape().moveTo(-0.22, 0).lineTo(0.22, 0).lineTo(0, -0.55));
+  const cloth = flags.map((c) => {
+    const m = std(c, 0.8);
+    const two = m.clone();
+    two.side = THREE.DoubleSide;
+    return two;
+  });
+  for (let k = 0; k < 3; k++)
+    for (let i = 1; i < 26; i++) {
+      const u = i / 26;
+      f.add(tri, cloth[(i + k) % 5]!, posts[k]! + 20 * u, Y0 + 7.7 - Math.sin(u * Math.PI) * 1.3, -4);
+      f.box(0.79, 0.02, 0.02, posts[k]! + 20 * u, Y0 + 7.7 - Math.sin(u * Math.PI) * 1.3, -4, MAT.black());
+    }
+  plaque(ctx, SITES.bigstar);
 }
 
 // ------------------------------------------------------------------ Imperial Lanes

@@ -387,6 +387,7 @@ export type SiteId =
   | "cherokee"
   | "superd"
   | "seessels"
+  | "bigstar"
   | "imperial"
   | "appletree"
   | "mall"
@@ -456,7 +457,18 @@ export const SITES: Record<SiteId, Site> = {
     row: 6,
     face: "south",
     plaque: { lx: 40, lz: -0.9 },
-    color: "#a83250",
+    color: "#c4355f",
+  },
+  bigstar: {
+    id: "bigstar",
+    name: "Big Star",
+    kicker: "LOST MEMPHIS",
+    text: "Big Star was a Southern supermarket chain that began in 1937. The Memphis band Big Star took its name from the one by the recording studio. In 1995 every Big Star in Memphis became a Super-Lo or a Piggly Wiggly.",
+    col: 1,
+    row: 7,
+    face: "north",
+    plaque: { lx: 26, lz: -0.9 },
+    color: "#1a6fb0",
   },
   imperial: {
     id: "imperial",

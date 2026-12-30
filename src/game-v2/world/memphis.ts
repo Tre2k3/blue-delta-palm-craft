@@ -4,7 +4,7 @@ import { tex } from "../gfx/tex";
 import { arcadeRestaurant, centralStation, commerceSquare, firstHorizon, insteadOf, lincolnAmerican, northFront, stJude, stax, sterick, streetPieces, sunStudio, trolleyLine } from "./downtown";
 import { garage, house, lotSurface, midrise, shopRow, tower } from "./buildings";
 import { buildRinkExterior } from "./rink";
-import { appletreeCinema, cherokeeLanes, enchantedShoe, gibsonsDonuts, imperialLanes, lamarTheatre, mallOfMemphis, mendenhallHouse, seessels, superDIkes, towerOnLamar } from "./lost";
+import { appletreeCinema, bigStar, cherokeeLanes, enchantedShoe, gibsonsDonuts, imperialLanes, lamarTheatre, mallOfMemphis, mendenhallHouse, seessels, superDIkes, towerOnLamar } from "./lost";
 import { churchPark, clayborn, crosstown, driveIn, masonTemple, soulsvilleCorner } from "./heart";
 import {
   MAT,
@@ -85,6 +85,7 @@ export function buildMemphis(ctx: BuildCtx) {
     "0,5": (L) => insteadOf(ctx, (c) => filler(c, L, 0, 5), () => stax(ctx, L)),
     // Lost Memphis, and the old places still standing, on blocks that were ordinary.
     "7,6": (L) => insteadOf(ctx, (c) => filler(c, L, 7, 6), () => seessels(ctx, L)),
+    "1,7": (L) => insteadOf(ctx, (c) => filler(c, L, 1, 7), () => bigStar(ctx, L)),
     "7,7": (L) => insteadOf(ctx, (c) => filler(c, L, 7, 7), () => cherokeeLanes(ctx, L)),
     "8,7": (L) => insteadOf(ctx, (c) => filler(c, L, 8, 7), () => enchantedShoe(ctx, L)),
     "9,7": (L) => insteadOf(ctx, (c) => filler(c, L, 9, 7), () => superDIkes(ctx, L)),

@@ -373,6 +373,8 @@ export class Citizens {
       ["cornhole", "the cornhole lawn", "Going to watch Mr. Willie take somebody's money at cornhole.", "Mr. Willie ain't missed yet.", "cheer", { fun: 0.7, social: 0.4 }],
       ["courts", "the tennis courts", "Going by the courts on Park Avenue.", "Coach Renee is running them ragged.", "watch", { fun: 0.6 }],
       ["superd", "Super D", "Got to run by Super D for Mama.", "In and out. That's what I said an hour ago.", "watch", { hunger: 0.3, style: 0.4 }],
+      ["bigstar", "Big Star", "Going to Big Star before they run out of the good greens.", "Smokehouse had me in there an hour.", "watch", { hunger: 0.5 }],
+      ["seessels", "Seessel's", "Running up to Seessel's for a caramel cake.", "They carried it to the car for me. That's service.", "watch", { hunger: 0.4, style: 0.2 }],
       ["gibsons", "Gibson's", "Going to Gibson's. The hot light is on.", "One donut. Alright, two.", "eat", { hunger: 1 }],
       ["fourway", "the Four Way", "Headed to the Four Way before the greens run out.", "Get the catfish. Don't argue with me, get the catfish.", "eat", { hunger: 1 }],
       ["churchpark", "Church Park", "Going to sit in Church Park a while.", "Mr. Church built this for us in 1899. Think about that.", "watch", { rest: 0.9, social: 0.3 }],

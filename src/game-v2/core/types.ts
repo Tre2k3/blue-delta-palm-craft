@@ -71,7 +71,8 @@ export type Overlay =
   | "cinema"
   | "radio"
   | "shelf"
-  | "till";
+  | "till"
+  | "scan";
 
 export type Catch = {
   name: string;

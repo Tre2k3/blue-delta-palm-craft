@@ -2,11 +2,11 @@ import type { RESIDENTS } from "../assets/cast";
 import { LANDMARKS, SITES, sitePoint, siteFrame, type SiteId } from "../world/map";
 
 export type ShopId =
-  | "ikes" | "superd" | "seessels" | "gibsons" | "fourway" | "arcade" | "cherokee" | "imperial"
+  | "ikes" | "superd" | "seessels" | "bigstar" | "gibsons" | "fourway" | "arcade" | "cherokee" | "imperial"
   | "crosstown" | "clayborn" | "mason" | "museum" | "sun" | "stax" | "royal" | "peabody" | "shoe" | "mendenhall";
 
 /** How a place is laid out inside. */
-export type ShopStyle = "store" | "diner" | "lanes" | "hall" | "church" | "museum" | "studio" | "hotel" | "home";
+export type ShopStyle = "store" | "grocery" | "diner" | "lanes" | "hall" | "church" | "museum" | "studio" | "hotel" | "home";
 
 /** What it looks like on the shelf. */
 export type Form = "box" | "can" | "flat" | "bag" | "record";
@@ -23,6 +23,10 @@ export type ShopDef = {
   keeper: { name: string; art: keyof typeof RESIDENTS; hello: string[] };
   shelves: Shelf[];
   facts: Fact[];
+  /** A grocery's own colours, for its baskets, carts and checkouts. */
+  paint?: number;
+  /** Who is on the other lanes, in this order: butcher, baker, lanes two and three, and whoever minds the self-checkouts. */
+  crew?: (keyof typeof RESIDENTS)[];
 };
 
 const w = (name: string, price: number, back: string, ink: string, form: Form, line: string, eat?: number): Ware => ({ id: name.toLowerCase().replace(/[^a-z0-9]+/g, "-"), name, price, back, ink, form, line, ...(eat ? { eat } : {}) });
@@ -30,6 +34,8 @@ const shelf = (name: string, ...wares: Ware[]): Shelf => ({ name, wares });
 
 const CANDY = shelf("Candy", w("Penny Candy", 1, "#ff7ab0", "#ffffff", "bag", "A little white bag, twisted shut. The clerk lets you point.", 30), w("Peanut Brittle", 2, "#c8892e", "#fff3d0", "box", "Made to break. Mind your teeth.", 60), w("Moon Cookie", 1, "#4a2c18", "#ffd98a", "flat", "Marshmallow between two cookies, dipped in chocolate.", 45));
 const SODA = shelf("Cold drinks", w("Grape Soda", 1, "#6a2ea0", "#ffffff", "can", "So cold it hurts, so purple it stains.", 45), w("Peach Soda", 1, "#ff9a4a", "#5a1a00", "can", "Tastes like July.", 45), w("Red Cream Soda", 1, "#c8202c", "#ffe9c0", "can", "Goes with a cookout like it was invented for one.", 45));
+const BREAKFAST = shelf("Breakfast & snacks", w("Corn Flakes", 3, "#ffb52e", "#a01a1a", "box", "Sugar bowl not included.", 60), w("Hominy Grits", 2, "#f4ecd8", "#1f4a9a", "bag", "Butter and salt. We can talk about sugar another day.", 90), w("Pork Rinds", 1, "#d8402a", "#fff0c0", "bag", "Barbecue. Lick your fingers after.", 45));
+const HOUSEHOLD = shelf("Household", w("Dish Soap", 2, "#3ab0e0", "#ffffff", "can", "Whoever cooked doesn't wash. That's the law."), w("Paper Towels", 2, "#f4f6f8", "#2a6ab0", "can", "You'll need these for the ribs."), w("Laundry Powder", 5, "#ff7a2a", "#1a2a6a", "box", "Big enough to stand on."));
 const RECORDS = (a: Ware, b: Ware, c: Ware) => shelf("Records", a, b, c);
 
 export const SHOPS: ShopDef[] = [
@@ -77,9 +83,11 @@ export const SHOPS: ShopDef[] = [
   {
     id: "seessels",
     name: "Seessel's",
-    style: "store",
+    style: "grocery",
     door: "Go in to Seessel's",
-    look: { floor: ["#efe9dc", "#d8cdb8"], wall: 0xf3ead8, trim: 0x6e1a30, neon: "#ffb0c4" },
+    look: { floor: ["#f2ece6", "#e2d8d2"], wall: 0xf6ece8, trim: 0x3a8a7a, neon: "#ff8ab0" },
+    paint: 0xc4355f,
+    crew: ["uncle", "pixie", "lavender", "student", "reader"],
     keeper: { name: "Miss Loretta", art: "sundress", hello: ["Welcome to Seessel's. The bakery just put out the cakes.", "Bag boy will carry that to your car. That's how we do.", "The butcher will cut it how you like. Just ask nice."] },
     shelves: [
       shelf("Produce", w("Ripley Tomatoes", 3, "#d83a2a", "#ffffff", "bag", "West Tennessee's best. Slice, salt, stand over the sink.", 60), w("Collard Greens", 2, "#2a6a2a", "#e8ffd0", "bag", "Two bunches. They cook down.", 60), w("Georgia Peaches", 3, "#ffa86a", "#7a2a10", "bag", "Lean over when you bite.", 60)),
@@ -90,8 +98,36 @@ export const SHOPS: ShopDef[] = [
       shelf("Canned", w("Black-Eyed Peas", 1, "#3a2a5a", "#ffe8c0", "can", "New Year's Day, every year."), w("Hot Sauce", 1, "#d81a1a", "#ffffff", "can", "Three drops. All right, ten."), w("Sweet Potatoes", 1, "#d8702a", "#ffffff", "can", "There's a pie in there.")),
       CANDY,
       SODA,
+      BREAKFAST,
+      HOUSEHOLD,
     ],
     facts: [{ title: "Seessel's", text: SITES.seessels.text }, { title: "The bag boys", text: "They carried your groceries to the car and would not take a tip, or said so the first time." }],
+  },
+  {
+    id: "bigstar",
+    name: "Big Star",
+    style: "grocery",
+    door: "Go in to Big Star",
+    look: { floor: ["#f2f2ee", "#d6dee6"], wall: 0xf2f0ea, trim: 0x0f62a4, neon: "#8fd0ff" },
+    paint: 0x1a6fb0,
+    crew: ["cornrows", "floral", "greenDress", "jersey", "flatcap"],
+    keeper: { name: "Miss Patrice", art: "locs", hello: ["Welcome to Big Star. Get you a basket, baby, they're right by the door.", "Smokehouse is all the way in the back. Follow your nose.", "Yes, like the band. They got it from us, not the other way round."] },
+    shelves: [
+      shelf("Produce", w("Watermelon", 4, "#2f7a3a", "#ff5a6a", "bag", "Thump it. If it answers, take it home.", 90), w("Turnip Greens", 2, "#3a8a3a", "#f0ffd8", "bag", "Wash them twice. Then once more.", 60), w("Bananas", 1, "#ffdc3a", "#5a3a00", "bag", "Two days early or one day late.", 45)),
+      shelf("Bakery", w("Sheet Cake", 8, "#ffffff", "#1a6fb0", "box", "They'll write a name on it while you wait.", 180), w("Sweet Potato Pie", 6, "#c8702a", "#fff0d0", "flat", "Tell people you made it. Nobody will ask.", 150), w("Honey Buns", 2, "#e0a050", "#5a2400", "bag", "Ten seconds in the microwave.", 60)),
+      shelf("Smokehouse", w("Smoked Turkey Leg", 6, "#8a4a22", "#ffe0a8", "bag", "One for the greens. One for the ride home.", 120), w("Hickory Bacon", 5, "#c8483a", "#fff0e0", "flat", "The smoke is real. So is the grease."), w("Rib Tips", 7, "#7a1f14", "#ffcf8a", "box", "The best part, sold as the leftover part.", 120)),
+      shelf("Baking", w("Pancake Mix", 3, "#ffd23a", "#7a1a1a", "box", "Just add water, and somebody to eat with."), w("Brown Sugar", 2, "#a8642a", "#fff0d8", "bag", "For the yams. For the ham. For the spoon."), w("Vegetable Shortening", 3, "#2a6ab0", "#ffffff", "can", "Save the can. Everybody saves the can.")),
+      shelf("Dairy", w("Sweet Milk", 2, "#ffffff", "#1a6fb0", "can", "Cold as January."), w("Dozen Eggs", 2, "#e8dcc8", "#7a4a2a", "box", "Open the lid and check. You know to check."), w("Hoop Cheese", 4, "#ffa82a", "#8a1a1a", "flat", "Red wax, sharp knife, soda crackers.", 60)),
+      shelf("Canned", w("Pinto Beans", 1, "#b06a3a", "#fff3d8", "can", "Supper by itself, with cornbread."), w("Potted Meat", 1, "#c82a3a", "#ffe8a0", "can", "Do not read the label.", 45), w("Tomato Soup", 1, "#d8301f", "#ffffff", "can", "For rain.", 60)),
+      CANDY,
+      SODA,
+      BREAKFAST,
+      HOUSEHOLD,
+    ],
+    facts: [
+      { title: "Big Star, the store", text: "The chain began in 1937 with a grocery company in Virginia and spread across the South. In 1995 every Big Star in Memphis became a Super-Lo or a Piggly Wiggly." },
+      { title: "Big Star, the band", text: "In 1971 four Memphis musicians stepped out of Ardent Studios for some air, looked at the grocery store's sign, and had a name. Their first album was called #1 Record." },
+    ],
   },
   {
     id: "gibsons",
@@ -320,6 +356,7 @@ export const SHOP_DOORS: Record<ShopId, { x: number; z: number; out: number }> =
   ikes: site("superd", 21, -20.6),
   superd: site("superd", -21, -20.6),
   seessels: site("seessels", 0, -15.4),
+  bigstar: site("bigstar", 0, -15.6),
   gibsons: site("gibsons", 0, -5.6),
   fourway: site("fourway", -22, -2.2),
   arcade: { x: -398.6, z: 28.2, out: Math.PI / 2 },

@@ -12,7 +12,7 @@ import { Album, CourtMenu, CrewScreen, FoodMenu, Garage, MapScreen, Pause, Prize
 import { LabScreen } from "./Lab";
 import { FilmBar, PictureScreen } from "./Picture";
 import { HeadsetBar } from "./Headset";
-import { ShelfScreen, TillScreen } from "./Shopping";
+import { ScanScreen, ShelfScreen, TillScreen } from "./Shopping";
 import { RadioScreen } from "./Radio";
 import { AccountScreen } from "./Account";
 import { PartnersScreen } from "./Partners";
@@ -499,7 +499,7 @@ export function Hud({ game, hud }: { game: Game; hud: HudState }) {
             <div data-basket className="absolute left-1/2 top-3 z-20 flex -translate-x-1/2 gap-3 whitespace-nowrap rounded-full bg-black/70 px-4 py-1.5 text-xs font-extrabold text-white max-sm:top-[172px]">
               {hud.shop.basket.length > 0 && (
                 <span>
-                  Basket {hud.shop.basket.reduce((a, b) => a + b.n, 0)} · ${hud.shop.total}
+                  {game.shopping.kind === "cart" ? "Cart" : "Basket"} {hud.shop.basket.reduce((a, b) => a + b.n, 0)} · ${hud.shop.total}
                 </span>
               )}
               {hud.shop.facts > 1 && (
@@ -599,6 +599,7 @@ export function Hud({ game, hud }: { game: Game; hud: HudState }) {
       {hud.overlay === "cinema" && <PictureScreen game={game} hud={hud} />}
       {hud.overlay === "shelf" && <ShelfScreen game={game} hud={hud} />}
       {hud.overlay === "till" && <TillScreen game={game} hud={hud} />}
+      {hud.overlay === "scan" && <ScanScreen game={game} hud={hud} />}
       {hud.overlay === "radio" && <RadioScreen game={game} hud={hud} />}
       {hud.overlay === "loadout" && <Loadout game={game} hud={hud} touch={touch} />}
       {hud.invite && !title && (

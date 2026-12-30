@@ -520,6 +520,10 @@ export class Sound {
   step() {
     this.one("step", (t, o) => this.hiss(t, 0.035, 0.002, 0.04, 900, 1.5, o));
   }
+  /** Something going past a scanner. */
+  beep() {
+    this.one("beep", (t, o) => this.tone(1960, "square", t, 0.07, 0.003, 0.09, o));
+  }
   cash() {
     this.one("cash", (t, o) => {
       this.tone(1318, "triangle", t, 0.2, 0.004, 0.12, o);

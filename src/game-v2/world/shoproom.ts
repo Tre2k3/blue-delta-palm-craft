@@ -3,6 +3,7 @@ import type { Solid } from "../core/types";
 import { tex } from "../gfx/tex";
 import { SHOPS, type ShopDef, type ShopId, type Ware } from "../play/shops";
 import { Frame, MAT, YAW, emissiveMat, makeCtx, neon, sign, std } from "./kit";
+import { BADGE, bigStarSign, cartGeo, basketGeo, seesselsBadge } from "./groceries";
 import { ROOM } from "./map";
 import { finish, light, shell, type Room } from "./rooms";
 
@@ -25,6 +26,13 @@ export type ShopInside = {
   /** Where he stands at each set of shelves, in the order they are written down. */
   shelves: Look[];
   till: Look;
+  /** The other lanes with somebody on them, and the machines he can ring himself up at. */
+  lanes: Look[];
+  selfs: Look[];
+  /** Who else works there, in the order of `def.crew`. */
+  crew: Look[];
+  /** Where the baskets and the carts are kept. */
+  carriers: (Spot & { kind: "basket" | "cart" })[];
   keeper: Spot;
   exhibits: Look[];
   extras: ShopExtra[];
@@ -230,7 +238,7 @@ function build(def: ShopDef): ShopInside {
   const group = new THREE.Group();
   const ctx = makeCtx(300 + SHOPS.indexOf(def) * 17);
   const { style, look } = def;
-  const [W, D, H] = { store: [22, 24, 4.4], diner: [17, 16, 4], lanes: [22, 34, 5], hall: [26, 28, 12], church: [18, 32, 10], museum: [22, 28, 4.6], studio: [14, 18, 4.2], hotel: [24, 24, 7], home: [15, 14, 4.6] }[style] as [number, number, number];
+  const [W, D, H] = { store: [22, 24, 4.4], grocery: [34, 38, 5.4], diner: [17, 16, 4], lanes: [22, 34, 5], hall: [26, 28, 12], church: [18, 32, 10], museum: [22, 28, 4.6], studio: [14, 18, 4.2], hotel: [24, 24, 7], home: [15, 14, 4.6] }[style] as [number, number, number];
   const f = new Frame(ctx, C.x, C.z, YAW.south);
   const at = (x: number, z: number) => ({ x: C.x + x, z: C.z + z });
   const see = (x: number, z: number, fx: number, fz: number): Look => ({ ...at(x, z), fx: C.x + fx, fz: C.z + fz });
@@ -240,10 +248,10 @@ function build(def: ShopDef): ShopInside {
   const steel = std(0xb8bcc2, 0.35);
   const oak = std(0x6a4428, 0.6);
   const wood = style === "church" || style === "home" || style === "studio";
-  shell(ctx, C.x, C.z, W, D, H, wood ? planks(...look.floor) : checks(...look.floor), wall, std(style === "store" || style === "museum" ? 0xf2f0ea : 0x3a3230, 0.95), style === "hall" ? 4 : wood ? 2 : 1.3);
+  shell(ctx, C.x, C.z, W, D, H, wood ? planks(...look.floor) : checks(...look.floor), wall, std(style === "store" || style === "grocery" || style === "museum" ? 0xf2f0ea : 0x3a3230, 0.95), style === "hall" ? 4 : wood ? 2 : 1.3);
   const lights: THREE.PointLight[] = [];
   // Pale walls close to the lamps: a little goes a long way.
-  const gain = { store: 0.16, diner: 0.2, lanes: 0.24, hall: 0.3, church: 0.3, museum: 0.24, studio: 0.18, hotel: 0.26, home: 0.18 }[style];
+  const gain = { store: 0.16, grocery: 0.16, diner: 0.2, lanes: 0.24, hall: 0.3, church: 0.3, museum: 0.24, studio: 0.18, hotel: 0.26, home: 0.18 }[style];
   const lamp = (x: number, y: number, z: number, color: number, power: number, reach: number) => light(group, lights, x, y, z, color, power * gain, reach);
   const glow = emissiveMat(ctx, 0xfff4e0, 1.1, 1.5);
   const partitions: Solid[] = [];
@@ -252,6 +260,10 @@ function build(def: ShopDef): ShopInside {
   const extras: ShopExtra[] = [];
   const seats: Look[] = [];
   const stops: Look[] = [];
+  const lanes: Look[] = [];
+  const selfs: Look[] = [];
+  const crew: Look[] = [];
+  const carriers: ShopInside["carriers"] = [];
   let lane: ShopInside["lane"] = null;
   const spin: ((time: number) => void)[] = [];
   const HW = W / 2;
@@ -373,7 +385,7 @@ function build(def: ShopDef): ShopInside {
     // The pharmacy, the photo counter or the deli: a window down the left side.
     west.box(7, 1.05, 0.8, -1, 0.52, 1.1, trim);
     west.box(7.1, 0.06, 0.9, -1, 1.08, 1.1, MAT.black());
-    west.wall(5.6, 0.7, -1, 3.4, 0.05, neon(ctx, def.id === "seessels" ? "BUTCHER · BAKERY" : "PHARMACY", look.neon, { w: 768, h: 96 }), ctx.flat);
+    west.wall(5.6, 0.7, -1, 3.4, 0.05, neon(ctx, "PHARMACY", look.neon, { w: 768, h: 96 }), ctx.flat);
     for (let i = 0; i < 26; i++) west.add(new THREE.CylinderGeometry(0.06, 0.06, 0.2, 10), std([0xf2f2f2, 0xc87a2a, 0x3a7ac8, 0x9a2a3a][i % 4]!, 0.4), -4.2 + (i % 13) * 0.53, 1.75 + Math.floor(i / 13) * 0.5, 0.2);
     for (const y of [1.62, 2.12]) west.box(7, 0.04, 0.3, -1, y, 0.18, steel);
     west.solid(-4.6, 2.6, 0, 1.6);
@@ -406,6 +418,246 @@ function build(def: ShopDef): ShopInside {
     lamp(C.x, 3, C.z - 5, 0xfff2de, 90, 22);
     lamp(C.x, 3, C.z + 5, 0xfff2de, 90, 22);
     lamp(C.x - 7, 3.4, C.z, 0xfff2de, 40, 14);
+  } else if (style === "grocery") {
+    const paint = std(def.paint ?? look.trim, 0.5);
+    const css = `#${(def.paint ?? look.trim).toString(16).padStart(6, "0")}`;
+    const trimCss = `#${look.trim.toString(16).padStart(6, "0")}`;
+    /** Stock with no stop of its own: the rest of a long shelf. */
+    const fill = (put: () => void) => {
+      const keep = shelves.slice();
+      const n = stops.length;
+      put();
+      shelves.splice(0, shelves.length, ...keep);
+      stops.length = n;
+    };
+    /** Goods in a row, `n` of them, on a ledge. */
+    const row = (fr: Frame, i: number, x0: number, x1: number, y: number, z: number, gap: number, tip = 0) => {
+      const ws = def.shelves[i]!.wares;
+      const n = Math.max(1, Math.floor((x1 - x0) / gap));
+      for (let k = 0; k < n; k++) {
+        const w = ws[Math.floor((k / n) * 3) % 3]!;
+        fr.add(wareGeo(w), mat(w), x0 + (k + 0.5) * ((x1 - x0) / n), y, z, ctx.solid, ((k * 5) % 3) * 0.06 - 0.06, tip);
+      }
+    };
+    const stand = (fr: Frame, i: number, x: number, z: number) => {
+      shelves[i] = { x: fr.wx(x, z), z: fr.wz(x, z), fx: fr.wx(x, 0), fz: fr.wz(x, 0) };
+      stops.push(shelves[i]!);
+      for (const s of [-1.6, 1.6]) stops.push({ x: fr.wx(x + s, z), z: fr.wz(x + s, z), fx: fr.wx(x + s, 0), fz: fr.wz(x + s, 0) });
+    };
+
+    // Three long runs of shelves with four wide aisles, stocked down both sides, a sign over each.
+    const AZ = -4;
+    const runs = [-7.2, 0, 7.2];
+    const faces = [[3, 5], [8, 9], [6, 7]] as const;
+    runs.forEach((x, g) => {
+      const l = new Frame(ctx, C.x + x, C.z + AZ, YAW.west);
+      const r = new Frame(ctx, C.x + x, C.z + AZ, YAW.east);
+      rack(l, 0, 0.05, faces[g]![0], 0.44, 4.2);
+      rack(r, 0, 0.05, faces[g]![1], 0.44, 4.2);
+      fill(() => {
+        for (const s of [-4.25, 4.25]) {
+          rack(l, s, 0.05, faces[g]![0], 0.44, 4.2);
+          rack(r, s, 0.05, faces[g]![1], 0.44, 4.2);
+        }
+        rack(new Frame(ctx, C.x + x, C.z + AZ + 6.45, YAW.south), 0, 0, faces[(g + 1) % 3]![0], 0.42, 1.1);
+      });
+      for (const s of [-1, 1]) {
+        const ex = x + s * 1.35;
+        const ez = AZ + (g % 2 ? -3.6 : 3.6);
+        stops.push(see(ex, ez, x, ez));
+      }
+      f.box(1, 0.16, 13, x, 0.08, AZ, dark);
+      f.box(1, 1.95, 0.05, x, 0.98, AZ - 6.42, steel);
+      f.solid(x - 0.5, x + 0.5, AZ - 6.45, AZ + 6.9);
+      // Hung from the ceiling, read from both ends.
+      const board0 = sign(`AISLE ${g + 1}`, "#ffffff", trimCss, { sub: faces[g]!.map((i) => def.shelves[i]!.name).join(" · ").toUpperCase(), w: 640, h: 150 });
+      f.wall(3, 0.7, x, 3.4, AZ + 6.6, board0, ctx.flat);
+      f.wall(3, 0.7, x, 3.4, AZ + 6.56, board0, ctx.flat, Math.PI);
+      for (const s of [-1.2, 1.2]) f.box(0.02, H - 3.75, 0.02, x + s, (H + 3.75) / 2, AZ + 6.58, dark);
+    });
+
+    // Across the back: the dairy in lit coolers on one side, the butcher's case on the other.
+    for (let i = 0; i < 6; i++) {
+      const x = -14.6 + i * 2.4;
+      back.box(2.35, 2.6, 0.9, x, 1.3, 0.46, std(0xe8ecf0, 0.4));
+      back.box(2.15, 2.2, 0.02, x, 1.32, 0.92, emissiveMat(ctx, 0xcfeaff, 0.5, 0.7));
+      for (let r = 0; r < 3; r++) {
+        back.box(2.15, 0.03, 0.3, x, 0.4 + r * 0.7, 1.06, steel);
+        row(back, 4, x - 1.05, x + 1.05, 0.42 + r * 0.7, 1.06, 0.36);
+      }
+    }
+    back.solid(-15.9, -1.3, 0, 1.25);
+    stand(back, 4, -8.6, 2.2);
+    back.wall(5, 0.62, -8.6, 3.1, 0.95, sign("DAIRY", "#ffffff", trimCss, { w: 512, h: 64 }), ctx.flat);
+    const glass = new THREE.MeshBasicMaterial({ color: 0xcfe8ff, transparent: true, opacity: 0.15, depthWrite: false });
+    /** A counter with a glass case on it, lit, with somebody behind. */
+    const serve = (fr: Frame, x: number, len: number, i: number, name0: string) => {
+      const z = 2.5;
+      fr.box(len, 0.62, 1.1, x, 0.31, z, trim);
+      fr.box(len, 0.05, 1.1, x, 0.64, z, MAT.white());
+      fr.box(len, 0.05, 0.6, x, 1.42, z - 0.24, steel);
+      fr.wall(len, 0.8, x, 1.04, z + 0.54, glass, ctx.flat);
+      row(fr, i, x - len / 2 + 0.15, x + len / 2 - 0.15, 0.68, z + 0.26, 0.4, -0.5);
+      row(fr, i, x - len / 2 + 0.3, x + len / 2 - 0.3, 0.68, z - 0.12, 0.44, -0.3);
+      fr.box(len - 0.2, 0.03, 0.08, x, 1.38, z + 0.1, glow, ctx.flat);
+      fr.solid(x - len / 2, x + len / 2, z - 0.6, z + 0.6);
+      stand(fr, i, x, z + 1.75);
+      crew.push({ x: fr.wx(x + 0.9, z - 1.25), z: fr.wz(x + 0.9, z - 1.25), fx: fr.wx(x + 0.9, z + 2), fz: fr.wz(x + 0.9, z + 2) });
+      fr.wall(len * 0.8, 0.72, x, 3.3, 0.06, neon(ctx, name0, look.neon, { w: 1024, h: 128, border: false }), ctx.flat);
+      // White tile behind, and what is hanging up or cooling on the shelf.
+      fr.wall(len, 2.3, x, 1.5, 0.05, checks("#ffffff", "#f2f5f6"), ctx.solid);
+      fr.box(len - 1, 0.05, 0.34, x, 1.95, 0.24, steel);
+      row(fr, i, x - len / 2 + 0.7, x + len / 2 - 0.7, 1.98, 0.24, 0.6);
+    };
+    serve(back, 7.6, 11.6, 2, def.shelves[2]!.name.toUpperCase());
+    serve(west, -1.6, 9, 1, "BAKERY · DELICATESSEN");
+
+    // Down the right-hand side: produce, in stepped bins under a striped awning.
+    const PX = east.wz(1, 0) > C.z ? -1 : 1;
+    const veg = [0x3a7a34, 0xd8402a, 0xffa03a, 0xf0d040, 0x6a2a6a, 0x8ac04a];
+    for (let b = 0; b < 6; b++) {
+      const x = (b - 2.5) * 2 + PX * 3;
+      for (let s = 0; s < 2; s++) {
+        east.box(1.9, 0.5 + s * 0.34, 0.75, x, (0.5 + s * 0.34) / 2, 1.45 - s * 0.75, oak);
+        const m = std(veg[(b + s * 2) % 6]!, 0.6);
+        for (let k = 0; k < 21; k++) {
+          const ball = new THREE.SphereGeometry(0.105, 8, 6);
+          east.add(ball, m, x - 0.78 + (k % 7) * 0.26, 0.58 + s * 0.34 + ((k * 3) % 4) * 0.02 + (Math.floor(k / 7) === 1 ? 0.06 : 0), 1.7 - s * 0.75 - Math.floor(k / 7) * 0.24);
+        }
+      }
+      east.box(0.05, 0.02, 0.05, x, 0.5, 1.8, steel);
+    }
+    row(east, 0, PX * 3 - 5.8, PX * 3 + 5.8, 1.32, 0.24, 0.42);
+    east.box(12, 0.05, 0.42, PX * 3, 1.3, 0.24, oak);
+    const stripe = std(0xffffff, 0.8).clone();
+    stripe.map = tex(256, 32, (g, w, h) => {
+      for (let i = 0; i < 16; i++) {
+        g.fillStyle = i % 2 ? "#ffffff" : "#2f7a3a";
+        g.fillRect((i * w) / 16, 0, w / 16, h);
+      }
+    });
+    east.add(new THREE.PlaneGeometry(12.4, 1.5), stripe, PX * 3, 2.75, 0.62, ctx.solid, 0, -0.95);
+    east.solid(PX * 3 - 6, PX * 3 + 6, 0, 1.85);
+    stand(east, 0, PX * 3, 2.75);
+    east.wall(5, 0.7, PX * 3, 3.75, 0.06, neon(ctx, "FRESH PRODUCE", look.neon, { w: 768, h: 108, border: false }), ctx.flat);
+
+    // The checkouts, between the aisles and the doors. Staffed lanes on the left of the way
+    // through: a moving belt, somebody at the register, the bags at the end, and a lit number.
+    const CZ = 8.4;
+    const number = (n: string, x: number, z: number, on: boolean) => {
+      f.box(0.06, 1.9, 0.06, x, 1.9, z, steel);
+      f.box(0.6, 0.6, 0.2, x, 3, z, on ? emissiveMat(ctx, 0xffffff, 1, 1.1) : std(0x8a8e94, 0.6));
+      const face = sign(n, on ? "#ffffff" : "#5a5e64", on ? css : "#a8acb2", { w: 128, h: 128 });
+      for (const y of [0, Math.PI]) f.wall(0.56, 0.56, x, 3, z + (y ? -0.11 : 0.11), face, ctx.flat, y);
+    };
+    [-4.1, -7.7, -11.3].forEach((x, i) => {
+      f.box(0.85, 0.86, 4, x, 0.43, CZ, trim);
+      f.box(0.92, 0.05, 4.06, x, 0.88, CZ, steel);
+      f.box(0.6, 0.03, 2, x, 0.915, CZ - 0.85, dark);
+      f.box(0.4, 0.04, 0.4, x, 0.92, CZ + 0.45, emissiveMat(ctx, 0xff5a4a, 0.8, 1));
+      f.box(0.44, 0.34, 0.12, x - 0.22, 1.24, CZ + 0.5, steel);
+      f.wall(0.38, 0.27, x - 0.22, 1.25, CZ + 0.57, emissiveMat(ctx, 0x7affc0, 1, 1.2), ctx.flat);
+      f.wall(0.38, 0.27, x - 0.22, 1.25, CZ + 0.43, emissiveMat(ctx, 0x7affc0, 1, 1.2), ctx.flat, Math.PI);
+      // Somebody's groceries coming along the belt, and paper sacks at the end.
+      if (i) for (let k = 0; k < 5; k++) {
+        const w = def.shelves[(k + i * 2) % 6]!.wares[k % 3]!;
+        f.add(wareGeo(w), mat(w), x + ((k % 2) - 0.5) * 0.26, 0.93, CZ - 1.7 + k * 0.32);
+      }
+      for (let k = 0; k < 2 + (i % 2); k++) f.box(0.26, 0.4, 0.2, x + (k - 0.7) * 0.28, 1.1, CZ + 1.6, std(0xc49a6a, 0.9));
+      f.solid(x - 0.45, x + 0.45, CZ - 2.05, CZ + 2.05);
+      number(String(i + 1), x, CZ - 1.9, true);
+      // A little candy rack at the head of the lane, where the children are.
+      f.box(0.8, 1.1, 0.3, x, 0.55, CZ - 2.35, paint);
+      for (let r = 0; r < 2; r++) row(new Frame(ctx, C.x + x, C.z + CZ - 2.5, YAW.north), 6, -0.38, 0.38, 0.35 + r * 0.42, 0.06, 0.26);
+      f.solid(x - 0.4, x + 0.4, CZ - 2.65, CZ - 2.1);
+      const who: Look = see(x - 0.95, CZ + 0.45, x + 0.6, CZ + 0.45);
+      const pay: Look = see(x + 1.05, CZ + 0.45, x, CZ + 0.45);
+      if (i === 0) {
+        keeper = { x: who.x, z: who.z };
+        till = pay;
+      } else {
+        crew.push(who);
+        lanes.push(pay);
+        // Somebody waiting their turn.
+        stops.push(see(x + 1.1, CZ - 0.9, x, CZ - 0.9));
+      }
+    });
+    f.wall(7, 0.62, -7.7, 4.1, CZ, sign("CASHIERS", "#ffffff", css, { w: 768, h: 68 }), ctx.flat);
+    f.wall(7, 0.62, -7.7, 4.1, CZ - 0.04, sign("CASHIERS", "#ffffff", css, { w: 768, h: 68 }), ctx.flat, Math.PI);
+
+    // And on the right he can do it himself: two rows of machines, back to back, with a scanner
+    // in the bed, a screen, somewhere to bag, and a light on a stick.
+    [4.6, 8.2].forEach((x, i) => {
+      for (const s of [-1, 1]) {
+        const z = CZ + s * 1.25;
+        const fr = new Frame(ctx, C.x + x, C.z + z, YAW.north);
+        fr.box(1.5, 0.84, 0.62, 0, 0.42, 0, trim);
+        fr.box(0.7, 0.05, 0.6, 0.36, 0.86, 0, MAT.black());
+        fr.box(0.34, 0.02, 0.3, 0.36, 0.89, 0.04, emissiveMat(ctx, 0xff5a4a, 0.8, 1));
+        fr.box(0.7, 0.03, 0.6, -0.38, 0.86, 0, steel);
+        for (let k = 0; k < 2; k++) fr.box(0.24, 0.36, 0.18, -0.52 + k * 0.3, 1.05, -0.05, std(0xf4f4f0, 0.9));
+        fr.box(0.1, 0.7, 0.08, 0.36, 1.2, -0.24, steel);
+        fr.box(0.56, 0.42, 0.07, 0.36, 1.5, -0.16, MAT.black(), ctx.solid);
+        fr.wall(0.5, 0.36, 0.36, 1.5, -0.12, sign("SCAN HERE", "#ffffff", css, { w: 256, h: 184, sub: "TOUCH TO START" }), ctx.flat);
+        fr.box(0.03, 0.9, 0.03, 0.72, 1.7, -0.24, steel);
+        fr.box(0.12, 0.2, 0.12, 0.72, 2.2, -0.24, emissiveMat(ctx, s > 0 && i ? 0xffc23a : 0x3aff7a, 1.1, 1.4));
+        fr.solid(-0.76, 0.76, -0.32, 0.32);
+        const p: Look = { x: fr.wx(0, 1), z: fr.wz(0, 1), fx: fr.wx(0, 0), fz: fr.wz(0, 0) };
+        selfs.push(p);
+        if (i) stops.push({ ...p, x: fr.wx(0.1, 0.85), z: fr.wz(0.1, 0.85) });
+      }
+    });
+    crew.push(see(11.1, CZ + 0.9, 7, CZ));
+    f.wall(7, 0.62, 6.4, 4.1, CZ, sign("SELF CHECKOUT", "#ffffff", css, { w: 768, h: 68 }), ctx.flat);
+    f.wall(7, 0.62, 6.4, 4.1, CZ - 0.04, sign("SELF CHECKOUT", "#ffffff", css, { w: 768, h: 68 }), ctx.flat, Math.PI);
+    for (const x of [-7.7, 6.4]) for (const s of [-3, 3]) f.box(0.02, H - 4.4, 0.02, x + s, (H + 4.4) / 2, CZ - 0.02, dark);
+
+    // Baskets stacked by the doors on one side and carts nested on the other; more baskets at the aisles.
+    const pile = (x: number, z: number, n: number) => {
+      f.box(0.5, 0.12, 0.4, x, 0.06, z, dark);
+      for (let i = 0; i < n; i++) f.add(basketGeo(), paint, x, 0.12 + i * 0.07, z, ctx.solid, 0, 0, 0);
+      f.solid(x - 0.25, x + 0.25, z - 0.2, z + 0.2);
+    };
+    pile(3.2, HD - 4.2, 9);
+    pile(4, HD - 4.2, 7);
+    pile(3.6, 4, 6);
+    carriers.push({ kind: "basket", ...at(3.6, HD - 5.2) }, { kind: "basket", ...at(3.6, 4.9) });
+    const cart = cartGeo();
+    for (const [x, n] of [[-4, 6], [-4.8, 5]] as const)
+      for (let i = 0; i < n; i++) {
+        f.add(cart.wire, MAT.chrome(), x, 0, HD - 1.8 - i * 0.32, ctx.solid, Math.PI);
+        f.add(cart.paint, paint, x, 0, HD - 1.8 - i * 0.32, ctx.solid, Math.PI);
+      }
+    f.solid(-5.1, -3.7, HD - 3.9, HD - 1);
+    carriers.push({ kind: "cart", ...at(-4.4, HD - 5) });
+
+    // The store's own sign over the back, and again over the way in where he reads it going home.
+    if (def.id === "seessels") {
+      back.wall(BADGE * 2.1, 2.1, 0, 4.1, 0.9, new THREE.MeshBasicMaterial({ map: seesselsBadge(), alphaTest: 0.5, toneMapped: false }), ctx.flat);
+      front.wall(BADGE * 1.9, 1.9, 0, 4.3, 0.1, new THREE.MeshBasicMaterial({ map: seesselsBadge(), alphaTest: 0.5, toneMapped: false }), ctx.flat);
+    } else {
+      const star = new THREE.MeshBasicMaterial({ map: bigStarSign(), alphaTest: 0.5, toneMapped: false });
+      back.box(6.4, 1.7, 0.1, 0, 4.3, 0.1, trim);
+      back.wall(6, 1.5, 0, 4.3, 0.17, star, ctx.flat);
+      front.box(6.4, 1.7, 0.1, 0, 4.3, 0.1, trim);
+      front.wall(6, 1.5, 0, 4.3, 0.17, star, ctx.flat);
+    }
+    // The stories, in the front corners.
+    const nearFront = west.wz(1, 0) > C.z ? 1 : -1;
+    exhibit(west, nearFront * 15, 0);
+    exhibit(east, -nearFront * 15, 1);
+    // Weekly specials stacked where you come in.
+    for (const [x, i] of [[-1.7, 5], [1.7, 8]] as const) {
+      f.box(1.3, 0.3, 0.9, x * 5.6, 0.15, HD - 4.6, paint);
+      for (let r = 0; r < 3; r++) row(new Frame(ctx, C.x + x * 5.6, C.z + HD - 4.6, YAW.south), i, -0.6 + r * 0.14, 0.6 - r * 0.14, 0.3 + r * 0.3, 0, 0.27);
+      f.solid(x * 5.6 - 0.65, x * 5.6 + 0.65, HD - 5.05, HD - 4.15);
+      f.box(0.03, 1.2, 0.03, x * 5.6, 1.5, HD - 4.8, steel);
+      f.wall(1, 0.55, x * 5.6, 2.1, HD - 4.78, sign("SPECIAL", "#ffffff", "#d8262e", { w: 256, h: 140 }), ctx.flat);
+    }
+    tubes([-10.8, -3.6, 3.6, 10.8], [-15, -10, -5, 0, 5, 10, 15]);
+    lamp(C.x - 8, 4, C.z - 9, 0xfff6ea, 110, 26);
+    lamp(C.x + 8, 4, C.z - 5, 0xfff6ea, 110, 26);
+    lamp(C.x, 4, C.z + 10, 0xfff6ea, 130, 28);
   } else if (style === "diner") {
     name(back, -1.2, 3.55, 4);
     // The counter across the back, a case of what is fresh, stools with somebody on them.
@@ -895,13 +1147,17 @@ function build(def: ShopDef): ShopInside {
     solids: ctx.solids,
     partitions,
     bounds: { minX: C.x - HW, maxX: C.x + HW, minZ: C.z - HD, maxZ: C.z + HD },
-    spawn: { ...at(0, HD - 2.2), heading: Math.PI },
+    spawn: { ...at(0, HD - (style === "grocery" ? 6 : 2.2)), heading: Math.PI },
     exit: at(0, HD - 0.9),
     boom: Math.min(5, H + 0.4),
     lights,
-    ambient: { sky: 0xfff0dc, ground: 0x6a5240, power: { store: 1.35, diner: 1.05, lanes: 1.05, hall: 1.2, church: 0.75, museum: 0.7, studio: 0.9, hotel: 0.9, home: 1 }[style] },
+    ambient: { sky: 0xfff0dc, ground: style === "grocery" ? 0xb4aea6 : 0x6a5240, power: { store: 1.35, grocery: 1.35, diner: 1.05, lanes: 1.05, hall: 1.2, church: 0.75, museum: 0.7, studio: 0.9, hotel: 0.9, home: 1 }[style] },
     shelves,
     till,
+    lanes,
+    selfs,
+    crew,
+    carriers,
     keeper,
     exhibits: exhibits.filter(Boolean),
     extras,

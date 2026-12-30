@@ -6735,10 +6735,10 @@ try {
       }
       been.add(g.shopping.at.id);
       const i = g.shopping.inside;
-      const inside = g.place === "shop" && g.view === 3 && (i?.shelves.length ?? 0) + (i?.exhibits.length ?? 0) > 0;
+      const inside = g.place === "shop" && !g.eyes && (i?.shelves.length ?? 0) + (i?.exhibits.length ?? 0) > 0;
       const left = use(/^Back out/);
       run(50);
-      if (!inside || !left || g.place !== "street" || g.view === 3 || Math.hypot(g.pos.x - d.x, g.pos.z - d.z) > 4) wrong.push({ name, shown, inside, left, place: g.place, view: g.view });
+      if (!inside || !left || g.place !== "street" || Math.hypot(g.pos.x - d.x, g.pos.z - d.z) > 4) wrong.push({ name, shown, inside, left, place: g.place, view: g.view });
     }
     g.shopping.enter("ikes");
     run(50);
@@ -6748,7 +6748,7 @@ try {
     g.push();
     return { doors: been.size, wrong, shelf, ware: ware.id, price: ware.price };
   });
-  check(shops.doors === 18 && shops.wrong.length === 0, "every shop and landmark can be walked into off the street and left by the same door", shops);
+  check(shops.doors === 19 && shops.wrong.length === 0, "every shop and landmark can be walked into off the street and left by the same door", shops);
   await page.click("[data-pick]");
   const paid = await page.evaluate(() => {
     const g = window.__GAME__;
@@ -6793,6 +6793,83 @@ try {
   });
   check(shops.shelf && paid.held === 1 && paid.overlay === "till" && bought.spent === paid.total && paid.total > 0 && bought.left === 0, "Ike's: off the shelf, into the basket, paid for at the register", { ...shops, ...paid, ...bought });
   check(bought.sat && bought.place === "street", "a pew can be sat in, looking out from the seat", bought);
+
+  // The groceries: a basket, a cart, somebody on every lane, and ringing it up himself.
+  const grocery = await page.evaluate(() => {
+    const g = window.__GAME__;
+    const run = (n) => {
+      for (let i = 0; i < n; i++) g.tick(1 / 30, false);
+    };
+    const go = (re) => {
+      const s = g.spots.find((q) => q.place === "shop" && (q.when?.() ?? true) && re.test(q.label()));
+      if (!s) return false;
+      g.warp(s.x, s.z, 0);
+      run(4);
+      const ok = re.test(g.nearSpot?.label() ?? "");
+      g.nearSpot?.act();
+      return ok;
+    };
+    const out = {};
+    for (const id of ["seessels", "bigstar"]) {
+      g.shopping.enter(id);
+      run(60);
+      const i = g.shopping.inside;
+      const staff = g.troupes.shop.members.filter((m) => m.posted && m.stop.act === "serve");
+      const held = g.shopping.others.get(id) ?? [];
+      const wide = i.solids.some((s) => [i.till, ...i.lanes, ...i.selfs, ...i.shelves].some((p) => p.x > s.minX && p.x < s.maxX && p.z > s.minZ && p.z < s.maxZ));
+      const reached = g.shopping.at.shelves.filter((sh) => {
+        const ok = go(new RegExp(`^Look through: ${sh.name}`)) && g.overlay === "shelf";
+        g.close();
+        return ok;
+      }).length;
+      out[id] = { staff: staff.length, lanes: 1 + i.lanes.length, selfs: i.selfs.length, baskets: held.filter((h) => h.kind === "basket").length, carts: held.filter((h) => h.kind === "cart").length, shelves: g.shopping.at.shelves.length, reached, wide };
+      if (id === "seessels") {
+        go(/^Back out/);
+        run(50);
+      }
+    }
+    g.save.dollars = 200;
+    const took = go(/^Take a basket/) && g.shopping.carry === "basket";
+    run(2);
+    const seen = g.shopping.held.basket.visible && !g.eyes;
+    const all = g.shopping.at.shelves.flatMap((s) => s.wares);
+    for (let i = 0; i < 14; i++) g.shopping.pick(all[i]);
+    const full = g.shopping.basket.length;
+    const cart = go(/^Take a cart/) && g.shopping.carry === "cart";
+    for (let i = 12; i < 15; i++) g.shopping.pick(all[i]);
+    run(2);
+    const more = g.shopping.basket.length;
+    const pushed = g.shopping.held.cart.visible && !g.shopping.held.basket.visible;
+    const machine = go(/^Ring it up yourself/) && g.overlay === "scan";
+    const early = g.shopping.pay();
+    g.push();
+    return { ...out, took, seen, full, cart, more, pushed, machine, early, total: g.shopping.total };
+  });
+  let help = 0;
+  for (let i = 0; i < 40; i++) {
+    const next = await page.evaluate(() => (document.querySelector("[data-scan-help]") ? "help" : document.querySelector("[data-scan-item]") ? "item" : null));
+    if (!next) break;
+    if (next === "help") help++;
+    await page.click(next === "help" ? "[data-scan-help]" : "[data-scan-item]");
+  }
+  await page.click("[data-pay]");
+  const rung = await page.evaluate(() => {
+    const g = window.__GAME__;
+    const r = { spent: 200 - g.save.dollars, left: g.shopping.basket.length, overlay: g.overlay };
+    g.leave(g.city.anchors.hqDoor.x, g.city.anchors.hqDoor.z + 2, 0);
+    for (let i = 0; i < 60; i++) g.tick(1 / 30, false);
+    return { ...r, put: !g.shopping.held.cart.visible };
+  });
+  check(
+    ["seessels", "bigstar"].every((id) => {
+      const s = grocery[id];
+      return s.staff === 6 && s.lanes === 3 && s.selfs === 4 && s.baskets > 1 && s.carts > 0 && s.reached === s.shelves && !s.wide;
+    }),
+    "Seessel's and Big Star have people on the lanes, self-checkouts, and shoppers with baskets and carts",
+    grocery,
+  );
+  check(grocery.took && grocery.seen && grocery.full === 12 && grocery.cart && grocery.more === 15 && grocery.pushed, "a basket on his arm, and a cart when it is full", grocery);
+  check(grocery.machine && grocery.early === false && help === 1 && rung.spent === grocery.total && rung.left === 0 && rung.overlay === null && rung.put, "the self-checkout: scan it all, wait for help once, and pay", { ...grocery, help, ...rung });
 
   // The radio, with a station that answers and one that does not.
   const wav = Buffer.alloc(44 + 16000 * 4);
@@ -6891,18 +6968,26 @@ try {
     await wait(1.8);
     g.spots.find((s) => s.place === "shop" && s.when() && /Hair/.test(s.label())).act();
     await wait(0.6);
-    const box = document.querySelector("[data-pick]").getBoundingClientRect();
     const m = g.headset.board.mesh;
-    m.updateMatrix();
-    const at = m.position
-      .clone()
-      .set((box.left + box.width / 2) / innerWidth - 0.5, 0.5 - (box.top + box.height / 2) / innerHeight, 0)
-      .applyMatrix4(m.matrix);
-    const d = [at.x - 0.2, at.y - 1.3, at.z + 0.3];
-    const y = Math.atan2(-d[0], -d[2]) / 2;
-    const x = Math.atan2(d[1], Math.hypot(d[0], d[2])) / 2;
-    right.quaternion.set(Math.sin(x) * Math.cos(y), Math.cos(x) * Math.sin(y), -Math.sin(x) * Math.sin(y), Math.cos(x) * Math.cos(y));
-    await wait(0.3);
+    const where = () => document.querySelector("[data-pick]").getBoundingClientRect();
+    // Hold it on the button; if the sheet is still settling, follow the button to where it went.
+    for (let n = 0, was = null; n < 8; n++) {
+      const box = where();
+      if (was && Math.hypot(box.left - was.left, box.top - was.top) < 1) break;
+      was = box;
+      m.updateMatrix();
+      const at = m.position
+        .clone()
+        .set((box.left + box.width / 2) / innerWidth - 0.5, 0.5 - (box.top + box.height / 2) / innerHeight, 0)
+        .applyMatrix4(m.matrix);
+      const d = [at.x - 0.2, at.y - 1.3, at.z + 0.3];
+      const y = Math.atan2(-d[0], -d[2]) / 2;
+      const x = Math.atan2(d[1], Math.hypot(d[0], d[2])) / 2;
+      right.quaternion.set(Math.sin(x) * Math.cos(y), Math.cos(x) * Math.sin(y), -Math.sin(x) * Math.sin(y), Math.cos(x) * Math.cos(y));
+      await wait(0.3);
+    }
+    const hand = g.headset.hands.find((h) => h.side === "right");
+    const under = hand?.hit ? (g.headset.board.at(hand.hit.u, hand.hit.v).hot?.textContent ?? "nothing") : "off the board";
     await press(right, "trigger");
     const basket = g.shopping.basket.length;
     await press(right, "b-button");
@@ -6918,7 +7003,7 @@ try {
     const coaster = { high: +eye.y.toFixed(1), off: +eye.distanceTo(g.camera.position).toFixed(2) };
     g.activity.quit();
     g.headset.stop();
-    return { eyes, looked, walked, turned, basket, shut, coaster };
+    return { eyes, looked, walked, turned, under, basket, shut, coaster };
   });
   await xrPage.waitForFunction(() => !window.__GAME__.headset.on);
   await xrPage.waitForTimeout(400);
