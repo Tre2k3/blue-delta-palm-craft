@@ -9,7 +9,8 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import { Frame, MAT, PROPS, YAW, emissiveMat, neon, sign, std, type BuildCtx } from "../world/kit";
 import { MARKERS, NOTES, NOTE_AT, PLACES, TROLLEY_STOPS, MAIN_Z } from "../world/downtown";
 import { VISTAS } from "../world/ascend";
-import { CURB, LANDMARKS, RIVER_Z, ROAD_HALF, STREETS_X, deckAt, type Deck } from "../world/map";
+import { ROYAL_DOOR } from "../world/heart";
+import { CURB, LANDMARKS, RIVER_Z, ROAD_HALF, SITES, STREETS_X, deckAt, siteFrame, sitePoint, type Deck } from "../world/map";
 
 const Y0 = CURB;
 
@@ -267,6 +268,7 @@ export class Things {
     g.addSpot("street", door.wx(1.6, 2.9), door.wz(1.6, 2.9), 2.2, "Watch the Peabody Ducks march", () => this.startMarch(), () => !this.march.on);
     g.addSpot("street", PLACES.sun.door.x - 0.4, PLACES.sun.door.z, 2.2, "Sun Studio: cut a record · $5", () => this.studio.start("sun"));
     g.addSpot("street", PLACES.stax.door.x, PLACES.stax.door.z - 0.6, 2.4, "Stax: sit in with the band · $5", () => this.studio.start("stax"));
+    g.addSpot("street", SETS.royal.at.x, SETS.royal.at.z, 2.4, "Royal Studios: cut one with the band · $5", () => this.studio.start("royal"));
     g.addSpot("street", PLACES.arcade.door.x, PLACES.arcade.door.z, 2.4, "Breakfast at the Arcade · $9", () => this.eat());
     for (const s of TROLLEY_STOPS) g.addSpot("street", s.x, MAIN_Z + ROAD_HALF + 0.9, 3.2, () => this.trolleyLabel(), () => this.hop());
   }
@@ -782,6 +784,7 @@ class Scope implements Activity {
 const SETS = {
   sun: { name: "Sun Studio", song: "Rockabilly in E", pace: 1.02, light: 0xffd06a, at: PLACES.sun.door, yaw: -Math.PI / 2, wins: "sun_cut" },
   stax: { name: "Stax", song: "Soulsville groove", pace: 0.86, light: 0xff8a6a, at: PLACES.stax.door, yaw: Math.PI, wins: "stax_cut" },
+  royal: { name: "Royal Studios", song: "Slow and easy, like Al", pace: 0.78, light: 0xff6a5a, at: sitePoint(SITES.fourway, ROYAL_DOOR.lx, ROYAL_DOOR.lz + 3.4), yaw: siteFrame(SITES.fourway).yaw, wins: "royal_cut" },
 } as const;
 
 /** A session: twelve hits on the beat. The needle swings, the light is green, come in on time. */
@@ -790,7 +793,7 @@ class Studio implements Activity {
     ["Space", "Come in when the needle is in the green"],
     ["Q", "Walk out"],
   ];
-  private set: (typeof SETS)["sun" | "stax"] = SETS.sun;
+  private set: (typeof SETS)[keyof typeof SETS] = SETS.sun;
   private t = 0;
   private pace = 1;
   private n = 0;
@@ -806,7 +809,7 @@ class Studio implements Activity {
   private cam = new THREE.Vector3();
   constructor(private g: Game) {}
 
-  start(which: "sun" | "stax") {
+  start(which: keyof typeof SETS) {
     const g = this.g;
     if (!g.spend(5)) return;
     this.set = SETS[which];
@@ -909,7 +912,7 @@ class Studio implements Activity {
         record,
         again: "Another take · $5",
       },
-      () => this.start(this.set === SETS.sun ? "sun" : "stax"),
+      () => this.start((Object.keys(SETS) as (keyof typeof SETS)[]).find((k) => SETS[k] === this.set)!),
       () => this.quit(),
     );
   }

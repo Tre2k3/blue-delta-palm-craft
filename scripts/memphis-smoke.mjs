@@ -2,7 +2,7 @@
 // End-to-end smoke of the live game: boots it, plays one beat of every activity through the
 // real input and simulation paths, and saves a frame of each place to artifacts/.
 import assert from "node:assert/strict";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import { chromium } from "playwright";
 
@@ -6483,7 +6483,7 @@ try {
   check(shop.made === 1 && shop.pop === 1, "the lab keeps a piece, and the company hoop counts a basket", shop);
 
   // The bill is the test's own from the first time it is opened: the real one, coming in late, would put it out.
-  let reel = null;
+  const reel = readFileSync(new URL("./fixtures/reel.webm", import.meta.url));
   await page.route("**/api/cinema", (r) => r.fulfill({ json: { ok: true, showing: [], gone: [], reels: { hi_de_ho: ["/smoke-reel-dead.webm", "/smoke-reel.webm"], killer_diller: ["/smoke-reel-dead.webm"] } } }));
   await page.route("https://archive.org/**", (r) => r.fulfill({ body: "player", contentType: "text/html" }));
   await page.route("**/smoke-reel*", (r) => (r.request().url().includes("dead") ? r.fulfill({ status: 200, contentType: "video/webm", body: "no" }) : r.fulfill({ body: reel, contentType: "video/webm" })));
@@ -6513,28 +6513,7 @@ try {
   check(movies.length === 2 && movies.every((m) => m.inside === "cinema" && m.out === "street" && m.back), "both picture houses let him in and back out the same door", movies);
   await page.waitForSelector("[data-films] button");
   check((await page.locator("[data-films] button").count()) >= 6 && (await page.locator("[data-channel]").count()) === 2, "the bill has its films, with Tubi and Pluto a tab away");
-  // A film on the theater's own screen: a little reel is filmed here, and a second film has none that will run.
-  reel = Buffer.from(
-    await page.evaluate(async () => {
-      const c = document.createElement("canvas");
-      c.width = 160;
-      c.height = 120;
-      const g = c.getContext("2d");
-      const rec = new MediaRecorder(c.captureStream(10), { mimeType: "video/webm" });
-      const got = [];
-      rec.ondataavailable = (e) => got.push(e.data);
-      const over = new Promise((r) => (rec.onstop = r));
-      rec.start();
-      for (let i = 0; i < 25; i++) {
-        g.fillStyle = `hsl(${i * 30},90%,50%)`;
-        g.fillRect(0, 0, 160, 120);
-        await new Promise((r) => setTimeout(r, 100));
-      }
-      rec.stop();
-      await over;
-      return Array.from(new Uint8Array(await new Blob(got).arrayBuffer()));
-    }),
-  );
+  // A film on the theater's own screen: a little reel kept with the tests, and a second film that has none that will run.
   await page.evaluate(() => {
     const g = window.__GAME__;
     g.enter("cinema");
@@ -6640,6 +6619,58 @@ try {
     g.leave(g.city.anchors.hqDoor.x, g.city.anchors.hqDoor.z + 2, 0);
     for (let i = 0; i < 60; i++) g.tick(1 / 30, false);
   });
+
+  // The heart of the city: every new place can be walked up to and read, and has its thing to do; and
+  // the drive-in shows the film on its own screen, out under the sky.
+  const heart = await page.evaluate(() => {
+    const g = window.__GAME__;
+    const run = (n) => {
+      for (let i = 0; i < n; i++) g.tick(1 / 30, false);
+    };
+    const wanted = [/Read about Crosstown/, /Read about Clayborn/, /Read about Church Park/, /Read about Mason Temple/, /Read about The Four Way/, /Read about Summer Avenue/, /plate at the Four Way/, /song on the air/, /Royal Studios: cut one/, /Pick a movie at the drive-in/];
+    const use = (re) => {
+      const s = g.spots.find((q) => re.test(q.label()));
+      if (!s) return "none";
+      g.warp(s.x, s.z, 0);
+      run(3);
+      return re.test(g.nearSpot?.label() ?? "") ? "" : `${re}: ${g.nearSpot?.label()} at ${g.pos.x.toFixed(1)},${g.pos.z.toFixed(1)}`;
+    };
+    const wrong = wanted.map(use).filter(Boolean);
+    g.save.dollars = 50;
+    use(/plate at the Four Way/);
+    g.nearSpot?.act();
+    const ate = 50 - g.save.dollars;
+    use(/Pick a movie at the drive-in/);
+    g.nearSpot?.act();
+    return { wrong, ate, menu: g.overlay };
+  });
+  check(heart.wrong.length === 0 && heart.ate === 6 && heart.menu === "cinema", "the six new Memphis places can each be reached, read about and used", heart);
+  await page.click('[data-film-pick="hi_de_ho"]');
+  const lotFilm = await page.waitForFunction(() => (window.__GAME__.tick(1 / 30, false), window.__GAME__.show.showing), undefined, { timeout: 15000 }).then(() => true, () => false);
+  const outside = await page.evaluate(() => {
+    const g = window.__GAME__;
+    for (let i = 0; i < 90; i++) g.tick(1 / 30, false);
+    const p = g.lot.picture;
+    const w = p.h * g.show.shape;
+    const inside = [-1, 1].every((a) => [-1, 1].every((b) => {
+      const v = g.camera.position.clone().set(p.x + (a * w) / 2, p.y + (b * p.h) / 2, p.z).project(g.camera);
+      return Math.abs(v.x) <= 1 && Math.abs(v.y) <= 1;
+    }));
+    g.tick(1 / 30);
+    const lies = document.querySelector("video[data-reel]").getBoundingClientRect();
+    const v0 = g.camera.position.clone().set(p.x - w / 2, p.y + p.h / 2, p.z).project(g.camera);
+    const fits = Math.abs(lies.left - ((v0.x + 1) / 2) * innerWidth) < 6 && Math.abs(lies.top - ((1 - v0.y) / 2) * innerHeight) < 6;
+    return { inside, fits, place: g.place, reel: g.lot.reel.visible, indoors: g.rooms.cinema.reel.visible };
+  });
+  await page.screenshot({ path: `${out}/drive-in.png` });
+  const wentOff = await page.evaluate(() => {
+    const g = window.__GAME__;
+    g.leaveSeat();
+    g.warp(0, -150, 0);
+    for (let i = 0; i < 10; i++) g.tick(1 / 30, false);
+    return g.show.film === null && !g.lot.reel.visible;
+  });
+  check(lotFilm && outside.inside && outside.fits && outside.place === "street" && outside.reel && !outside.indoors && wentOff, "a film runs on the drive-in's screen, and stops when he leaves the lot", { lotFilm, ...outside, wentOff });
 
   // The radio, with a station that answers and one that does not.
   const wav = Buffer.alloc(44 + 16000 * 4);

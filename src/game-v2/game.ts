@@ -127,6 +127,7 @@ import { OPEN_SPOTS } from "./world/openspots";
 import { buildClubRoom, type ClubRoom } from "./world/club";
 import { buildRinkRoom, type RinkRoom } from "./world/rink";
 import { buildMallRoom, type MallRoom } from "./world/mallroom";
+import { DRIVEIN_STAND, FOURWAY_DOOR, CROSSTOWN_DOOR, buildDriveScreen } from "./world/heart";
 import { CINEMA_DOORS, GIBSONS_DOOR, MALL_DOOR, PALETTES, paintPiece } from "./world/lost";
 import { SkatePark } from "./play/skatepark";
 import { buildFunRoom, buildLaserRoom, type FunRoom, type LaserRoom } from "./world/funhouse";
@@ -404,11 +405,16 @@ export class Game {
   /** The film on the big screen at the picture house. */
   readonly show = new Projector(
     () => {
-      this.rooms.cinema.run(this.show.showing ? this.show.shape : null);
+      const shape = this.show.showing ? this.show.shape : null;
+      this.rooms.cinema.run(this.outdoors ? null : shape);
+      this.lot.run(this.outdoors ? shape : null);
       this.push();
     },
     () => this.open("cinema"),
   );
+  /** The screen at the drive-in, and whether that is where the film is. */
+  readonly lot = buildDriveScreen();
+  private outdoors = false;
   /** What he has from the counter at the picture house, and the picture of it in his hands. */
   private snack: Snack | null = null;
   private held: THREE.Sprite | null = null;
@@ -818,6 +824,7 @@ export class Game {
 
     this.benji = new Card(OUTFITS[this.save.wearing]?.art ?? OUTFITS.starter.art, BENJI_HEIGHT);
     this.scene.add(this.benji.group);
+    this.city.exterior.add(this.lot.group);
     this.twin = new Card(OUTFITS[this.save.wearing]?.art ?? OUTFITS.starter.art, BENJI_HEIGHT);
     this.twin.visible = false;
     this.rooms.hq.group.add(this.twin.group);
@@ -2964,7 +2971,9 @@ export class Game {
     const again = this.show.film?.id === f.id;
     if (!again && !this.spend(TICKET)) return;
     this.close();
-    const { seat } = this.rooms.cinema;
+    if (!again && this.show.film) this.show.stop();
+    this.outdoors = this.place === "street";
+    const { seat } = this.outdoors ? this.lot : this.rooms.cinema;
     this.pos.x = seat.x;
     this.pos.z = seat.z;
     this.heading = this.camYaw = Math.PI;
@@ -2986,14 +2995,14 @@ export class Game {
     this.snack = this.snack && this.snack !== what ? "both" : what;
     this.fedUntil = Math.max(this.fedUntil, this.time) + (what === "popcorn" ? 90 : 60);
     const till = this.rooms.cinema.till[what];
-    this.troupes.cinema?.serveAt(till.x, till.z);
+    if (this.place === "cinema") this.troupes.cinema?.serveAt(till.x, till.z);
     this.toast(this.snack === "both" ? "Popcorn and a drink. Now it's a movie." : what === "popcorn" ? "Extra butter. Go find a seat." : "Ice cold, lid on, straw in.", 3);
     this.push();
   }
 
   /** From his seat: the whole picture, as big as this screen can show it. */
   private seatCam(dt: number) {
-    const p = this.rooms.cinema.picture;
+    const p = this.outdoors ? this.lot.picture : { ...this.rooms.cinema.picture, x: this.rooms.cinema.seat.x };
     const film = this.show.showing;
     const w = film ? Math.min(p.w, p.h * this.show.shape) : p.w * 0.72;
     const h = film ? w / this.show.shape : p.h;
@@ -3001,14 +3010,14 @@ export class Game {
     const fov = 46;
     const k = Math.tan((fov * Math.PI) / 360);
     // Far enough back for the picture and a little of the room round it, but still in the house.
-    const far = Math.min(22, Math.max((h * 0.66) / k, (w * 0.52) / (k * aspect)));
+    const far = Math.min(this.outdoors ? 60 : 22, Math.max((h * 0.66) / k, (w * 0.52) / (k * aspect)));
     const tall = Math.max(h * 0.66, (w * 0.52) / aspect);
     const open = (Math.atan(tall / far) * 360) / Math.PI;
-    _v.set(this.rooms.cinema.seat.x, p.y - 0.45, p.z + far);
+    _v.set(p.x, p.y - 0.45, p.z + far);
     const near = this.camera.position.distanceTo(_v) < 14 && dt > 0;
     if (near) this.camera.position.lerp(_v, damp(2.6, dt));
     else this.camera.position.copy(_v);
-    this.camera.lookAt(this.rooms.cinema.seat.x, p.y - 0.45, p.z);
+    this.camera.lookAt(p.x, p.y - 0.45, p.z);
     if (Math.abs(this.camera.fov - open) > 0.05) {
       this.camera.fov = near ? this.camera.fov + (open - this.camera.fov) * damp(3, dt) : open;
       this.camera.updateProjectionMatrix();
@@ -3108,9 +3117,10 @@ export class Game {
     for (const r of Object.values(this.rooms)) r.group.visible = false;
     if (place !== "hq") this.untry();
     if (place !== "cinema") this.snack = null;
-    if (place !== "cinema" && this.show.film) {
+    if (this.show.film && place !== (this.outdoors ? "street" : "cinema")) {
       this.show.stop();
       this.rooms.cinema.run(null);
+      this.lot.run(null);
     }
     this.place = place;
     this.room = place === "street" ? null : this.rooms[place];
@@ -4390,6 +4400,29 @@ export class Game {
       this.sound.ui();
       this.push();
     });
+    // Soulsville and Crosstown: a plate, and the stair.
+    const fw = sitePoint(SITES.fourway, FOURWAY_DOOR.lx, FOURWAY_DOOR.lz + 1.8);
+    this.spot("street", fw.x, fw.z, 2.2, "A plate at the Four Way: catfish, greens, yams · $6", () => {
+      if (!this.spend(6)) return;
+      this.fedUntil = Math.max(this.fedUntil, this.time + 240);
+      this.toast("Catfish, greens, yams and a square of cornbread. That will hold you all day.", 4.5);
+      this.sound.ui();
+      this.push();
+    });
+    const ct = sitePoint(SITES.crosstown, CROSSTOWN_DOOR.lx, CROSSTOWN_DOOR.lz + 2.4);
+    this.spot("street", ct.x, ct.z, 2.6, "A song on the air at Crosstown", () => {
+      const first = !this.save.flags.onair;
+      this.save.flags.onair = true;
+      if (first) this.earn(0, 3, { quiet: true });
+      this.say("Crosstown Concourse", "You're looking up the red stair when somebody leans out of the radio booth. \"You're Benji, right? Say what up to the whole city.\" So you do.");
+      this.persist();
+    });
+    // The drive-in: a post to pick a film at, and the stand.
+    this.spot("street", this.lot.seat.x, this.lot.seat.z, 2.6, () => (this.show.film ? "Sit back and watch" : `Pick a movie at the drive-in · $${TICKET}`), () => (this.show.film ? this.show.sit(true) : this.open("cinema")));
+    for (const [what, dx] of [["popcorn", -2.4], ["drink", 2.4]] as const) {
+      const p = sitePoint(SITES.drivein, DRIVEIN_STAND.lx + dx, DRIVEIN_STAND.lz - 0.6);
+      this.spot("street", p.x, p.z, 1.6, what === "popcorn" ? `Buy popcorn · $${SNACK}` : `Buy a cold drink · $${SNACK}`, () => this.buySnack(what));
+    }
     // The Tower: the skate plaza, and the wall anybody can paint.
     const P = SKATE_PLAZA;
     this.spot("street", P.minX + 5, P.minZ + 2, 2.2, "Skate the plaza", () => this.skatePlaza());
@@ -5016,7 +5049,7 @@ export class Game {
 
   private updateWalk(dt: number) {
     const m = this.input.move();
-    if (this.show.watching && this.place === "cinema") {
+    if (this.show.watching) {
       if (Math.hypot(m.x, m.y) < 0.3 && !this.afterFade) {
         this.input.takeLook();
         this.benji.speed = 0;
@@ -5457,6 +5490,19 @@ export class Game {
 
     // Benji only counts as someone to walk round and talk to while he is on foot.
     const afoot = this.mode === "walk" ? this.pos : null;
+    if (!this.room) {
+      this.lot.pulse(this.time);
+      // Off the lot: the film stops, and the popcorn is finished.
+      const { seat } = this.lot;
+      if ((this.show.film || this.snack) && Math.hypot(this.pos.x - seat.x, this.pos.z - seat.z) > 85) {
+        this.show.stop();
+        this.lot.run(null);
+        this.snack = null;
+        this.push();
+      }
+    }
+    if (!this.held && this.snack) this.scene.add((this.held = snackSprite()));
+    if (this.held) holdSnack(this.held, this.show.watching || this.mode !== "walk" ? null : this.snack, this.benji, cam, this.tint, this.time);
     if (this.place !== "street") {
       // In the Memphian everybody moves to the band, and the stage lights go with it.
       const live = this.place === "club";
@@ -5481,8 +5527,6 @@ export class Game {
       if (this.place === "palace") this.rooms.palace.pulse(this.time, dt);
       if (this.place === "cinema") {
         this.rooms.cinema.pulse(this.time, dt);
-        if (!this.held && this.snack) this.rooms.cinema.group.add((this.held = snackSprite()));
-        if (this.held) holdSnack(this.held, this.show.watching ? null : this.snack, this.benji, cam, this.tint, this.time);
       }
       if (this.place === "hq") this.reflect(dt, cam);
       if (this.place === "mall") {
@@ -5739,7 +5783,7 @@ export class Game {
         this.room ? 0.06 : 0.13 * this.sky.look.hemiPower + 0.03,
       );
       // The film lies under the game's picture, seen through an opening the shape of the screen.
-      const reel = this.place === "cinema" && this.show.showing && this.overlay !== "photo" ? this.rooms.cinema.reel : null;
+      const reel = this.show.showing && this.overlay !== "photo" ? (this.outdoors ? this.lot.reel : this.rooms.cinema.reel) : null;
       this.stage.opening = reel;
       this.show.place(reel, this.camera, this.stage.renderer.domElement);
       this.stage.render();

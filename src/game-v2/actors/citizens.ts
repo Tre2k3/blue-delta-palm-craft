@@ -374,6 +374,10 @@ export class Citizens {
       ["courts", "the tennis courts", "Going by the courts on Park Avenue.", "Coach Renee is running them ragged.", "watch", { fun: 0.6 }],
       ["superd", "Super D", "Got to run by Super D for Mama.", "In and out. That's what I said an hour ago.", "watch", { hunger: 0.3, style: 0.4 }],
       ["gibsons", "Gibson's", "Going to Gibson's. The hot light is on.", "One donut. Alright, two.", "eat", { hunger: 1 }],
+      ["fourway", "the Four Way", "Headed to the Four Way before the greens run out.", "Get the catfish. Don't argue with me, get the catfish.", "eat", { hunger: 1 }],
+      ["churchpark", "Church Park", "Going to sit in Church Park a while.", "Mr. Church built this for us in 1899. Think about that.", "watch", { rest: 0.9, social: 0.3 }],
+      ["clayborn", "Clayborn Temple", "Stopping by Clayborn Temple. My granddaddy marched from there.", "I Am a Man. Four words. Still true.", "watch", { rest: 0.6 }],
+      ["crosstown", "Crosstown", "Going up to Crosstown. Something's always going on.", "I remember when this was all boarded up. Look at it now.", "watch", { fun: 0.6, style: 0.4 }],
       ["shoe", "the big shoe", "Meeting somebody by the big shoe on Lamar.", "Meet me at the shoe. Everybody knows where that is.", "watch", { social: 0.5, fun: 0.2 }],
     ] as const) {
       const p = POIS.find((q) => q.id === id);

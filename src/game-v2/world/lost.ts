@@ -16,20 +16,20 @@ const BLOCK = '"Bebas Neue", "Arial Narrow", Impact, sans-serif';
  * the ones that were lit come up with the rest of the city's neon at night.
  */
 
-function frameOf(ctx: BuildCtx, s: Site) {
+export function frameOf(ctx: BuildCtx, s: Site) {
   const f = siteFrame(s);
   return new Frame(ctx, f.ox, f.oz, f.yaw);
 }
 
 /** A painted face that glows a little after dark, the way a backlit sign does. */
-function lit(ctx: BuildCtx, map: THREE.Texture, lo = 0.88, hi = 1.35, cut = false) {
+export function lit(ctx: BuildCtx, map: THREE.Texture, lo = 0.88, hi = 1.35, cut = false) {
   const m = new THREE.MeshBasicMaterial({ map, toneMapped: false, alphaTest: cut ? 0.5 : 0, side: cut ? THREE.DoubleSide : THREE.FrontSide });
   ctx.glow.basic(m, lo, hi);
   return m;
 }
 
 /** Text as big as it fits. */
-function fit(g: CanvasRenderingContext2D, text: string, maxW: number, px: number, font: string) {
+export function fit(g: CanvasRenderingContext2D, text: string, maxW: number, px: number, font: string) {
   let s = px;
   g.font = font.replace("%", String(s));
   while (g.measureText(text).width > maxW && s > 8) {
@@ -49,7 +49,7 @@ function grime(g: CanvasRenderingContext2D, w: number, h: number, seed: number, 
 }
 
 /** The history plaque on its post, by the walk, its face to the street. */
-function plaque(ctx: BuildCtx, s: Site) {
+export function plaque(ctx: BuildCtx, s: Site) {
   const f = frameOf(ctx, s);
   const { lx, lz } = s.plaque;
   const post = std(0x2a1c12, 0.6, 0.3);
@@ -89,7 +89,7 @@ function plaque(ctx: BuildCtx, s: Site) {
 }
 
 /** A tall lot light: pole, a lit head, its pool. */
-function lotLight(ctx: BuildCtx, f: Frame, lx: number, lz: number, color = 0xfff0d0) {
+export function lotLight(ctx: BuildCtx, f: Frame, lx: number, lz: number, color = 0xfff0d0) {
   f.add(new THREE.CylinderGeometry(0.1, 0.16, 8, 6), MAT.steel(), lx, Y0 + 4, lz);
   f.box(1.4, 0.22, 0.5, lx, Y0 + 8.05, lz, MAT.steel());
   f.box(1.2, 0.08, 0.4, lx, Y0 + 7.92, lz, emissiveMat(ctx, color, 0.2, 2.6));
@@ -99,7 +99,7 @@ function lotLight(ctx: BuildCtx, f: Frame, lx: number, lz: number, color = 0xfff
 }
 
 /** Painted bays across a lot, `len` deep, from lx0 to lx1 at depth lz. */
-function bays(ctx: BuildCtx, f: Frame, lx0: number, lx1: number, lz: number, len = 5, paint?: THREE.Material) {
+export function bays(ctx: BuildCtx, f: Frame, lx0: number, lx1: number, lz: number, len = 5, paint?: THREE.Material) {
   const m = paint ?? paintMat(0xe8e6de, 0.7);
   for (let x = lx0; x <= lx1; x += 3) f.flat(0.12, len, x, Y0 + 0.012, lz, m, ctx.flat);
 }

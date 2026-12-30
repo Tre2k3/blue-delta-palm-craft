@@ -5,6 +5,7 @@ import { arcadeRestaurant, centralStation, commerceSquare, firstHorizon, instead
 import { garage, house, lotSurface, midrise, shopRow, tower } from "./buildings";
 import { buildRinkExterior } from "./rink";
 import { appletreeCinema, cherokeeLanes, enchantedShoe, gibsonsDonuts, imperialLanes, lamarTheatre, mallOfMemphis, mendenhallHouse, seessels, superDIkes, towerOnLamar } from "./lost";
+import { churchPark, clayborn, crosstown, driveIn, masonTemple, soulsvilleCorner } from "./heart";
 import {
   MAT,
   Frame,
@@ -96,6 +97,13 @@ export function buildMemphis(ctx: BuildCtx) {
       houses(ctx, L, 8, true);
       mendenhallHouse(ctx);
     }),
+    // The heart of the city.
+    "9,6": (L) => insteadOf(ctx, (c) => filler(c, L, 9, 6), () => crosstown(ctx, L)),
+    "1,4": (L) => insteadOf(ctx, (c) => filler(c, L, 1, 4), () => clayborn(ctx, L)),
+    "2,5": (L) => insteadOf(ctx, (c) => filler(c, L, 2, 5), () => churchPark(ctx, L)),
+    "0,6": (L) => insteadOf(ctx, (c) => filler(c, L, 0, 6), () => masonTemple(ctx, L)),
+    "1,6": (L) => insteadOf(ctx, (c) => filler(c, L, 1, 6), () => soulsvilleCorner(ctx, L)),
+    "9,4": (L) => insteadOf(ctx, (c) => filler(c, L, 9, 4), () => driveIn(ctx, L)),
     // Memphis parks.
     "8,8": (L) => insteadOf(ctx, (c) => filler(c, L, 8, 8), () => buildShell(ctx, L)),
     "9,5": (L) => insteadOf(ctx, (c) => filler(c, L, 9, 5), () => buildShelby(ctx, L)),

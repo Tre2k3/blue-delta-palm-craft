@@ -392,7 +392,13 @@ export type SiteId =
   | "gibsons"
   | "lamar"
   | "tower"
-  | "mendenhall";
+  | "mendenhall"
+  | "crosstown"
+  | "clayborn"
+  | "churchpark"
+  | "mason"
+  | "fourway"
+  | "drivein";
 export type Site = {
   id: SiteId;
   name: string;
@@ -527,6 +533,72 @@ export const SITES: Record<SiteId, Site> = {
     face: "south",
     plaque: { lx: 9.5, lz: -0.9 },
     color: "#9aa7b4",
+  },
+  crosstown: {
+    id: "crosstown",
+    name: "Crosstown Concourse",
+    kicker: "BACK FROM THE DEAD",
+    text: "Sears opened this giant in 1927, a store and a mail-order house under one tower. It sat empty for years. In 2017 it came back as Crosstown Concourse: apartments, clinics, galleries, a theater and WYXR radio, round a red spiral stair.",
+    col: 9,
+    row: 6,
+    face: "south",
+    plaque: { lx: 14, lz: -0.9 },
+    color: "#ff4a3a",
+  },
+  clayborn: {
+    id: "clayborn",
+    name: "Clayborn Temple",
+    kicker: "1968 · I AM A MAN",
+    text: "The striking sanitation workers met here in 1968 and marched from its doors, and the I AM A MAN signs were carried from here. A fire on April 28, 2025 gutted the real building. In this Memphis it stands whole.",
+    col: 1,
+    row: 4,
+    face: "north",
+    plaque: { lx: 0, lz: -0.9 },
+    color: "#e6d9bc",
+  },
+  churchpark: {
+    id: "churchpark",
+    name: "Church Park",
+    kicker: "BEALE AND 4TH · 1899",
+    text: "Robert R. Church Sr. built this park and its auditorium in 1899, when Black Memphians were shut out of the city's own. The first NAACP branch in Tennessee was organized here in 1917.",
+    col: 2,
+    row: 5,
+    face: "north",
+    plaque: { lx: 10, lz: -0.9 },
+    color: "#7ddc6a",
+  },
+  mason: {
+    id: "mason",
+    name: "Mason Temple",
+    kicker: "APRIL 3, 1968",
+    text: "Mason Temple is the home of the Church of God in Christ. Dr. Martin Luther King Jr. gave his last speech here, I've Been to the Mountaintop, on the stormy night of April 3, 1968.",
+    col: 0,
+    row: 6,
+    face: "south",
+    plaque: { lx: 16, lz: -0.9 },
+    color: "#f2d08a",
+  },
+  fourway: {
+    id: "fourway",
+    name: "The Four Way & Royal Studios",
+    kicker: "SOULSVILLE",
+    text: "Irene and Clint Cleaves opened the Four Way in 1946, and everybody from Dr. King to Isaac Hayes sat down to eat. Royal Studios, in an old picture house, is where Willie Mitchell cut the records that made Al Green a star.",
+    col: 1,
+    row: 6,
+    face: "south",
+    plaque: { lx: 0, lz: -0.9 },
+    color: "#ffb03a",
+  },
+  drivein: {
+    id: "drivein",
+    name: "Summer Avenue Drive-In",
+    kicker: "SUMMER AVENUE",
+    text: "Kemmons Wilson opened a drive-in on Summer Avenue in 1948. Four years later, up the same road, he opened the very first Holiday Inn. Tonight the lot is yours: every movie is two dollars.",
+    col: 9,
+    row: 4,
+    face: "south",
+    plaque: { lx: 0, lz: -0.9 },
+    color: "#5ae0ff",
   },
 };
 export const SITE_LIST = Object.values(SITES);
