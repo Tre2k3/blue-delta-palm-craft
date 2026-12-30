@@ -49,7 +49,7 @@ export function GameV2() {
 
   return (
     <div className="fixed inset-0 overflow-hidden bg-[#071018]">
-      <canvas ref={canvas} className="block h-full w-full" />
+      <canvas ref={canvas} className="relative block h-full w-full" />
       {game && hud && <Hud game={game} hud={hud} />}
       {!game && !error && !bare && (
         <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 bg-[#050608]" style={{ backgroundImage: "linear-gradient(180deg, rgba(5,6,8,0.55), rgba(5,6,8,0.9)), url(/game/opening-title.webp)", backgroundSize: "cover", backgroundPosition: "center" }}>

@@ -16,8 +16,10 @@ export type CinemaRoom = Room & {
   seats: Spot[];
   screen: Spot;
   lobby: { x: number; z: number; fx: number; fz: number }[];
-  /** Puts a film on the big screen, `shape` its width over its height. Null brings the slides back. */
-  run(tex: THREE.Texture | null, shape?: number): void;
+  /** Readies the big screen for a film, `shape` its width over its height. Null brings the slides back. */
+  run(shape: number | null): void;
+  /** Where the film goes: a sheet one unit square, stretched to the picture. */
+  reel: THREE.Mesh;
   /** The screen: how high its middle is, and how tall the picture. */
   picture: { y: number; z: number; h: number; w: number };
   pulse(time: number, dt: number): void;
@@ -162,8 +164,8 @@ export function buildCinemaRoom(): CinemaRoom {
   const film = new THREE.CanvasTexture(canvas);
   film.colorSpace = THREE.SRGBColorSpace;
   f.wall(16.6, 6.5, 0, 4.4, -Z + 0.27, new THREE.MeshBasicMaterial({ map: film, toneMapped: false }), ctx.flat);
-  // The film itself: a sheet just off the screen, cut to the shape of the picture.
-  const reelMat = new THREE.MeshBasicMaterial({ color: 0xe4e4e4, toneMapped: false });
+  // Where the film goes: a black sheet just off the screen, cut to the shape of the picture.
+  const reelMat = new THREE.MeshBasicMaterial({ color: 0x000000 });
   const reel = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), reelMat);
   reel.position.set(C.x, 4.2, C.z - Z + 0.3);
   reel.visible = false;
@@ -236,15 +238,14 @@ export function buildCinemaRoom(): CinemaRoom {
       { ...at(10, -3), fx: C.x, fz: C.z - Z },
       { ...at(-10, 0), fx: C.x, fz: C.z - Z },
     ],
-    run(tex, shape = 4 / 3) {
-      reel.visible = !!tex;
-      if (reelMat.map !== tex) {
-        reelMat.map = tex;
-        reelMat.needsUpdate = true;
-      }
+    reel,
+    run(shape) {
+      reel.visible = shape !== null;
+      if (shape === null) return;
       const w = Math.min(16.6, 6 * shape);
       reel.scale.set(w, w / shape, 1);
-      if (tex && shown !== -2) {
+      reel.updateWorldMatrix(true, false);
+      if (shown !== -2) {
         // Black round the picture, whatever its shape.
         shown = -2;
         g.fillStyle = "#050506";

@@ -12,9 +12,14 @@ export type FilmHud = {
   watching: boolean;
 };
 
+const _m = new THREE.Matrix4();
+const _px = new THREE.Matrix4();
+const _page = new THREE.Matrix4();
+
 /**
  * The projector at the picture house. A film runs on the theater's own screen, with its sound in
- * the room, for as long as he is in the building. One that will not run there is handed back
+ * the room, for as long as he is in the building. The film is an ordinary video on the page, lying
+ * under the game and leaned to match the screen: its host lets anyone play it, but not draw with it. One that will not run there is handed back
  * through `onLost`, to be shown in the Internet Archive's own player.
  */
 export class Projector {
@@ -22,7 +27,6 @@ export class Projector {
   watching = false;
   /** A film that would not run on the screen: the bill opens on it in the Archive's player. */
   failed: Film | null = null;
-  tex: THREE.VideoTexture | null = null;
   private video: HTMLVideoElement | null = null;
   private live = false;
   private held = false;
@@ -85,7 +89,8 @@ export class Projector {
     const url = reels.shift();
     if (!url) return this.lost(f);
     const v = document.createElement("video");
-    v.crossOrigin = "anonymous";
+    v.dataset.reel = f.id;
+    v.style.cssText = "position:absolute;left:0;top:0;transform-origin:0 0;pointer-events:none;object-fit:fill;max-width:none;visibility:hidden";
     v.playsInline = true;
     v.setAttribute("playsinline", "true");
     v.preload = "auto";
@@ -95,8 +100,6 @@ export class Projector {
     v.addEventListener("playing", () => {
       if (this.video !== v || this.live) return;
       clearTimeout(this.wait);
-      this.tex = new THREE.VideoTexture(v);
-      this.tex.colorSpace = THREE.SRGBColorSpace;
       this.live = true;
       this.onChange();
     });
@@ -151,16 +154,49 @@ export class Projector {
     }
   }
 
+  /** Lays the film where the camera sees `reel`, on the page under the game's own canvas. */
+  place(reel: THREE.Mesh | null, camera: THREE.PerspectiveCamera, canvas: HTMLCanvasElement) {
+    const v = this.video;
+    if (!v) return;
+    if (!reel) {
+      if (v.style.visibility !== "hidden") v.style.visibility = "hidden";
+      return;
+    }
+    if (!v.isConnected) canvas.before(v);
+    const h = 720;
+    const w = Math.round(h * this.shape);
+    if (v.style.width !== `${w}px`) {
+      v.style.width = `${w}px`;
+      v.style.height = `${h}px`;
+    }
+    const W = canvas.clientWidth / 2;
+    const H = canvas.clientHeight / 2;
+    // From the video's own corner, to the sheet in the room, to the lens, to the page.
+    _px.set(1 / w, 0, 0, -0.5, 0, -1 / h, 0, 0.5, 0, 0, 1, 0, 0, 0, 0, 1);
+    _page.set(W, 0, 0, W, 0, -H, 0, H, 0, 0, 0, 0, 0, 0, 0, 1);
+    camera.updateMatrixWorld();
+    _m.multiplyMatrices(_page, camera.projectionMatrix).multiply(camera.matrixWorldInverse).multiply(reel.matrixWorld).multiply(_px);
+    const e = _m.elements;
+    // A video has no depth of its own.
+    e[8] = e[9] = e[11] = 0;
+    e[10] = 1;
+    // Nothing to see with the whole sheet behind him.
+    const front = Math.max(e[15]!, e[15]! + e[3]! * w, e[15]! + e[7]! * h, e[15]! + e[3]! * w + e[7]! * h);
+    v.style.visibility = front > 0 ? "visible" : "hidden";
+    // Written against the first corner's distance, so the numbers stay in the range a page can hold.
+    const k = 1 / (Math.abs(e[15]!) > 1e-6 ? Math.abs(e[15]!) : 1);
+    v.style.transform = `matrix3d(${e.map((n, i) => (i === 10 ? 1 : n * k)).map((n) => n.toFixed(9)).join(",")})`;
+  }
+
   private drop() {
     const v = this.video;
     this.video = null;
     this.live = false;
-    this.tex?.dispose();
-    this.tex = null;
     if (v) {
       v.pause();
       v.removeAttribute("src");
       v.load();
+      v.remove();
     }
   }
 

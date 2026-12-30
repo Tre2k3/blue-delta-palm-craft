@@ -403,7 +403,7 @@ export class Game {
   /** The film on the big screen at the picture house. */
   readonly show = new Projector(
     () => {
-      this.rooms.cinema.run(this.show.tex, this.show.shape);
+      this.rooms.cinema.run(this.show.showing ? this.show.shape : null);
       this.push();
     },
     () => this.open("cinema"),
@@ -5705,6 +5705,10 @@ export class Game {
         this.sky.look.hemiSky,
         this.room ? 0.06 : 0.13 * this.sky.look.hemiPower + 0.03,
       );
+      // The film lies under the game's picture, seen through an opening the shape of the screen.
+      const reel = this.place === "cinema" && this.show.showing && this.overlay !== "photo" ? this.rooms.cinema.reel : null;
+      this.stage.opening = reel;
+      this.show.place(reel, this.camera, this.stage.renderer.domElement);
       this.stage.render();
     }
 

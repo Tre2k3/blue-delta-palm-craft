@@ -6556,6 +6556,11 @@ try {
       return Math.abs(v.x) <= 1 && Math.abs(v.y) <= 1;
     }));
     const dark = g.rooms.cinema.ambient.power < 0.6;
+    // The video on the page lies exactly where the screen is seen.
+    g.tick(1 / 30);
+    const lies = document.querySelector("video[data-reel]").getBoundingClientRect();
+    const v0 = g.camera.position.clone().set(g.rooms.cinema.seat.x - w / 2, p.y + p.h / 2, p.z).project(g.camera);
+    const fits = Math.abs(lies.left - ((v0.x + 1) / 2) * innerWidth) < 4 && Math.abs(lies.top - ((1 - v0.y) / 2) * innerHeight) < 4;
     g.leaveSeat();
     run(5);
     const on = g.show.showing && !g.show.watching && g.mode === "walk";
@@ -6565,11 +6570,11 @@ try {
     g.enter("cinema");
     run(60);
     g.open("cinema");
-    return { inside, dark, on, over };
+    return { inside, dark, fits, on, over };
   });
   await page.click('[data-film-pick="killer_diller"]');
   const other = await page.waitForSelector("iframe[data-film]", { timeout: 15000 }).then((f) => f.getAttribute("src"), () => null);
-  check(ran && big.inside && big.dark && big.on && big.over, "a film runs on the theater's own screen, all of it in view, and goes on while he walks about", { ran, ...big });
+  check(ran && big.inside && big.dark && big.fits && big.on && big.over, "a film runs on the theater's own screen, all of it in view, and goes on while he walks about", { ran, ...big });
   check(/killer_diller/.test(other ?? ""), "a film the big screen cannot run plays in the Archive's player", other);
   await page.evaluate(() => {
     const g = window.__GAME__;

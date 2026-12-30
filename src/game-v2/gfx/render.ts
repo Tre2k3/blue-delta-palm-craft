@@ -39,6 +39,12 @@ export type Stage = {
   setPunch(v: number): void;
   /** How wet the ground looks, 0..1.2: how strongly streets and floors mirror the city. */
   setWet(v: number): void;
+  /**
+   * A shape cut clean out of the picture wherever nothing stands in front of it, so what lies under
+   * the game on the page shows through: the film at the picture house. While there is one, the
+   * picture is drawn straight to the screen, whose own depth decides what is in front.
+   */
+  opening: THREE.Mesh | null;
   render(): void;
   resize(): void;
   dispose(): void;
@@ -124,7 +130,19 @@ export function makeStage(canvas: HTMLCanvasElement, scene: THREE.Scene, start: 
     stage.resize();
   };
 
+  const cut = new THREE.Scene();
+  const nothing = new THREE.ShaderMaterial({
+    vertexShader: "void main() { gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
+    fragmentShader: "void main() { gl_FragColor = vec4(0.0); }",
+    blending: THREE.NoBlending,
+    depthWrite: false,
+  });
+  const sheet = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), nothing);
+  sheet.matrixAutoUpdate = false;
+  cut.add(sheet);
+
   const stage: Stage = {
+    opening: null,
     renderer,
     camera,
     get quality() {
@@ -160,10 +178,18 @@ export function makeStage(canvas: HTMLCanvasElement, scene: THREE.Scene, start: 
     },
     render() {
       // The lightest level draws straight to the screen: no off-screen pass, no grading.
-      MARK.value = quality === "low" ? 0 : 1;
-      if (quality === "low") {
+      const straight = quality === "low" || !!stage.opening;
+      MARK.value = straight ? 0 : 1;
+      if (straight) {
         renderer.setRenderTarget(null);
         renderer.render(scene, camera);
+        if (stage.opening) {
+          sheet.matrix.copy(stage.opening.matrixWorld);
+          sheet.matrixWorldNeedsUpdate = true;
+          renderer.autoClear = false;
+          renderer.render(cut, camera);
+          renderer.autoClear = true;
+        }
       } else composer.render();
     },
     resize() {
@@ -179,6 +205,8 @@ export function makeStage(canvas: HTMLCanvasElement, scene: THREE.Scene, start: 
     },
     dispose() {
       composer.dispose();
+      sheet.geometry.dispose();
+      nothing.dispose();
       renderer.dispose();
     },
   };

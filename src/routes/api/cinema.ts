@@ -3,8 +3,8 @@ import { FILMS } from "@/game-v2/play/films";
 
 /**
  * Which films on the bill the Internet Archive is still showing, and for each the picture itself:
- * an address the game may put on the theater's own screen (the Archive has to allow that, so it
- * is asked). A film with no such address plays in the Archive's player instead.
+ * an address that streams it, for the theater's own screen. A film without one plays in the
+ * Archive's player instead.
  */
 export type CinemaReply = { ok: boolean; showing: string[]; gone: string[]; reels: Record<string, string[]>; tried: Record<string, string[]> };
 
@@ -31,18 +31,15 @@ function pickReel(files: Listed[]) {
   return fit.sort((a, b) => score(a) - score(b))[0]?.name ?? null;
 }
 
-const HOME = "https://play.10letters.store";
-
-/** Where a reel really lives, if it answers with film and lets another site draw it; and what it said. */
+/** Where a reel really lives, if it answers with film that can be started anywhere; and what it said. */
 async function threads(url: string): Promise<{ at: string | null; said: string }> {
   const stop = new AbortController();
   const t = setTimeout(() => stop.abort(), 12000);
   try {
-    const r = await fetch(url, { headers: { "user-agent": AGENT, origin: HOME, range: "bytes=0-1" }, redirect: "follow", signal: stop.signal });
-    const open = r.headers.get("access-control-allow-origin");
+    const r = await fetch(url, { headers: { "user-agent": AGENT, range: "bytes=0-1" }, redirect: "follow", signal: stop.signal });
     const kind = r.headers.get("content-type") ?? "";
-    const good = r.ok && r.url.startsWith("https:") && /^video\//i.test(kind) && (open === "*" || open === HOME);
-    return { at: good ? r.url : null, said: `${r.status} ${r.headers.get("content-range") ?? "whole"} ${kind} allow=${open} ${new URL(r.url).host}` };
+    const good = r.status === 206 && r.url.startsWith("https:") && /^video\//i.test(kind);
+    return { at: good ? r.url : null, said: `${r.status} ${r.headers.get("content-range") ?? "whole"} ${kind} ${new URL(r.url).host}` };
   } catch (e) {
     return { at: null, said: e instanceof Error ? e.name : "error" };
   } finally {
@@ -61,10 +58,9 @@ async function look(id: string): Promise<{ up: boolean | null; reels: string[]; 
     const name = pickReel(m.files ?? []);
     if (!name) return { up: false, reels: [], tried: [] };
     const file = `${encodeURIComponent(id)}/${name.split("/").map(encodeURIComponent).join("/")}`;
-    const ways = [`https://archive.org/download/${file}`, `https://archive.org/cors/${file}`];
-    const got = await Promise.all(ways.map(threads));
-    const reels = got.flatMap((g, i) => (g.at ? [g.at, ways[i]!] : []));
-    return { up: true, reels: [...new Set(reels)], tried: got.map((g, i) => `${ways[i]} ${g.said}`) };
+    const way = `https://archive.org/download/${file}`;
+    const got = await threads(way);
+    return { up: true, reels: got.at ? [...new Set([way, got.at])] : [], tried: [`${way} ${got.said}`] };
   } catch {
     return { up: null, reels: [], tried: [] };
   }
