@@ -1,5 +1,5 @@
 // Re-run with: node scripts/pose-tones.mjs. Offline; Chromium decodes the real art.
-import { readFileSync, readdirSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { chromium } from "playwright";
 import ts from "typescript";
 
@@ -71,7 +71,8 @@ const compiled = ts.transpileModule(source, {
   compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext },
 }).outputText;
 
-const browser = await chromium.launch({ headless: true });
+const local = "/opt/pw-browsers/chromium";
+const browser = await chromium.launch({ headless: true, executablePath: existsSync(local) ? local : undefined });
 try {
   const page = await browser.newPage();
   const paths = new Set(names.map((name) => root + name));
