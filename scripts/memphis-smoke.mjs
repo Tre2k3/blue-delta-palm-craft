@@ -329,7 +329,7 @@ try {
     let last = [h.rival.x, h.rival.z];
     let hold = 0;
     for (let i = 0; i < 30 * 240 && !h.over; i++) {
-      g.tick(1 / 30);
+      g.tick(1 / 30, false);
       const c = h.rival.card;
       if (c.pose === "shoot" && /shot-(front|back)/.test(c.current)) seen.shoot = c.current;
       if (c.pose === "ready") seen.ready++;
@@ -351,7 +351,7 @@ try {
       if (h.turn !== "you" && g.input.down("action")) g.input.key("action", false);
     }
     g.input.key("action", false);
-    for (let i = 0; i < 30; i++) g.tick(1 / 30);
+    for (let i = 0; i < 30; i++) g.tick(1 / 30, false);
     g.stage.render = render;
     const out = {
       kind: h.kind,
@@ -629,7 +629,7 @@ try {
     g.save.cooler = [{ name: "Blue Catfish", lb: 12, pay: 40, rarity: "rare", color: "#fff" }];
     const render = g.stage.render;
     g.stage.render = () => {};
-    for (let i = 0; i < 30; i++) g.tick(1 / 30);
+    for (let i = 0; i < 30; i++) g.tick(1 / 30, false);
     g.stage.render = render;
     const prompt = g.prompt;
     const before = g.save.dollars;
@@ -637,7 +637,7 @@ try {
     g.order("velis_lemon");
     const paid = before - g.save.dollars;
     const veli = g.street.members.find((m) => m.team === "velis");
-    for (let i = 0; i < 6; i++) g.tick(1 / 30);
+    for (let i = 0; i < 6; i++) g.tick(1 / 30, false);
     const handed = {
       serving: veli?.serving > 0,
       pose: veli?.card.pose,
@@ -645,11 +645,11 @@ try {
     };
     g.warp(a.windows.catch.x, a.windows.catch.z, 0);
     g.stage.render = () => {};
-    for (let i = 0; i < 10; i++) g.tick(1 / 30);
+    for (let i = 0; i < 10; i++) g.tick(1 / 30, false);
     g.foodAt = "catch";
     g.order("catch_grill");
     const cook = g.street.members.find((m) => m.team === "catch");
-    for (let i = 0; i < 6; i++) g.tick(1 / 30);
+    for (let i = 0; i < 6; i++) g.tick(1 / 30, false);
     g.stage.render = render;
     const plated = {
       serving: cook?.serving > 0,
@@ -710,7 +710,7 @@ try {
     g.warp(spot.x, spot.z, 0);
     const render = g.stage.render;
     g.stage.render = () => {};
-    for (let i = 0; i < 10; i++) g.tick(1 / 30);
+    for (let i = 0; i < 10; i++) g.tick(1 / 30, false);
     g.stage.render = render;
     return { total: c.total, left: c.left, gained: g.save.dollars - before };
   });
@@ -727,7 +727,7 @@ try {
     const draw = g.stage.render;
     g.stage.render = () => {};
     const run = (until, seconds) => {
-      for (let i = 0; i < seconds * 30 && !until(); i++) g.tick(1 / 30);
+      for (let i = 0; i < seconds * 30 && !until(); i++) g.tick(1 / 30, false);
     };
     run(() => false, 1.5);
     const fun = g.rooms.fun;
@@ -797,7 +797,7 @@ try {
     const draw = g.stage.render;
     g.stage.render = () => {};
     const run = (until, seconds) => {
-      for (let i = 0; i < seconds * 30 && !until(); i++) g.tick(1 / 30);
+      for (let i = 0; i < seconds * 30 && !until(); i++) g.tick(1 / 30, false);
     };
     g.setPlace("laser");
     g.begin(g.laser, "laser");
@@ -860,7 +860,7 @@ try {
     const draw = g.stage.render;
     g.stage.render = () => {};
     const run = (until, seconds) => {
-      for (let i = 0; i < seconds * 30 && !until(); i++) g.tick(1 / 30);
+      for (let i = 0; i < seconds * 30 && !until(); i++) g.tick(1 / 30, false);
     };
     run(() => false, 0.5);
     g.begin(g.race, "race");
@@ -937,13 +937,13 @@ try {
     g.playBall("practice");
     const draw = g.stage.render;
     g.stage.render = () => {};
-    for (let i = 0; i < 20; i++) g.tick(1 / 30);
+    for (let i = 0; i < 20; i++) g.tick(1 / 30, false);
     g.input.hold("action", true);
-    for (let i = 0; i < 12; i++) g.tick(1 / 30);
+    for (let i = 0; i < 12; i++) g.tick(1 / 30, false);
     const pose = g.benji.pose;
     const drawing = g.benji.current;
     g.input.hold("action", false);
-    for (let i = 0; i < 10; i++) g.tick(1 / 30);
+    for (let i = 0; i < 10; i++) g.tick(1 / 30, false);
     g.activity?.quit();
     g.stage.render = draw;
     return {
@@ -995,10 +995,10 @@ try {
     g.enter("fun");
     const draw = g.stage.render;
     g.stage.render = () => {};
-    for (let i = 0; i < 45; i++) g.tick(1 / 30);
+    for (let i = 0; i < 45; i++) g.tick(1 / 30, false);
     const t = g.troupes.fun;
     const before = t.members.map((m) => [m.x, m.z]);
-    for (let i = 0; i < 30 * 40; i++) g.tick(1 / 30);
+    for (let i = 0; i < 30 * 40; i++) g.tick(1 / 30, false);
     const moved = t.members.filter(
       (m, i) => !m.posted && Math.hypot(m.x - before[i][0], m.z - before[i][1]) > 1,
     ).length;
@@ -1162,14 +1162,14 @@ try {
     await new Promise((r) => setTimeout(r, 900));
     const draw = g.stage.render;
     g.stage.render = () => {};
-    for (let i = 0; i < 20; i++) g.tick(1 / 30);
+    for (let i = 0; i < 20; i++) g.tick(1 / 30, false);
     const p0 = g.live.party;
     g.moment(3);
     const slow = g.slowLeft > 0 && g.slowDeep < 0.5;
-    for (let i = 0; i < 20; i++) g.tick(1 / 30);
+    for (let i = 0; i < 20; i++) g.tick(1 / 30, false);
     const sky = g.fireworks.busy;
     const thrown = g.live.party - p0;
-    for (let i = 0; i < 120; i++) g.tick(1 / 30);
+    for (let i = 0; i < 120; i++) g.tick(1 / 30, false);
     g.showResults(
       {
         title: "T",
@@ -1284,7 +1284,7 @@ try {
     const draw = g.stage.render;
     g.stage.render = () => {};
     const run = (n) => {
-      for (let i = 0; i < n; i++) g.tick(1 / 30);
+      for (let i = 0; i < n; i++) g.tick(1 / 30, false);
     };
     // A win at the court opens chapter two's second errand, and whoever sends him on it says so.
     g.save.step = at("tez");
@@ -1363,7 +1363,7 @@ try {
     const draw = g.stage.render;
     g.stage.render = () => {};
     const run = (n) => {
-      for (let i = 0; i < n; i++) g.tick(1 / 30);
+      for (let i = 0; i < n; i++) g.tick(1 / 30, false);
     };
     const sum = (c) => c.r + c.g + c.b;
     g.setPhase("day");
@@ -2330,7 +2330,7 @@ try {
     const draw = g.stage.render;
     g.stage.render = () => {};
     const run = (n) => {
-      for (let i = 0; i < n; i++) g.tick(1 / 30);
+      for (let i = 0; i < n; i++) g.tick(1 / 30, false);
     };
     if (g.overlay) g.close();
     if (g.activity) g.activity.quit();
@@ -2480,11 +2480,11 @@ try {
     g.cheer(near.x, near.z, 6, 2);
     let hands = 0;
     for (let i = 0; i < 40; i++) {
-      g.tick(1 / 30);
+      g.tick(1 / 30, false);
       if (near.card.pose === "cheer") hands++;
     }
     const after = (() => {
-      for (let i = 0; i < 90; i++) g.tick(1 / 30);
+      for (let i = 0; i < 90; i++) g.tick(1 / 30, false);
       return near.going || near.card.pose === null || near.stop.act === "cheer";
     })();
     // At the court a better player sometimes takes an open two to the rim: same two points.
@@ -2493,7 +2493,7 @@ try {
     g.begin(g.hoops, "hoops");
     g.hoops.start("versus");
     const h = g.hoops;
-    for (let i = 0; i < 400 && h.turn !== "rival"; i++) g.tick(1 / 30);
+    for (let i = 0; i < 400 && h.turn !== "rival"; i++) g.tick(1 / 30, false);
     h.rival.wait = 9;
     run(70);
     // From the elbow, with nobody on him.
@@ -2512,7 +2512,7 @@ try {
     let up = "";
     let ran = "";
     for (let i = 0; i < 300 && h.turn === "air"; i++) {
-      g.tick(1 / 30);
+      g.tick(1 / 30, false);
       const cur = (h.rival.card.current || "").split("/").pop();
       if (/dunk-back|shot-front/.test(cur) && h.rival.card.lift > 0.3) up = cur;
       if (/run-(front|back)|drive/.test(cur)) ran = cur;
@@ -2718,15 +2718,15 @@ try {
     c.start();
     run(12);
     c.toss(0, 0, 0.655, 0, 0);
-    for (let i = 0; i < 200 && (c.phase === "fly" || c.phase === "settle"); i++) g.tick(1 / 30);
+    for (let i = 0; i < 200 && (c.phase === "fly" || c.phase === "settle"); i++) g.tick(1 / 30, false);
     const first = {
       state: c.bags.find((b) => b.who === 0 && b.state !== "hand").state,
       next: c.phase,
     };
-    for (let i = 0; i < 300 && c.phase !== "aim"; i++) g.tick(1 / 30);
+    for (let i = 0; i < 300 && c.phase !== "aim"; i++) g.tick(1 / 30, false);
     run(12);
     c.toss(0, 0, 0.3, 0, 0);
-    for (let i = 0; i < 200 && (c.phase === "fly" || c.phase === "settle"); i++) g.tick(1 / 30);
+    for (let i = 0; i < 200 && (c.phase === "fly" || c.phase === "settle"); i++) g.tick(1 / 30, false);
     const short = c.bags.filter((b) => b.who === 0 && b.state !== "hand").map((b) => b.state);
     // One bag shoves another: put a bag below the hole and slide a second into the back of it.
     const a =
@@ -3021,8 +3021,8 @@ try {
     run(4);
     const boatAsk = g.prompt;
     g.input.press("interact");
-    for (let i = 0; i < 200 && g.activity !== g.boat; i++) g.tick(1 / 30);
-    for (let i = 0; i < 90 && g.live.fade > 0.05; i++) g.tick(1 / 30);
+    for (let i = 0; i < 200 && g.activity !== g.boat; i++) g.tick(1 / 30, false);
+    for (let i = 0; i < 90 && g.live.fade > 0.05; i++) g.tick(1 / 30, false);
     const b = g.boat;
     const aboard = g.activity === b && b.state.riding;
     const from = { x: b.state.x, z: b.state.z };
@@ -3067,8 +3067,8 @@ try {
     b.set(-80.4, -209.5, Math.PI, 0);
     run(4);
     g.input.press("interact");
-    for (let i = 0; i < 200 && g.activity === b; i++) g.tick(1 / 30);
-    for (let i = 0; i < 90 && g.live.fade > 0.05; i++) g.tick(1 / 30);
+    for (let i = 0; i < 200 && g.activity === b; i++) g.tick(1 / 30, false);
+    for (let i = 0; i < 90 && g.live.fade > 0.05; i++) g.tick(1 / 30, false);
     const ashore = {
       mode: g.mode,
       x: +g.pos.x.toFixed(1),
@@ -3294,13 +3294,13 @@ try {
     if (g.overlay) g.close();
     if (g.activity) g.activity.quit();
     run(6);
-    for (let i = 0; i < 200 && (g.mode !== "walk" || g.live.fade > 0.05); i++) g.tick(1 / 30);
+    for (let i = 0; i < 200 && (g.mode !== "walk" || g.live.fade > 0.05); i++) g.tick(1 / 30, false);
     const { BLASTERS, TAG_RANKS } = g.tables;
     const L = g.laser;
     // The door: a new player is a Recruit with one blaster; rank opens the other two.
     for (const k of Object.keys(g.save.best)) if (k.startsWith("lt_")) delete g.save.best[k];
     g.enter("fun");
-    for (let i = 0; i < 200 && (g.place !== "fun" || g.live.fade > 0.05); i++) g.tick(1 / 30);
+    for (let i = 0; i < 200 && (g.place !== "fun" || g.live.fade > 0.05); i++) g.tick(1 / 30, false);
     const door = g.rooms.fun.laserDoor;
     g.pos.x = door.x;
     g.pos.z = door.z + 0.5;
@@ -3328,8 +3328,8 @@ try {
       picked: L.loadout().guns.find((q) => q.picked).id,
     };
     document.querySelector("[data-deploy]").click();
-    for (let i = 0; i < 240 && !(g.mode === "laser" && L.phase === "go"); i++) g.tick(1 / 30);
-    for (let i = 0; i < 60 && g.live.fade > 0.05; i++) g.tick(1 / 30);
+    for (let i = 0; i < 240 && !(g.mode === "laser" && L.phase === "go"); i++) g.tick(1 / 30, false);
+    for (let i = 0; i < 60 && g.live.fade > 0.05; i++) g.tick(1 / 30, false);
     await settle();
     await settle();
     const hip = document.querySelector("[data-fp-hip]");
@@ -3595,8 +3595,8 @@ try {
     g.closeResults?.();
     if (g.overlay) g.close();
     L.quit();
-    for (let i = 0; i < 240 && !(g.place === "fun" && g.mode === "walk"); i++) g.tick(1 / 30);
-    for (let i = 0; i < 60 && g.live.fade > 0.05; i++) g.tick(1 / 30);
+    for (let i = 0; i < 240 && !(g.place === "fun" && g.mode === "walk"); i++) g.tick(1 / 30, false);
+    for (let i = 0; i < 60 && g.live.fade > 0.05; i++) g.tick(1 / 30, false);
     const after = {
       place: g.place,
       mode: g.mode,
@@ -3605,7 +3605,7 @@ try {
     };
     // Back out on the street for whatever comes next.
     g.leave(0, -150, 0);
-    for (let i = 0; i < 200 && (g.place !== "street" || g.live.fade > 0.05); i++) g.tick(1 / 30);
+    for (let i = 0; i < 200 && (g.place !== "street" || g.live.fade > 0.05); i++) g.tick(1 / 30, false);
     g.stage.render = draw;
     return {
       ask,
@@ -3827,7 +3827,7 @@ try {
     let stepped = 0;
     let dancing = 0;
     for (let i = 0; i < 660; i++) {
-      g.tick(1 / 30);
+      g.tick(1 / 30, false);
       band.forEach((p, k) => seen[k].add(p.card.pose ?? "a"));
       stepped = Math.max(stepped, ...band.map((p) => p.out));
       // Whoever has reached their spot moves to the tune; the rest are still finding one.
@@ -3866,7 +3866,7 @@ try {
     run(6);
     const door = g.prompt;
     g.input.press("interact");
-    for (let i = 0; i < 240 && (g.place !== "club" || g.live.fade > 0.05); i++) g.tick(1 / 30);
+    for (let i = 0; i < 240 && (g.place !== "club" || g.live.fade > 0.05); i++) g.tick(1 / 30, false);
     run(20);
     const club = g.rooms.club;
     const house = g.clubBand.players;
@@ -3889,7 +3889,7 @@ try {
     const lamp = club.lights[0];
     const glow = new Set();
     for (let i = 0; i < 40; i++) {
-      g.tick(1 / 30);
+      g.tick(1 / 30, false);
       glow.add(Math.round(lamp.intensity));
     }
     g.warp(club.request.x, club.request.z, Math.PI);
@@ -3916,7 +3916,7 @@ try {
     run(5);
     const out = g.prompt;
     g.input.press("interact");
-    for (let i = 0; i < 240 && (g.place !== "street" || g.live.fade > 0.05); i++) g.tick(1 / 30);
+    for (let i = 0; i < 240 && (g.place !== "street" || g.live.fade > 0.05); i++) g.tick(1 / 30, false);
     const back = { place: g.place, at: Math.hypot(g.pos.x - M.x, g.pos.z - M.z) < 4 };
     g.sound.beat = real;
     g.save.dollars = cash0;
@@ -4071,7 +4071,7 @@ try {
     const moves = two.map(() => new Set());
     const led = new Set();
     for (let i = 0; i < 30 * 26; i++) {
-      g.tick(1 / 30);
+      g.tick(1 / 30, false);
       two.forEach((d, k) => {
         moves[k].add(d.card.pose);
         if (Math.hypot(d.x - C.x, d.z - C.z) < 1.7) led.add(k);
@@ -4091,7 +4091,7 @@ try {
     // Stood by it, he cannot keep still either; walking off, he is himself again.
     const free = new Set();
     for (let i = 0; i < 150; i++) {
-      g.tick(1 / 30);
+      g.tick(1 / 30, false);
       if (g.benji.pose) free.add(g.benji.pose);
     }
     g.input.key("up", true);
@@ -4170,7 +4170,7 @@ try {
     // A spin thrown in the count-in: without the drawing for it, he turns right round on the spot.
     g.input.press("action");
     for (let i = 0; i < 14; i++) {
-      g.tick(1 / 30);
+      g.tick(1 / 30, false);
       if (Math.abs(Math.sin(g.heading)) > 0.9) moved.turned++;
     }
     play(3, () => {
@@ -4329,7 +4329,7 @@ try {
     g.tick(1 / 30);
     g.begin(j, "whack");
     j.start();
-    for (let i = 0; i < 100; i++) g.tick(1 / 30);
+    for (let i = 0; i < 100; i++) g.tick(1 / 30, false);
     let root = null;
     let falling = 0;
     for (let i = 0; i < 200 && !falling; i++) {
@@ -4391,7 +4391,7 @@ try {
     const draw = g.stage.render;
     g.stage.render = () => {};
     const run = (n) => {
-      for (let i = 0; i < n; i++) g.tick(1 / 30);
+      for (let i = 0; i < n; i++) g.tick(1 / 30, false);
     };
     if (g.overlay) g.close();
     g.warp(160, 52, 0);
@@ -4460,12 +4460,12 @@ try {
     const draw = g.stage.render;
     g.stage.render = () => {};
     const run = (n) => {
-      for (let i = 0; i < n; i++) g.tick(1 / 30);
+      for (let i = 0; i < n; i++) g.tick(1 / 30, false);
     };
     if (g.overlay) g.close();
     if (g.activity) g.activity.quit();
     run(6);
-    for (let i = 0; i < 200 && (g.mode !== "walk" || g.live.fade > 0.05); i++) g.tick(1 / 30);
+    for (let i = 0; i < 200 && (g.mode !== "walk" || g.live.fade > 0.05); i++) g.tick(1 / 30, false);
     const R = g.rooms.laser;
     const plans = R.arenas.map((a) => ({
       id: a.id,
@@ -4491,8 +4491,8 @@ try {
       shown: L.loadout().maps.find((m) => m.picked)?.id,
     };
     document.querySelector("[data-deploy]").click();
-    for (let i = 0; i < 240 && !(g.mode === "laser" && L.phase === "go"); i++) g.tick(1 / 30);
-    for (let i = 0; i < 60 && g.live.fade > 0.05; i++) g.tick(1 / 30);
+    for (let i = 0; i < 240 && !(g.mode === "laser" && L.phase === "go"); i++) g.tick(1 / 30, false);
+    for (let i = 0; i < 60 && g.live.fade > 0.05; i++) g.tick(1 / 30, false);
     const A = R.arena;
     const C = { x: (R.bounds.minX + R.bounds.maxX) / 2, z: (R.bounds.minZ + R.bounds.maxZ) / 2 };
     const hall = {
@@ -4585,7 +4585,7 @@ try {
       const was = bots.map(() => 0);
       const upstairs = new Set();
       for (let i = 0; i < seconds * 30 && L.phase === "go"; i++) {
-        g.tick(1 / 30);
+        g.tick(1 / 30, false);
         bots.forEach((b, k) => {
           high = Math.max(high, b.y);
           if (b.y > 2.5) upstairs.add(k);
@@ -4608,7 +4608,7 @@ try {
     L.leaving = false;
     g.save.best.lt_map = 2;
     L.start();
-    for (let i = 0; i < 240 && L.phase !== "go"; i++) g.tick(1 / 30);
+    for (let i = 0; i < 240 && L.phase !== "go"; i++) g.tick(1 / 30, false);
     const towersId = R.arena.id;
     hush();
     stand(-14.2, 1.6, 0, Math.PI);
@@ -4620,7 +4620,7 @@ try {
     g.save.best.lt_map = 0;
     L.hold = true;
     L.quit();
-    for (let i = 0; i < 240 && (g.mode !== "walk" || g.live.fade > 0.05); i++) g.tick(1 / 30);
+    for (let i = 0; i < 240 && (g.mode !== "walk" || g.live.fade > 0.05); i++) g.tick(1 / 30, false);
     const after = { mode: g.mode, place: g.place };
     // And back out on the street, where the rest of the walk carries on from.
     g.setPlace("street");
@@ -4814,13 +4814,13 @@ try {
     }
     g.dialogue.length = 0;
     g.leave(0, -150, 0);
-    for (let i = 0; i < 200 && (g.place !== "street" || g.live.fade > 0.05); i++) g.tick(1 / 30);
+    for (let i = 0; i < 200 && (g.place !== "street" || g.live.fade > 0.05); i++) g.tick(1 / 30, false);
     // A ride to the court lets him out at the sign-up table, not out on the floor.
     g.save.dollars = Math.max(g.save.dollars, 50);
     g.warp(0, -150, 0);
     run(4);
     g.taxi("court");
-    for (let i = 0; i < 240; i++) g.tick(1 / 30);
+    for (let i = 0; i < 240; i++) g.tick(1 / 30, false);
     const court = {
       x: +g.pos.x.toFixed(1),
       z: +g.pos.z.toFixed(1),
@@ -5426,7 +5426,7 @@ try {
     g.stage.render = () => {};
     if (g.overlay) g.close();
     if (g.activity) g.activity.quit();
-    for (let i = 0; i < 10; i++) g.tick(1 / 30);
+    for (let i = 0; i < 10; i++) g.tick(1 / 30, false);
     if (g.mode === "drive") g.exitCar(true);
     if (g.place !== "street") g.setPlace("street");
     g.dialogue.length = 0;
@@ -5435,14 +5435,14 @@ try {
     const signs = {};
     for (const k of Object.keys(S)) {
       g.warp(S[k].stand.x, S[k].stand.z, 0);
-      for (let i = 0; i < 8; i++) g.tick(1 / 30);
+      for (let i = 0; i < 8; i++) g.tick(1 / 30, false);
       const prompt = g.prompt;
       const stood = Math.hypot(g.pos.x - S[k].stand.x, g.pos.z - S[k].stand.z) < 0.3;
       g.input.press("interact");
-      for (let i = 0; i < 3; i++) g.tick(1 / 30);
+      for (let i = 0; i < 3; i++) g.tick(1 / 30, false);
       signs[k] = { prompt, stood, overlay: g.overlay, kind: g.partnerKind };
       g.close();
-      for (let i = 0; i < 3; i++) g.tick(1 / 30);
+      for (let i = 0; i < 3; i++) g.tick(1 / 30, false);
     }
     // And from the pause menu, wherever he is.
     g.open("pause");
@@ -5908,7 +5908,7 @@ try {
   const added = await page.evaluate(() => {
     const g = window.__GAME__;
     const run = (s) => {
-      for (let i = 0; i < s * 30; i++) g.tick(1 / 30);
+      for (let i = 0; i < s * 30; i++) g.tick(1 / 30, false);
     };
     if (g.overlay) g.close();
     if (g.activity) g.activity.quit();
@@ -5936,7 +5936,7 @@ try {
       let shots = 0;
       let last = pick.phase;
       for (let i = 0; i < 900; i++) {
-        g.tick(1 / 30);
+        g.tick(1 / 30, false);
         if (pick.phase === "air" && last !== "air") shots++;
         last = pick.phase;
       }
@@ -5990,7 +5990,7 @@ try {
     out.top = { mode: g.mode, phase: g.geronimo.state.phase };
     g.geronimo.go();
     g.input.hold("action", true);
-    for (let i = 0; i < 12 * 30 && !g.overlay; i++) g.tick(1 / 30);
+    for (let i = 0; i < 12 * 30 && !g.overlay; i++) g.tick(1 / 30, false);
     g.input.hold("action", false);
     out.geronimo = {
       overlay: g.overlay,
@@ -6025,7 +6025,7 @@ try {
     run(2);
     g.twister.go();
     g.input.hold("left", true);
-    for (let i = 0; i < 40 * 30 && g.overlay !== "results"; i++) g.tick(1 / 30);
+    for (let i = 0; i < 40 * 30 && g.overlay !== "results"; i++) g.tick(1 / 30, false);
     g.input.hold("left", false);
     out.twister = {
       overlay: g.overlay,
@@ -6041,7 +6041,7 @@ try {
     run(1);
     g.begin(g.raft, "whack");
     g.raft.start();
-    for (let i = 0; i < 45 * 30 && g.city.waterpark.surge < 0.9; i++) g.tick(1 / 30);
+    for (let i = 0; i < 45 * 30 && g.city.waterpark.surge < 0.9; i++) g.tick(1 / 30, false);
     run(6);
     out.raft = {
       mode: g.mode,
@@ -6128,10 +6128,10 @@ try {
     const draw = g.stage.render;
     g.stage.render = () => {};
     const run = (s) => {
-      for (let i = 0; i < s * 30; i++) g.tick(1 / 30);
+      for (let i = 0; i < s * 30; i++) g.tick(1 / 30, false);
     };
     const until = (fn, s) => {
-      for (let i = 0; i < s * 30 && !fn(); i++) g.tick(1 / 30);
+      for (let i = 0; i < s * 30 && !fn(); i++) g.tick(1 / 30, false);
     };
     const out = {};
     g.warp(-20, -160, 0);
@@ -6160,7 +6160,7 @@ try {
     run(2);
     let top = 0;
     for (let i = 0; i < 120 * 30 && g.overlay !== "results"; i++) {
-      g.tick(1 / 30);
+      g.tick(1 / 30, false);
       top = Math.max(top, g.fairRide.state.v);
     }
     out.pippin = { overlay: g.overlay, top: +top.toFixed(1) };

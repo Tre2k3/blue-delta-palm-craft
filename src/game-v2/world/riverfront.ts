@@ -1090,10 +1090,14 @@ function buildTrucks(ctx: BuildCtx): TruckLot {
   for (const tx of [-14, -4, 6, 16]) {
     const z = TRUCKS.z - 9.5;
     const x = TRUCKS.x + tx;
-    ctx.solid.box(2.2, 0.08, 0.9, x, Y0 + 0.78, z, MAT.wood());
+    // Low enough that the people drawn sat down are on the bench and not in front of it.
+    ctx.solid.box(2.2, 0.06, 0.74, x, Y0 + 0.69, z, MAT.wood());
     for (const s of [-1, 1]) {
-      ctx.solid.box(2.2, 0.07, 0.34, x, Y0 + 0.46, z + s * 0.78, MAT.wood());
-      ctx.solid.box(0.1, 0.78, 1.7, x + s * 0.9, Y0 + 0.39, z, MAT.black());
+      ctx.solid.box(2.2, 0.06, 0.36, x, Y0 + 0.35, z + s * 0.74, MAT.wood());
+      // Trestle legs under the top and a rail out to the benches, with the way open for knees.
+      ctx.solid.box(0.08, 0.66, 0.1, x + s * 0.9, Y0 + 0.33, z, MAT.black());
+      ctx.solid.box(0.08, 0.06, 1.5, x + s * 0.9, Y0 + 0.29, z, MAT.black());
+      for (const e of [-1, 1]) ctx.solid.box(0.08, 0.32, 0.08, x + s * 0.9, Y0 + 0.16, z + e * 0.72, MAT.black());
     }
     addSolid(ctx, x - 1.1, x + 1.1, z - 0.9, z + 0.9);
   }

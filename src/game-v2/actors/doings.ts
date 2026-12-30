@@ -753,7 +753,7 @@ export class Doings {
       const hand = at + (i === 1 ? -1 : 1) * 1;
       const queue = { x: at + (i === 1 ? -1 : 1) * 2.1, z: T.z - 4.9 };
       const gap = T.x + (i < 2 ? -9 : 11);
-      const seat = { x: table + side * 0.54, z: T.z - 8.72 };
+      const seat = { x: table + side * 0.54, z: T.z - 8.93 };
       const aisle = { x: table + side * 0.7, z: T.z - 7.7 };
       return { ...g, i, side, at, table, home, who, hand, queue, gap, seat, aisle, phase: "off" as Phase, t: i * 2.2 + 1, path: [] as { x: number; z: number }[], step: 0, meals: 0, pace: [1.6, 1.35, 1.5, 1.25][i]! };
     });
@@ -881,7 +881,7 @@ export class Doings {
             const eaten = Math.min(3, Math.floor((turn + (k ? 1 : 0)) / 2) + (turn % 2 !== k && beat > 1.4 ? 1 : 0));
             const box = boxes[g.i]!;
             box.group.visible = sat;
-            if (sat) after.push(() => box.set(g.seat.x, f.card.group.position.y + 0.83, T.z - 9.28, eaten));
+            if (sat) after.push(() => box.set(g.seat.x, f.card.group.position.y + 0.735, T.z - 9.27, eaten));
           });
           if (both && turn >= talk.length) {
             meal[p] = 0;
@@ -903,7 +903,7 @@ export class Doings {
     // Along the bench, and out from the back of it.
     const spot = (along: number, out: number) => ({ x: p.x + c * along + n * out, z: p.z - n * along + c * out });
     const folk = BENCHED[at].map((l, i) => {
-      const q = spot(i ? 0.47 : -0.47, 0.3);
+      const q = spot(i ? 0.47 : -0.47, 0.285);
       const f = this.person(l, "sat", q.x, q.z, turn);
       f.fixed = true;
       return f;
@@ -917,12 +917,13 @@ export class Doings {
       o.castShadow = o.receiveShadow = true;
       seat.add(o);
     };
-    for (let i = 0; i < 4; i++) put(2.3, 0.045, 0.1, 0, 0.44, -0.2 + i * 0.125, wood);
-    for (let i = 0; i < 3; i++) put(2.3, 0.1, 0.04, 0, 0.6 + i * 0.14, -0.28 - i * 0.02, wood);
+    // The seat is as high as the drawings sit, right up behind the legs, so they rest on it.
+    for (let i = 0; i < 4; i++) put(2.3, 0.045, 0.11, 0, 0.355, -0.18 + i * 0.12, wood);
+    for (let i = 0; i < 3; i++) put(2.3, 0.1, 0.04, 0, 0.53 + i * 0.14, -0.28 - i * 0.02, wood);
     for (const s of [-1.05, 1.05]) {
-      put(0.06, 0.44, 0.06, s, 0.22, 0.16, iron);
-      put(0.06, 0.94, 0.06, s, 0.47, -0.31, iron);
-      put(0.06, 0.05, 0.5, s, 0.64, -0.06, iron);
+      put(0.06, 0.35, 0.06, s, 0.175, 0.18, iron);
+      put(0.06, 0.88, 0.06, s, 0.44, -0.31, iron);
+      put(0.06, 0.05, 0.54, s, 0.57, -0.05, iron);
     }
     seat.rotation.y = turn;
     const w = Math.abs(c) * 1.15 + Math.abs(n) * 0.36;

@@ -301,7 +301,7 @@ const diner = (id: string, height: number, side: -1 | 1): { art: CardArt; height
     const src = side < 0 ? `flip:${f(n)}` : f(n);
     return { front: src, left: src, right: src, back: f("away") };
   };
-  const low = Object.fromEntries(["chat", "listen", "eat", "away"].flatMap((n) => [f(n), `flip:${f(n)}`].map((k) => [k, 0.86])));
+  const low = Object.fromEntries(["chat", "listen", "eat", "away"].flatMap((n) => [f(n), `flip:${f(n)}`].map((k) => [k, 0.82])));
   return {
     art: {
       front: f("front"),

@@ -298,7 +298,12 @@ export function runStage(
     // Leave headroom above the controls on short windows, while keeping
     // the middle aisle clear for Tinyy's feet in portrait.
     const deck = bottom - ((1 - controlsTop) * h) / size;
-    const fanScale = Math.min(0.9, width * 0.64);
+    // The crowd is nearer than the stage, so they are bigger than the band: the back row a
+    // little over Tinyy's size, the front row half as big again. A tall screen has the floor to
+    // stand them lower, and lets the ends of the rows run off the sides like a real crowd.
+    const tight = Math.max(0, Math.min(1, (1.3 - width) / 0.6));
+    const fanScale = 0.9 - 0.16 * tight;
+
     // Interpolate the recording's 8 Hz level track so movement never snaps
     // between samples. A high note or a cheer brings both rows up together.
     const next = Number.parseInt(levels[set][sample + 1] || "0", 16) / 15;
@@ -316,13 +321,14 @@ export function runStage(
       const remaining = motion * Math.max(0, 1 - elapsed / 1.85);
       const walk = smooth(remaining);
       const stride = Math.sin(elapsed * 6.5) * Math.min(1, remaining * 6);
-      const row = Math.abs(seat) < 0.1 ? 0.81 : regular ? 0.745 : 0.683;
-      const top = Math.min(row, Math.max(0.655, deck - height * fanScale * 0.255));
-      const tall = height * fanScale * (1 + 0.17 * walk);
+      const full = height * fanScale * (regular ? 1.62 : 1.36);
+      const row = (Math.abs(seat) < 0.1 ? 0.8 : regular ? 0.735 : 0.665) + tight * (regular ? 0.2 : 0.17);
+      const top = Math.min(row, Math.max(0.655, deck - full * 0.255));
+      const tall = full * (1 + 0.17 * walk);
       // Reserve enough room for the outer pair's raised hands, including
       // the slight zoom in the wide shot and the sway at the top of a step.
-      const aisle = edge * (Math.abs(seat) + 0.045 * walk + 0.009 * stride);
-      const x = Math.sign(seat) * Math.min(aisle, width * 0.48 - tall * 0.255);
+      const aisle = edge * (Math.abs(seat) * (1 + 0.35 * tight) + 0.045 * walk + 0.009 * stride);
+      const x = Math.sign(seat) * Math.min(aisle, width * (0.48 + 0.1 * tight) - tall * 0.16 * (1 - tight));
       const feet = top + (bottom - top) * walk + tall;
       if (h > size) pool(x, feet - tall * 0.02, tall * 0.24, 0.023, "#030013f0");
       if (!motion || audio.ended) {
