@@ -12,7 +12,9 @@ const MIRRORS = ["de1", "de2", "fi1", "all"];
 const AGENT = "CarRadio/1.0";
 const GOOD_FOR = 30 * 60_000;
 const BAD_FOR = 2 * 60_000;
-let kept: { until: number; value: RadioReply } | null = null;
+let kept: { until: number; sure: boolean; value: RadioReply } | null = null;
+/** The last address that answered for each station. */
+const last: Record<string, string> = {};
 
 type Listed = { name?: string; url?: string; url_resolved?: string; countrycode?: string; codec?: string; hls?: number; lastcheckok?: number; votes?: number };
 
@@ -72,13 +74,19 @@ export const Route = createFileRoute("/api/radio")({
           const tried: Record<string, string[]> = {};
           dial.forEach((s, i) => {
             const g = got[i]!;
-            if (g.url) streams[s.id] = g.url;
-            else tried[s.id] = g.tried;
+            if (g.url) last[s.id] = streams[s.id] = g.url;
+            else {
+              tried[s.id] = g.tried;
+              // One missed answer is not a station off the air: the car tries it and says so if it is.
+              if (last[s.id]) streams[s.id] = last[s.id]!;
+            }
           });
           const ok = Object.keys(streams).length > 0;
-          kept = { until: Date.now() + (ok ? GOOD_FOR : BAD_FOR), value: { ok, streams, tried } };
+          // A station that is listed but did not answer is asked again soon.
+          const sure = ok && Object.values(tried).every((t) => !t.length);
+          kept = { until: Date.now() + (sure ? GOOD_FOR : BAD_FOR), sure, value: { ok, streams, tried } };
         }
-        return Response.json(kept.value, { headers: { "cache-control": kept.value.ok ? "public, max-age=300, s-maxage=1800" : "no-store" } });
+        return Response.json(kept.value, { headers: { "cache-control": !kept.value.ok ? "no-store" : kept.sure ? "public, max-age=300, s-maxage=1800" : "public, max-age=60, s-maxage=120" } });
       },
     },
   },
