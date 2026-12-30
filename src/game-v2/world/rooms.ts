@@ -18,6 +18,8 @@ export type Room = {
   bounds: Rect;
   solids: Solid[];
   floorY: number;
+  /** How far the floor stands above `floorY` at a point, in a room with steps in it. */
+  rise?(x: number, z: number): number;
   spawn: { x: number; z: number; heading: number };
   exit: { x: number; z: number };
   lights: THREE.PointLight[];

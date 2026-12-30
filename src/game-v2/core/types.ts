@@ -1,3 +1,4 @@
+import type { ShopHud } from "../play/shopping";
 import type { BallHud } from "../play/streetball";
 import type { OutfitId } from "../assets/cast";
 import type { Design } from "../play/design";
@@ -6,7 +7,7 @@ import type { RadioHud } from "./radio";
 
 export type Facing = "front" | "back" | "left" | "right";
 
-export type Place = "street" | "home" | "hq" | "bowl" | "fun" | "laser" | "club" | "rink" | "mall" | "tower" | "pyramid" | "palace" | "cinema";
+export type Place = "street" | "home" | "hq" | "bowl" | "fun" | "laser" | "club" | "rink" | "mall" | "tower" | "pyramid" | "palace" | "cinema" | "shop";
 
 export type Solid = {
   minX: number;
@@ -67,7 +68,9 @@ export type Overlay =
   | "partners"
   | "lab"
   | "cinema"
-  | "radio";
+  | "radio"
+  | "shelf"
+  | "till";
 
 export type Catch = {
   name: string;
@@ -410,6 +413,10 @@ export type HudState = {
   radio: RadioHud | null;
   /** What is running on the big screen, while he is in the picture house. */
   film: FilmHud | null;
+  /** The picture is through his own eyes. */
+  eyes: boolean;
+  /** Sat at the pictures: which view, what is left in his hands, which seat, and whether it is the drive-in. */
+  seated: { view: "seat" | "wide"; corn: number; drink: number; id: string; lot: boolean } | null;
   /** What he bought at the counter there. */
   snack: "popcorn" | "drink" | "both" | null;
   outfits: OutfitId[];
@@ -453,6 +460,8 @@ export type HudState = {
     view: string;
   };
   /** A shot the player only watches: the opening. The rest of the screen clears for its title card. */
+  /** Inside one of the places on the street: what it is called and what he has picked up. */
+  shop: ShopHud | null;
   cinema: { title: string; sub: string } | null;
   hasSave: boolean;
   storyDone: boolean;

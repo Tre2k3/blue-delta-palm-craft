@@ -11,6 +11,7 @@ import { Arcade } from "./Arcade";
 import { Album, CourtMenu, CrewScreen, FoodMenu, Garage, MapScreen, Pause, Prizes, ResultsCard, Shop, Title, VideoScreen, Wardrobe } from "./Menus";
 import { LabScreen } from "./Lab";
 import { FilmBar, PictureScreen } from "./Picture";
+import { ShelfScreen, TillScreen } from "./Shopping";
 import { RadioScreen } from "./Radio";
 import { AccountScreen } from "./Account";
 import { PartnersScreen } from "./Partners";
@@ -232,6 +233,23 @@ export function Hud({ game, hud }: { game: Game; hud: HudState }) {
 
   // Drag anywhere on the scene to look around.
   const drag = useRef<{ id: number; x: number; y: number } | null>(null);
+  // Through his own eyes with a mouse: a click takes hold of it, then it looks about and a click uses what is in front of him.
+  const eyes = hud.eyes && !hud.film?.watching && !hud.overlay;
+  useEffect(() => {
+    if (!eyes) return;
+    const held = () => document.pointerLockElement === document.body;
+    const move = (e: MouseEvent) => held() && game.input.look(e.movementX * 0.0023, e.movementY * 0.0023);
+    const down = (e: MouseEvent) => {
+      if (held() && e.button === 0) game.input.press("interact");
+    };
+    document.addEventListener("mousemove", move);
+    document.addEventListener("mousedown", down);
+    return () => {
+      document.removeEventListener("mousemove", move);
+      document.removeEventListener("mousedown", down);
+      if (held()) document.exitPointerLock?.();
+    };
+  }, [game, eyes]);
   const title = hud.mode === "title";
   const watching = !!hud.film?.watching;
   const playing = !title && !hud.overlay && !hud.cinema && !watching;
@@ -248,6 +266,10 @@ export function Hud({ game, hud }: { game: Game; hud: HudState }) {
         onPointerDown={(e) => {
           game.sound.unlock();
           game.tap((e.clientX / window.innerWidth) * 2 - 1, 1 - (e.clientY / window.innerHeight) * 2);
+          if (eyes && e.pointerType === "mouse") {
+            if (document.pointerLockElement !== document.body) void Promise.resolve(document.body.requestPointerLock?.()).catch(() => undefined);
+            return;
+          }
           drag.current = { id: e.pointerId, x: e.clientX, y: e.clientY };
           (e.target as HTMLElement).setPointerCapture?.(e.pointerId);
         }}
@@ -471,6 +493,21 @@ export function Hud({ game, hud }: { game: Game; hud: HudState }) {
             </div>
           )}
 
+          {hud.shop && !hud.overlay && (hud.shop.basket.length > 0 || hud.shop.facts > 1) && (
+            <div data-basket className="absolute left-1/2 top-3 z-20 flex -translate-x-1/2 gap-3 whitespace-nowrap rounded-full bg-black/70 px-4 py-1.5 text-xs font-extrabold text-white max-sm:top-[172px]">
+              {hud.shop.basket.length > 0 && (
+                <span>
+                  Basket {hud.shop.basket.reduce((a, b) => a + b.n, 0)} · ${hud.shop.total}
+                </span>
+              )}
+              {hud.shop.facts > 1 && (
+                <span className="text-[#ffd23a]">
+                  Stories {hud.shop.read}/{hud.shop.facts}
+                </span>
+              )}
+            </div>
+          )}
+
           {hud.radio?.id && (
             <div data-tuned className={`absolute z-20 ${touch ? "right-3 top-[172px]" : "bottom-[104px] right-52"}`}>
               <div className="flex items-center gap-2 rounded-full border border-white/20 bg-black/75 px-3 py-1.5 text-xs font-extrabold text-white">
@@ -532,7 +569,8 @@ export function Hud({ game, hud }: { game: Game; hud: HudState }) {
         </>
       )}
 
-      {hud.film && watching && !hud.overlay && <FilmBar game={game} film={hud.film} />}
+      {eyes && playing && <div className="absolute left-1/2 top-1/2 z-10 h-1.5 w-1.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white/80 shadow-[0_0_4px_#000]" />}
+      {hud.film && watching && !hud.overlay && <FilmBar game={game} film={hud.film} hud={hud} />}
       {hud.cinema && <Cinema card={hud.cinema} touch={touch} pad={hud.pad} />}
       <Party game={game} />
       {title && <Title game={game} hud={hud} />}
@@ -556,6 +594,8 @@ export function Hud({ game, hud }: { game: Game; hud: HudState }) {
       {hud.overlay === "partners" && <PartnersScreen game={game} hud={hud} />}
       {hud.overlay === "lab" && <LabScreen game={game} hud={hud} />}
       {hud.overlay === "cinema" && <PictureScreen game={game} hud={hud} />}
+      {hud.overlay === "shelf" && <ShelfScreen game={game} hud={hud} />}
+      {hud.overlay === "till" && <TillScreen game={game} hud={hud} />}
       {hud.overlay === "radio" && <RadioScreen game={game} hud={hud} />}
       {hud.overlay === "loadout" && <Loadout game={game} hud={hud} touch={touch} />}
       {hud.invite && !title && (

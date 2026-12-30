@@ -2,7 +2,9 @@ import * as THREE from "three";
 import type { HudState } from "../core/types";
 import { clamp, damp, rng, wrapAngle } from "../core/util";
 import type { Activity, Game } from "../game";
-import { placeTrain, type Fair, type Track } from "../world/fair";
+import { Card } from "../actors/card";
+import { EVERYONE } from "../assets/cast";
+import { coast, placeTrain, upAt, type Fair, type Track } from "../world/fair";
 import { CURB, FAIR } from "../world/map";
 import { seatIn } from "./waterslide";
 
@@ -11,6 +13,11 @@ const _p = new THREE.Vector3();
 const _t = new THREE.Vector3();
 const _eye = new THREE.Vector3();
 const _at = new THREE.Vector3();
+const _up = new THREE.Vector3();
+const _m = new THREE.Matrix4();
+const _q = new THREE.Quaternion();
+const _e = new THREE.Euler();
+const V3 = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 const kmh = (v: number) => `${Math.round(v * 3.6)} km/h`;
 
 /** What every ride and game at the fair shares: a camera that eases, a line on the screen that fades. */
@@ -102,7 +109,23 @@ const RIDE_NAMES: Record<RideKind, string> = {
  * tower takes him up slow and lets go.
  */
 export class FairRide extends FairThing {
-  hints: [string, string][] = [["Q", "Get off at the end"]];
+  get hints(): [string, string][] {
+    return [
+      ...((this.eyes ? [["Mouse", "Look around"]] : []) as [string, string][]),
+      ...((this.kind === "pippin" ? [["Space", "Hands up"]] : []) as [string, string][]),
+      ["C", this.eyes ? "Outside view" : "From the seat"],
+      ["Q", "Get off at the end"],
+    ];
+  }
+  /** Looking out from the front seat, not at him in it. */
+  eyes = true;
+  private lookX = 0;
+  private lookY = 0;
+  private lean = new THREE.Vector3(0, 1, 0);
+  private link = 0;
+  private hands = 0;
+  private dive = false;
+  private riders: Card[] = [];
   kind: RideKind = "pippin";
   private t = 0;
   private s = 0;
@@ -125,7 +148,11 @@ export class FairRide extends FairThing {
     this.air = 0;
     this.splashed = false;
     this.phase = "board";
+    this.lookX = this.lookY = this.hands = this.link = 0;
+    this.dive = false;
+    this.lean.set(0, 1, 0);
     this.fair.held.add(kind);
+    if (kind === "pippin") this.fillTrain();
     if (kind === "ferris") {
       this.fair.speed.wheel = 3;
       this.start0 = this.fair.wheelAngle();
@@ -144,6 +171,28 @@ export class FairRide extends FairThing {
     );
     this.place(0, true);
     g.push();
+  }
+
+  /** Out of his own eyes, until he changes it. */
+  get seeing() {
+    return this.on && this.eyes;
+  }
+  flip() {
+    this.eyes = !this.eyes;
+    this.place(0, true);
+    this.g.push();
+  }
+
+  /** Somebody in every car behind him. */
+  private fillTrain() {
+    if (!this.riders.length)
+      this.riders = [2, 9, 15, 21].map((i) => {
+        const w = EVERYONE[i % EVERYONE.length]!;
+        const c = new Card(w.art, w.height);
+        this.fair.group.add(c.group);
+        return c;
+      });
+    for (const c of this.riders) c.visible = c.group.visible = true;
   }
 
   private track(): Track {
@@ -165,15 +214,11 @@ export class FairRide extends FairThing {
         const tr = this.track();
         const u = clamp(this.s / tr.len, 0, 1);
         tr.curve.getTangentAt(u, _t);
-        if (u > tr.lift[0] && u < tr.lift[1]) this.v = k === "pippin" ? 3.4 : 2.6;
-        else
-          this.v = Math.max(
-            k === "pippin" ? 3 : 2.4,
-            this.v + (-_t.y * 9.8 - (k === "pippin" ? 0.016 : 0.04) * this.v * this.v) * dt,
-          );
-        if (k === "pippin" && _t.y < -0.25 && this.v > 10) this.air += dt;
-        if (k === "pippin" && _t.y < -0.4 && this.callLeft <= 0)
-          this.say(this.v > 14 ? "AAAAAH!" : "Hands up!", 0.8);
+        if (k === "pippin") {
+          this.v = coast(tr, this.s, this.v, dt);
+          this.thrill(dt, u, tr);
+        } else if (u > tr.lift[0] && u < tr.lift[1]) this.v = 2.6;
+        else this.v = Math.max(2.4, this.v + (-_t.y * 9.8 - 0.04 * this.v * this.v) * dt);
         // The flume's splash comes at the bottom of the drop.
         if (k === "flume" && !this.splashed && u > 0.6 && _t.y > -0.05 && this.v > 7) {
           this.splashed = true;
@@ -197,16 +242,99 @@ export class FairRide extends FairThing {
           this.y = H;
           if (this.callLeft <= 0) this.say("Wait for it...", 1);
         } else {
+          if (this.v === 0) this.g.sound.scream();
           this.v += 9.8 * dt;
           if (this.y < 10) this.v = Math.max(0, this.v - 30 * dt);
           this.y = Math.max(1.2, this.y - this.v * dt);
           this.top = Math.max(this.top, this.v);
           if (this.y <= 1.21 && this.v < 0.5) this.finish();
         }
+        this.g.sound.setWind(clamp(this.v / 18, 0, 1));
         this.fair.dropCar.position.y = Y0 + this.y;
       }
     } else if (this.t > 1.2) return this.done();
     this.place(dt, false);
+  }
+
+  /** What the Pippin does to him on the way round: the chain, the edge, the drops, the brakes. */
+  private thrill(dt: number, u: number, tr: Track) {
+    const g = this.g;
+    g.sound.setWind(clamp((this.v - 5) / 19, 0, 1));
+    if (u > tr.lift[0] && u < tr.lift[1]) {
+      this.link -= dt;
+      if (this.link <= 0) {
+        this.link = 0.2;
+        g.sound.clack();
+      }
+      if (this.callLeft <= 0) {
+        const k = (u - tr.lift[0]) / (tr.lift[1] - tr.lift[0]);
+        if (k > 0.9) this.say("Don't look down.", 1.4);
+        else if (k > 0.45 && k < 0.5) this.say("That's the whole Fairgrounds down there.", 2);
+      }
+      return;
+    }
+    // Over the edge: everybody lets go at once.
+    if (_t.y < -0.38 && !this.dive) {
+      this.dive = true;
+      g.sound.scream(this.v > 12 ? 1 : 0.7);
+      this.say(["HERE WE GO!", "AAAAAH!", "Out of the seat!", "Hold your hat!", "One more!"][Math.floor(this.s / 60) % 5]!, 1.1);
+    } else if (_t.y > 0.12 && this.dive) {
+      this.dive = false;
+      g.sound.whoosh();
+      g.buzz(this.v > 16 ? [50, 20, 50] : 30);
+    }
+    if (_t.y < -0.25 && this.v > 9) this.air += dt;
+    if (g.input.down("action")) {
+      if (this.hands === 0 || this.callLeft <= 0) this.say("HANDS UP!", 0.7);
+      this.hands += dt;
+    }
+  }
+
+  /** From the front seat: along the track, leaned with it, head free to turn. */
+  private seat(dt: number, snap: boolean, tr: Track, u: number) {
+    const g = this.g;
+    const cam = g.camera;
+    this.lookX = clamp(this.lookX - g.input.takeLook(), -2.6, 2.6);
+    this.lookY = clamp(this.lookY - g.input.takeLookY(), -1.1, 1.1);
+    upAt(tr, u, _up);
+    // His neck gives a little: he is always a beat behind the car.
+    this.lean.lerp(_up, snap ? 1 : damp(7, dt)).normalize();
+    // He is looking at the track a little way on, not at the nose of the car.
+    tr.curve.getTangentAt((u + (2 + this.v * 0.16) / tr.len) % 1, _at);
+    _at.lerp(_t, 0.4).normalize();
+    this.look.lerp(_at, snap ? 1 : damp(12, dt)).normalize();
+    const rough = clamp((this.v - 6) / 18, 0, 1);
+    const n = g.time;
+    const jolt = rough * 0.02;
+    cam.position
+      .copy(_p)
+      .addScaledVector(_up, 1.86 + Math.sin(n * 47) * jolt + Math.sin(n * 31) * jolt * 0.7)
+      .addScaledVector(_t, -0.62);
+    cam.position.x += Math.sin(n * 39) * jolt * 0.5;
+    _m.lookAt(_eye.set(0, 0, 0), this.look, this.lean);
+    cam.quaternion.setFromRotationMatrix(_m).multiply(_q.setFromEuler(_e.set(this.lookY - 0.13, this.lookX, Math.sin(n * 27) * rough * 0.006, "YXZ")));
+    const fov = (cam.aspect < 1 ? 82 : 70) + rough * 14;
+    if (Math.abs(cam.fov - fov) > 0.1) {
+      cam.fov += (fov - cam.fov) * (snap ? 1 : damp(4, dt));
+      cam.updateProjectionMatrix();
+    }
+  }
+
+  /** From any other seat: sat at `eye`, facing `ahead`, free to look about. */
+  private view(eye: THREE.Vector3, ahead: THREE.Vector3, dt: number, snap: boolean, fov = 68) {
+    const g = this.g;
+    const cam = g.camera;
+    this.lookX = clamp(this.lookX - g.input.takeLook(), -2.8, 2.8);
+    this.lookY = clamp(this.lookY - g.input.takeLookY(), -1.3, 1.2);
+    this.look.lerp(ahead, snap ? 1 : damp(8, dt)).normalize();
+    cam.position.copy(eye);
+    _m.lookAt(_eye.set(0, 0, 0), this.look, _up.set(0, 1, 0));
+    cam.quaternion.setFromRotationMatrix(_m).multiply(_q.setFromEuler(_e.set(this.lookY, this.lookX, 0, "YXZ")));
+    const want = cam.aspect < 1 ? fov + 12 : fov;
+    if (Math.abs(cam.fov - want) > 0.1) {
+      cam.fov += (want - cam.fov) * (snap ? 1 : damp(4, dt));
+      cam.updateProjectionMatrix();
+    }
   }
 
   private place(dt: number, snap: boolean) {
@@ -222,6 +350,24 @@ export class FairRide extends FairThing {
       this.sit(_p, Math.atan2(_t.x, _t.z), k === "pippin" ? 1 : 0.8);
       // Down in the car or the log: the side hides him from the waist.
       seatIn(g.benji, _p.y + (k === "pippin" ? 0.86 : 0.6), Y0);
+      if (k === "pippin") {
+        this.riders.forEach((c, i) => {
+          const car = tr.car.children[i + 1]!;
+          c.place(car.position.x, car.position.z);
+          c.heading = car.rotation.y;
+          tr.curve.getTangentAt((((this.s - (i + 1) * 2.6) / tr.len) % 1 + 1) % 1, _at);
+          c.heading = Math.atan2(_at.x, _at.z);
+          seatIn(c, car.position.y + 0.86, Y0);
+          c.update(dt, g.camera.position, g.tint, Y0);
+        });
+        g.live.meter = clamp(this.v / 24, 0, 1);
+        if (this.eyes) return this.seat(dt, snap, tr, u);
+      }
+      if (this.eyes) {
+        _at.copy(_t);
+        _at.y -= 0.1;
+        return this.view(_p.clone().add(V3(-_t.x * 0.5, 1.7, -_t.z * 0.5)), _at, dt, snap, 68 + clamp(this.v / 14, 0, 1) * 10);
+      }
       _eye.set(_p.x - _t.x * 4.6, _p.y + 2.6 - _t.y * 2, _p.z - _t.z * 4.6);
       _at.set(_p.x + _t.x * 6, _p.y + _t.y * 6 + 0.6, _p.z + _t.z * 6);
       this.aim(_eye, _at, dt, snap, 62 + clamp(this.v / 20, 0, 1) * 12, 9);
@@ -230,6 +376,7 @@ export class FairRide extends FairThing {
       const a = this.fair.wheelAngle();
       this.fair.wheelSeat(a, _p);
       this.sit(_p.setY(_p.y - 0.4), Math.PI);
+      if (this.eyes) return this.view(_p.clone().add(V3(0, 1.75, -0.35)), _at.set(-0.15, -0.16, -1), dt, snap);
       const W = FAIR.ferris;
       _eye.set(_p.x, _p.y + 1.6, _p.z + 3.4);
       _at.set(W.x + Math.sin(g.time * 0.15) * 30, Y0 + 4, W.z - 80);
@@ -239,6 +386,7 @@ export class FairRide extends FairThing {
       const C = FAIR.carousel;
       const heading = Math.atan2(_p.z - C.z, -(_p.x - C.x));
       this.sit(_p.clone().setY(_p.y + 0.4), heading, 0.6);
+      if (this.eyes) return this.view(_p.clone().add(V3(0, 1.6, 0)), _at.set(Math.sin(heading), -0.08, Math.cos(heading)), dt, snap);
       _eye.set(C.x + (_p.x - C.x) * 2.1, Y0 + 3.2, C.z + (_p.z - C.z) * 2.1);
       _at.set(_p.x, _p.y + 1, _p.z);
       this.aim(_eye, _at, dt, snap, 56, 4);
@@ -246,6 +394,8 @@ export class FairRide extends FairThing {
       const D = FAIR.drop;
       _p.set(D.x, Y0 + this.y, D.z - 2.9);
       this.sit(_p, Math.PI, 0.4);
+      g.live.meter = clamp(this.y / (D.h - 4), 0, 1);
+      if (this.eyes) return this.view(_p.clone().add(V3(0, 1.5, -0.45)), _at.set(-0.1, -0.28 - clamp(this.v / 20, 0, 1) * 0.3, -1), dt, snap, 68 + clamp(this.v / 18, 0, 1) * 14);
       _eye.set(D.x + 1.6, Y0 + this.y + 1.8, D.z - 5.4);
       _at.set(D.x - 6, Y0 + Math.max(0, this.y - 14), D.z - 30);
       this.aim(_eye, _at, dt, snap, 64, 8);
@@ -262,6 +412,8 @@ export class FairRide extends FairThing {
   private release() {
     const k = this.kind;
     this.fair.held.delete(k);
+    this.g.sound.setWind(0);
+    for (const c of this.riders) c.visible = c.group.visible = false;
     this.fair.speed.wheel = 1;
     const sp = this.fair.spots[k]!;
     this.off(sp.x, sp.z - 1.2, Math.PI);
@@ -287,7 +439,7 @@ export class FairRide extends FairThing {
           rows: [
             ["Top speed", kmh(this.top)],
             ...(k === "pippin"
-              ? ([["Air time", `${this.air.toFixed(1)} s`]] as [string, string][])
+              ? ([["Air time", `${this.air.toFixed(1)} s`], ["Hands in the air", `${this.hands.toFixed(1)} s`]] as [string, string][])
               : []),
             ["Times ridden", `${rides}`],
           ],
@@ -328,7 +480,7 @@ export class FairRide extends FairThing {
             ]
           : [["Riding", "", "#ffd23a"]],
       call: this.call,
-      meter: k === "pippin" || k === "drop",
+      meter: k === "drop",
       act: "",
     };
   }

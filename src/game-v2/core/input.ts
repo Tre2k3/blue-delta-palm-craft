@@ -107,6 +107,8 @@ export class Input {
   driving = false;
   /** Set by the game: he is looking through his own eyes, so the pad's right stick looks up and down too. */
   fps = false;
+  /** Set by the game: his own eyes, but not a shooting game: the right stick looks up and down, the buttons stay as they are. */
+  eyes = false;
   /** Set by the game: in an activity the A button is also the action button. */
   actionOnA = false;
   /** True while the last thing touched was a gamepad. The HUD shows pad buttons. */
@@ -307,7 +309,7 @@ export class Input {
         this.flick = { x: rx, y: ry };
       }
       this.lookDX += look * 0.045;
-      if (this.fps) this.lookDY += dead(pad.axes[3] ?? 0) * 0.032;
+      if (this.fps || this.eyes) this.lookDY += dead(pad.axes[3] ?? 0) * 0.032;
       let used = this.padX !== 0 || this.padY !== 0 || look !== 0;
       const map = this.driving ? PAD_CAR : this.fps ? PAD_FPS : PAD_FOOT;
       pad.buttons.forEach((b, i) => {

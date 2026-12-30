@@ -428,6 +428,47 @@ export class Sound {
     this.rain.body.gain.setTargetAtTime(level * (inside ? 0.03 : 0.045), ctx.currentTime, 0.5);
   }
 
+  /** Air going past his ears on a ride, and the track under it: 0 stood still, 1 flat out. */
+  setWind(k: number) {
+    const ctx = this.ctx;
+    if (!ctx || !this.noise || !this.master) return;
+    if (!this.wind) {
+      if (k < 0.01) return;
+      const src = ctx.createBufferSource();
+      src.buffer = this.noise;
+      src.loop = true;
+      const f = ctx.createBiquadFilter();
+      f.type = "bandpass";
+      f.Q.value = 0.6;
+      const g = ctx.createGain();
+      g.gain.value = 0;
+      src.connect(f).connect(g).connect(this.master);
+      src.start();
+      this.wind = { f, g };
+    }
+    const level = this.sfxOn ? Math.max(0, Math.min(1, k)) : 0;
+    this.wind.f.frequency.setTargetAtTime(220 + level * 1300, ctx.currentTime, 0.15);
+    this.wind.g.gain.setTargetAtTime(level * level * 0.22, ctx.currentTime, 0.12);
+  }
+  private wind: { f: BiquadFilterNode; g: GainNode } | null = null;
+  /** One link of a coaster's chain over the dog. */
+  clack() {
+    this.one("clack", (t, o) => {
+      this.hiss(t, 0.16, 0.001, 0.035, 1500, 2.4, o);
+      this.tone(210, "square", t, 0.05, 0.001, 0.03, o);
+    });
+  }
+  /** A trainload of people going over the top. */
+  scream(power = 1) {
+    this.one("scream", (t, o) => {
+      for (let i = 0; i < 6; i++) {
+        const f = 560 + i * 130 + Math.random() * 90;
+        this.tone(f, "sawtooth", t + Math.random() * 0.18, 0.018 * power, 0.12, 1 + Math.random() * 0.5, o, 1.35);
+      }
+      this.hiss(t, 0.05 * power, 0.15, 1.2, 1900, 1.6, o);
+    }, power);
+  }
+
   /** Engine drone for whatever Benji is driving. `rev` 0..1, `on` false cuts it. */
   setEngine(on: boolean, rev = 0, boost = false) {
     const ctx = this.ctx;
@@ -487,6 +528,16 @@ export class Sound {
   }
   bad() {
     this.one("bad", (t, o) => this.tone(196, "sawtooth", t, 0.14, 0.01, 0.22, o, 0.6));
+  }
+  crunch() {
+    this.one("crunch", (t, o) => {
+      for (let i = 0; i < 5; i++) this.hiss(t + i * 0.055 + Math.random() * 0.02, 0.1 - i * 0.012, 0.001, 0.028, 2400 + Math.random() * 1800, 1.4, o);
+    });
+  }
+  slurp() {
+    this.one("slurp", (t, o) => {
+      for (let i = 0; i < 9; i++) this.hiss(t + i * 0.05, 0.06, 0.004, 0.035, 700 + i * 110 + Math.random() * 300, 5, o);
+    });
   }
   door() {
     this.one("door", (t, o) => {
@@ -687,6 +738,7 @@ export class Sound {
   dispose() {
     if (this.timer != null) window.clearInterval(this.timer);
     this.setEngine(false);
+    this.setWind(0);
     void this.ctx?.close();
     this.ctx = null;
     void this.ambience;

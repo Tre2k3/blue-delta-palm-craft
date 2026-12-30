@@ -199,6 +199,7 @@ export const ROOM = {
   pyramid: { x: 1800, z: 1000 },
   palace: { x: 2000, z: 1000 },
   cinema: { x: 2200, z: 1000 },
+  shop: { x: 2400, z: 1000 },
 };
 
 /** Street circuit. Clockwise from the grid on Riverside Drive. */

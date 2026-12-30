@@ -26,7 +26,52 @@ export type Track = {
   lift: [number, number];
   station: number;
   car: THREE.Group;
+  /** Which way is up in the seat, every so often along it, where the turns are banked. */
+  bank?: THREE.Vector3[];
 };
+
+const _side = new THREE.Vector3();
+/** Up, for whoever is sat in the car at `u`: straight up on the flat, leaned in through a turn. */
+export function upAt(track: Track, u: number, out: THREE.Vector3) {
+  if (!track.bank) return out.set(0, 1, 0);
+  const n = track.bank.length;
+  const f = (((u % 1) + 1) % 1) * n;
+  const i = Math.floor(f) % n;
+  return out.lerpVectors(track.bank[i]!, track.bank[(i + 1) % n]!, f - Math.floor(f)).normalize();
+}
+/** How far the track leans at each of `n` places: more the tighter the turn, eased in and out. */
+function banking(curve: THREE.CatmullRomCurve3, len: number, n = 600) {
+  const roll = Array.from({ length: n }, (_, i) => {
+    const a = curve.getTangentAt((i / n + 1 - 3 / len) % 1);
+    const b = curve.getTangentAt((i / n + 3 / len) % 1);
+    let d = Math.atan2(b.x, b.z) - Math.atan2(a.x, a.z);
+    d = Math.atan2(Math.sin(d), Math.cos(d));
+    return Math.max(-0.72, Math.min(0.72, (d / 6) * 9));
+  });
+  const w = Math.round((n * 9) / len);
+  return roll.map((_, i) => {
+    let sum = 0;
+    for (let k = -w; k <= w; k++) sum += roll[(i + k + n) % n]!;
+    const t = curve.getTangentAt(i / n);
+    _side.set(t.z, 0, -t.x).normalize();
+    // Lean the top of the car towards the inside of the turn.
+    // Level through the station, where people are climbing in and out.
+    const home = Math.min(i, n - i) * (len / n);
+    const a = (sum / (2 * w + 1)) * Math.max(0, Math.min(1, ((i < n / 2 ? home - 16 : home - 5)) / 10));
+    const up = new THREE.Vector3().crossVectors(t, _side).normalize();
+    if (up.y < 0) up.negate();
+    return up.multiplyScalar(Math.cos(a)).addScaledVector(_side, Math.sin(a)).normalize();
+  });
+}
+/** The Pippin's speed a moment on: hauled up by the chain, then gravity's, with a brake run home. */
+export function coast(track: Track, s: number, v: number, dt: number) {
+  const u = (((s / track.len) % 1) + 1) % 1;
+  const t = track.curve.getTangentAt(u, _tt);
+  if (u < track.lift[0]) return v + (3.4 - v) * Math.min(1, dt * 2);
+  if (u < track.lift[1]) return v + (4.6 - v) * Math.min(1, dt * 3);
+  if (u > 0.972) return v + (3 - v) * Math.min(1, dt * 1.7);
+  return Math.max(6, v + (-t.y * 9.8 - 0.0011 * v * v) * dt);
+}
 
 export type FairStop = {
   x: number;
@@ -46,6 +91,7 @@ export function placeTrain(track: Track, s: number, gap = 2.6) {
     track.curve.getPointAt(u, _tp);
     track.curve.getTangentAt(u, _tt);
     c.position.copy(_tp);
+    upAt(track, u, c.up);
     c.lookAt(_tp.x + _tt.x, _tp.y + _tt.y, _tp.z + _tt.z);
   });
 }
@@ -166,11 +212,19 @@ function booth(
 }
 
 /** A white wooden bent under a coaster: two posts, cross ties and a brace. */
-function bent(ctx: BuildCtx, p: THREE.Vector3, side: THREE.Vector3, wood: THREE.Material) {
+function bent(ctx: BuildCtx, p: THREE.Vector3, side: THREE.Vector3, wood: THREE.Material, wide = false) {
   const h = p.y - Y0;
   if (h < 0.6) return;
   for (const s of [-1.1, 1.1])
     ctx.solid.box(0.22, h, 0.22, p.x + side.x * s, Y0 + h / 2, p.z + side.z * s, wood);
+  // The tall ones lean on a second pair, spread at the foot.
+  if (wide && h > 9)
+    for (const s of [-1, 1]) {
+      const foot = 1.1 + h * 0.13;
+      const len = Math.hypot(h, foot - 1.1);
+      const post = new THREE.BoxGeometry(0.2, len, 0.2).rotateZ(Math.atan2(foot - 1.1, h) * s).rotateY(Math.atan2(-side.z, side.x));
+      ctx.solid.add(post, wood, p.x + side.x * s * ((foot + 1.1) / 2), Y0 + h / 2, p.z + side.z * s * ((foot + 1.1) / 2));
+    }
   for (let y = 2.5; y < h - 0.5; y += 3)
     ctx.solid.box(
       Math.abs(side.x) * 2.4 + 0.18,
@@ -190,13 +244,15 @@ function rails(
   steps: number,
   mat: THREE.Material,
   group: THREE.Group,
+  bank?: THREE.Vector3[],
 ) {
-  const up = new THREE.Vector3(0, 1, 0);
+  const flat = new THREE.Vector3(0, 1, 0);
   for (const s of [-half, half]) {
     const pts: THREE.Vector3[] = [];
     for (let i = 0; i <= steps; i++) {
       const p = curve.getPointAt(i / steps);
       const t = curve.getTangentAt(i / steps);
+      const up = bank ? bank[Math.round((i / steps) * bank.length) % bank.length]! : flat;
       const side = new THREE.Vector3().crossVectors(t, up).normalize();
       pts.push(p.add(side.multiplyScalar(s)));
     }
@@ -207,26 +263,42 @@ function rails(
 }
 
 /** A coaster car: a tub with two seats, a lap bar, wheels. */
-function coasterCar(color: number) {
+function coasterCar(color: number, front = false) {
   const g = new THREE.Group();
-  const body = new THREE.Mesh(
-    new THREE.BoxGeometry(1.7, 0.7, 2.4),
-    new THREE.MeshStandardMaterial({ color, roughness: 0.4, metalness: 0.2 }),
-  );
-  body.position.y = 0.5;
-  g.add(body);
-  const seat = new THREE.Mesh(
-    new THREE.BoxGeometry(1.5, 0.5, 0.4),
-    new THREE.MeshStandardMaterial({ color: 0x1a1a1a, roughness: 0.7 }),
-  );
-  seat.position.set(0, 0.95, -0.7);
-  g.add(seat);
-  const bar = new THREE.Mesh(
-    new THREE.BoxGeometry(1.5, 0.08, 0.08),
-    new THREE.MeshStandardMaterial({ color: 0xd0d4d8, metalness: 0.7, roughness: 0.3 }),
-  );
-  bar.position.set(0, 1.2, 0.3);
+  const paint = new THREE.MeshStandardMaterial({ color, roughness: 0.3, metalness: 0.25 });
+  const gold = new THREE.MeshStandardMaterial({ color: 0xe0b030, metalness: 0.7, roughness: 0.3 });
+  const dark = new THREE.MeshStandardMaterial({ color: 0x1a1a1a, roughness: 0.7 });
+  const steel = new THREE.MeshStandardMaterial({ color: 0xd0d4d8, metalness: 0.7, roughness: 0.3 });
+  const box = (w: number, h: number, d: number, x: number, y: number, z: number, m: THREE.Material) => {
+    const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
+    b.position.set(x, y, z);
+    g.add(b);
+    return b;
+  };
+  // An open tub he can see into: floor, sides, back and a nose.
+  box(1.6, 0.16, 2.3, 0, 0.26, 0, dark);
+  for (const s of [-1, 1]) {
+    box(0.09, 0.62, 2.3, s * 0.8, 0.6, 0, paint);
+    box(0.12, 0.06, 2.34, s * 0.8, 0.93, 0, gold);
+  }
+  box(1.6, 0.95, 0.12, 0, 0.75, -1.1, paint);
+  box(1.6, 0.42, 0.12, 0, 0.49, 1.1, paint);
+  box(1.66, 0.06, 0.16, 0, 0.71, 1.1, gold);
+  box(1.4, 0.24, 0.6, 0, 0.5, -0.72, dark);
+  box(1.4, 0.7, 0.14, 0, 0.95, -0.98, dark);
+  // The lap bar.
+  const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 1.36, 10).rotateZ(Math.PI / 2), steel);
+  bar.position.set(0, 0.98, 0.12);
   g.add(bar);
+  for (const s of [-1, 1]) box(0.05, 0.05, 0.75, s * 0.66, 0.86, 0.42, steel).rotation.x = 0.32;
+  if (front) {
+    const nose = new THREE.Mesh(new THREE.SphereGeometry(0.78, 20, 12, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.42, 0.7).rotateX(Math.PI / 2), paint);
+    nose.position.set(0, 0.46, 1.14);
+    g.add(nose);
+    const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.13, 14, 10), new THREE.MeshBasicMaterial({ color: 0xfff2c0, toneMapped: false }));
+    lamp.position.set(0, 0.56, 1.6);
+    g.add(lamp);
+  }
   return g;
 }
 
@@ -712,54 +784,98 @@ export function buildFair(ctx: BuildCtx): Fair {
   const pippinCurve = new THREE.CatmullRomCurve3(
     [
       V(st.x, 2.2, st.z),
-      V(st.x - 0.5, 2.6, st.z + 12),
-      V(st.x - 1.5, 13, st.z + 30),
-      V(st.x - 2, 22, st.z + 46),
-      V(st.x - 3, 22.4, st.z + 52),
-      V(st.x - 6, 4, st.z + 70),
-      V(st.x - 12, 15, st.z + 86),
-      V(st.x - 20, 5, st.z + 100),
-      V(st.x - 34, 10, st.z + 116),
-      V(st.x - 52, 11, st.z + 116),
-      V(st.x - 66, 6, st.z + 104),
-      V(st.x - 70, 15, st.z + 86),
-      V(st.x - 70, 4, st.z + 68),
-      V(st.x - 68, 11, st.z + 50),
-      V(st.x - 64, 3.4, st.z + 32),
-      V(st.x - 56, 6.5, st.z + 16),
-      V(st.x - 40, 3.2, st.z + 2),
-      V(st.x - 18, 2.4, st.z - 2),
+      V(st.x, 2.3, st.z + 12),
+      V(st.x - 0.5, 8, st.z + 24),
+      V(st.x - 1, 20, st.z + 42),
+      V(st.x - 1.5, 29.4, st.z + 56),
+      V(st.x - 2, 30.6, st.z + 62),
+      V(st.x - 2, 26, st.z + 69),
+      V(st.x - 2.5, 5.5, st.z + 83),
+      V(st.x - 4, 4, st.z + 90),
+      V(st.x - 8, 14.5, st.z + 104),
+      V(st.x - 20, 20, st.z + 114),
+      V(st.x - 38, 20.5, st.z + 117),
+      V(st.x - 57, 18.5, st.z + 114),
+      V(st.x - 70, 12, st.z + 104),
+      V(st.x - 75, 3.4, st.z + 90),
+      V(st.x - 75.5, 14.6, st.z + 70),
+      V(st.x - 75.5, 3, st.z + 50),
+      V(st.x - 75, 12.4, st.z + 30),
+      V(st.x - 72, 7, st.z + 16),
+      V(st.x - 63, 4, st.z + 6),
+      V(st.x - 53, 5, st.z + 11),
+      V(st.x - 50, 11.4, st.z + 26),
+      V(st.x - 50, 2.8, st.z + 44),
+      V(st.x - 50, 10, st.z + 62),
+      V(st.x - 49, 4.5, st.z + 78),
+      V(st.x - 41, 5, st.z + 91),
+      V(st.x - 29, 5.5, st.z + 90),
+      V(st.x - 24, 8.4, st.z + 77),
+      V(st.x - 23.5, 2.4, st.z + 60),
+      V(st.x - 23.5, 7, st.z + 44),
+      V(st.x - 23.5, 2.4, st.z + 28),
+      V(st.x - 22.5, 4.4, st.z + 13),
+      V(st.x - 16, 3, st.z + 0),
+      V(st.x - 7, 2.3, st.z - 6.4),
     ],
     true,
     "centripetal",
   );
+  pippinCurve.arcLengthDivisions = 1600;
   const pippinLen = pippinCurve.getLength();
+  const pippinBank = banking(pippinCurve, pippinLen);
+  // Where the chain lets go: the top of the first hill.
+  let crest = 0;
+  for (let i = 1, best = 0; i < 500; i++) {
+    const y = pippinCurve.getPointAt(i / 1000).y;
+    if (y > best) {
+      best = y;
+      crest = i / 1000;
+    }
+  }
   const wood = std(0xf2efe6, 0.85);
   const up = new THREE.Vector3(0, 1, 0);
-  for (let i = 0; i < 240; i++) {
-    const u = i / 240;
+  const tie = std(0x6a5a4a, 0.8);
+  const bulb = emissiveMat(ctx, 0xffc45a, 0.25, 3);
+  const ties = Math.round(pippinLen / 1.05);
+  for (let i = 0; i < ties; i++) {
+    const u = i / ties;
     const p = pippinCurve.getPointAt(u);
     const t = pippinCurve.getTangentAt(u);
+    const lean = pippinBank[Math.round(u * pippinBank.length) % pippinBank.length]!;
     const side = new THREE.Vector3().crossVectors(t, up).normalize();
-    bent(ctx, p.clone().setY(p.y - 0.35), side, wood);
-    // The ties under the rails.
-    ctx.solid.box(
-      Math.abs(side.x) * 1.8 + 0.25,
-      0.14,
-      Math.abs(side.z) * 1.8 + 0.25,
-      p.x,
-      p.y - 0.25,
-      p.z,
-      std(0x6a5a4a, 0.8),
-    );
+    const across = new THREE.Vector3().crossVectors(t, lean).normalize();
+    // The ties under the rails, laid over with the track; a post under every other one.
+    const m = new THREE.Matrix4().makeBasis(across, lean, t.clone().negate()).setPosition(p.clone().addScaledVector(lean, -0.2));
+    ctx.solid.add(new THREE.BoxGeometry(2, 0.14, 0.24).applyMatrix4(m), tie);
+    if (i % 2 === 0) bent(ctx, p.clone().setY(p.y - 0.4), side, wood, i % 6 === 0);
+    // Bulbs all the way round, so at night the whole ride is drawn in lights.
+    if (i % 3 === 0) for (const s of [-1.25, 1.25]) ctx.flat.add(new THREE.SphereGeometry(0.09, 6, 5), bulb, p.x + across.x * s, p.y + across.y * s, p.z + across.z * s);
+    // A walk with a handrail up the side of the chain hill.
+    if (u > 0.02 && u < crest && i % 2 === 0) {
+      ctx.solid.add(new THREE.BoxGeometry(0.8, 0.08, 2.3).applyMatrix4(new THREE.Matrix4().makeBasis(side, new THREE.Vector3().crossVectors(side, t).normalize(), t.clone().negate()).setPosition(p.clone().addScaledVector(side, 1.75).setY(p.y - 0.3 + side.y))), tie);
+      ctx.solid.box(0.07, 1.1, 0.07, p.x + side.x * 2.1, p.y + 0.3, p.z + side.z * 2.1, wood);
+    }
   }
   rails(
     pippinCurve,
     0.65,
-    600,
+    900,
     new THREE.MeshStandardMaterial({ color: 0x8a8f96, metalness: 0.8, roughness: 0.35 }),
     group,
+    pippinBank,
   );
+  // A shed over the fastest dip on the way home: in one end of the dark and out the other.
+  const plank = std(0x7a4a34, 0.85);
+  const inside = emissiveMat(ctx, 0xff3b6a, 1.6, 2.6);
+  for (let i = 0; i < 12; i++) {
+    const z = st.z + 34 + i * 2;
+    const x = st.x - 50;
+    for (const s of [-1, 1]) ctx.solid.box(0.16, 7.6, 2.02, x + s * 2.5, Y0 + 3.8, z, i % 2 ? plank : wood);
+    ctx.solid.box(5.6, 0.18, 2.02, x, Y0 + 7.6, z, plank);
+    for (const s of [-1, 1]) if (i % 2) ctx.flat.box(0.06, 0.5, 0.5, x + s * 2.38, Y0 + 5, z, inside);
+    if (i % 2) ctx.flat.box(3.2, 0.06, 0.14, x, Y0 + 7.4, z, inside);
+  }
   // The station house and the name over it.
   ctx.solid.box(6, 0.4, 16, st.x + 3.6, Y0 + 1.9, st.z + 2, MAT.wood());
   ctx.solid.box(8, 0.3, 18, st.x + 1.6, Y0 + 5.4, st.z + 2, std(0xc0262a, 0.6));
@@ -789,7 +905,7 @@ export function buildFair(ctx: BuildCtx): Fair {
     { x: st.x + 9.2, z: st.z + 6, fx: st.x, fz: st.z + 20, act: "cheer" },
   );
   const train = new THREE.Group();
-  for (let i = 0; i < 3; i++) train.add(coasterCar([0xc0262a, 0x2a4ad0, 0xe0b030][i]!));
+  for (let i = 0; i < 5; i++) train.add(coasterCar([0xc0262a, 0x2a4ad0, 0xe0b030][i % 3]!, i === 0));
   group.add(train);
 
   // ---- The log flume at the back of Libertyland.
@@ -1683,9 +1799,10 @@ export function buildFair(ctx: BuildCtx): Fair {
   const pippin: Track = {
     curve: pippinCurve,
     len: pippinLen,
-    lift: [0.03, 0.15],
+    lift: [0.02, crest],
     station: 0,
     car: train,
+    bank: pippinBank,
   };
   const flume: Track = {
     curve: flumeCurve,
@@ -1732,10 +1849,7 @@ export function buildFair(ctx: BuildCtx): Fair {
       horses.forEach((h, i) => (h.position.y = 1 + Math.sin(time * 2.2 + i * 1.7) * 0.35));
       // The Pippin's train: up the chain, then gravity, round and back.
       if (!held.has("pippin")) {
-        const u = (((trainS / pippinLen) % 1) + 1) % 1;
-        pippinCurve.getTangentAt(u, _t);
-        if (u > pippin.lift[0] && u < pippin.lift[1]) trainV = 3.2;
-        else trainV = Math.max(2.5, trainV + (-_t.y * 9.8 - 0.02 * trainV * trainV) * dt);
+        trainV = coast(pippin, trainS, trainV, dt);
         trainS += trainV * dt;
         placeTrain(pippin, trainS);
       }

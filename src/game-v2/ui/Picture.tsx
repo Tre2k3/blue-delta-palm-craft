@@ -20,20 +20,80 @@ const clock = (s: number) => {
   return `${m >= 60 ? `${Math.floor(m / 60)}:${String(m % 60).padStart(2, "0")}` : m}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 };
 
-/** Under the big screen while he watches: what is on, how far in, and the few things to do about it. */
-export function FilmBar({ game, film }: { game: Game; film: FilmHud }) {
+/** Under the big screen while he watches: what is on, how far in, what is in his hands, and how he is looking at it. */
+export function FilmBar({ game, film, hud }: { game: Game; film: FilmHud; hud: HudState }) {
   const [, tick] = useState(0);
+  const [awake, setAwake] = useState(true);
+  const seated = hud.seated;
+  const wide = seated?.view === "wide";
   useEffect(() => {
     const t = setInterval(() => tick((n) => n + 1), 500);
     return () => clearInterval(t);
   }, []);
+  // With the picture edge to edge the controls get out of its way.
+  useEffect(() => {
+    let t = 0;
+    const wake = () => {
+      setAwake(true);
+      clearTimeout(t);
+      t = window.setTimeout(() => setAwake(false), 3500);
+    };
+    wake();
+    const on = ["pointermove", "pointerdown", "keydown"] as const;
+    on.forEach((e) => window.addEventListener(e, wake));
+    return () => {
+      clearTimeout(t);
+      on.forEach((e) => window.removeEventListener(e, wake));
+    };
+  }, [wide]);
+  const full = async () => {
+    const on = !!document.fullscreenElement;
+    try {
+      if (on) await document.exitFullscreen();
+      else await document.documentElement.requestFullscreen?.();
+    } catch {
+      // A phone that will not: the picture still fills the page.
+    }
+    game.theater.setView(on ? "seat" : "wide");
+  };
   const { at, of } = game.show.time;
   const on = film.status === "showing";
-  const btn = "sr-chip !px-3 !py-2 !text-[11px] uppercase";
+  const btn = "sr-chip !px-3 !py-2 !text-[11px] uppercase disabled:opacity-40";
+  const left = (k: number) => `${Math.round(k * 100)}%`;
   return (
-    <div data-film-bar className="pointer-events-auto absolute inset-x-0 bottom-3 z-20 mx-auto flex w-fit max-w-[96vw] flex-col items-center gap-2 rounded-2xl bg-black/70 px-4 py-2.5">
+    <div
+      data-film-bar
+      className={`pointer-events-auto absolute inset-x-0 bottom-3 z-20 mx-auto flex w-fit max-w-[96vw] flex-col items-center gap-2 rounded-2xl bg-black/70 px-4 py-2.5 transition-opacity duration-500 ${wide && !awake ? "opacity-0" : "opacity-100"}`}
+    >
       <div className="text-center text-sm font-extrabold text-white">
         {film.title} <span className="ml-1 text-xs font-bold text-white/60">{on ? `${clock(at)} / ${clock(of)}` : "The film is on its way…"}</span>
+        {seated && !seated.lot && <span className="ml-2 text-xs font-bold text-[#ffd23a]">Seat {seated.id}</span>}
+      </div>
+      <div className="flex flex-wrap justify-center gap-1.5">
+        <button data-film-view className={btn} onClick={() => game.theater.setView(wide ? "seat" : "wide")}>
+          {wide ? "From my seat" : "Fill the view"}
+        </button>
+        <button data-film-full className={btn} onClick={() => void full()}>
+          {document.fullscreenElement ? "Leave full screen" : "Full screen"}
+        </button>
+        {!wide && seated && seated.corn > 0 && (
+          <>
+            <button data-eat className={btn} onClick={() => game.theater.eat()}>
+              Eat popcorn {left(seated.corn)}
+            </button>
+            <button data-throw className={btn} onClick={() => game.theater.throwCorn()}>
+              Throw some
+            </button>
+          </>
+        )}
+        {!wide && seated && seated.drink > 0 && (
+          <button data-sip className={btn} onClick={() => game.theater.sipDrink()}>
+            Sip {left(seated.drink)}
+          </button>
+        )}
+        <button className={btn} onClick={() => game.theater.clap()}>
+          Clap
+        </button>
       </div>
       <div className="flex flex-wrap justify-center gap-1.5">
         {on && (
@@ -50,11 +110,47 @@ export function FilmBar({ game, film }: { game: Game; film: FilmHud }) {
           </>
         )}
         <button className={btn} onClick={() => game.open("cinema")}>
-          Pick another
+          Movies, seats, snacks
         </button>
         <button data-film-up className={btn} onClick={() => game.leaveSeat()}>
           Get up
         </button>
+      </div>
+      {!wide && !hud.pad && <div className="hidden text-[11px] font-semibold text-white/55 md:block">Drag to look around · Space eat · F throw · R sip · C change view</div>}
+    </div>
+  );
+}
+
+/** The house from above, screen at the top: any seat with nobody in it is his for the asking. */
+function SeatMap({ game }: { game: Game }) {
+  const [mine, setMine] = useState(game.theater.seat.id);
+  const { house } = game.rooms.cinema;
+  return (
+    <div data-seats className="mb-4 rounded-xl border border-white/10 bg-white/5 p-3">
+      <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
+        <span className="text-sm font-extrabold text-white">Pick your seat</span>
+        <span className="text-xs font-bold text-[#ffd23a]">You're in {mine}</span>
+      </div>
+      <div className="mx-auto mb-2 h-1.5 w-3/5 rounded-full bg-white/80 shadow-[0_6px_18px_rgba(255,255,255,0.45)]" aria-hidden />
+      <div className="flex flex-col items-center gap-1">
+        {[..."ABCDEFGH"].map((r, row) => (
+          <div key={r} className="flex items-center gap-[3px]">
+            <span className="w-4 text-[10px] font-bold text-white/50">{r}</span>
+            {house
+              .filter((h) => h.row === row)
+              .sort((a, b) => a.n - b.n)
+              .map((h) => (
+                <button
+                  key={h.id}
+                  data-seat={h.id}
+                  disabled={h.taken}
+                  aria-label={h.taken ? `${h.id}, taken` : `Seat ${h.id}`}
+                  onClick={() => game.theater.choose(h.id) && setMine(h.id)}
+                  className={`h-[15px] w-[13px] rounded-t-md sm:h-5 sm:w-5 ${h.n === 10 ? "ml-3 sm:ml-5" : ""} ${h.id === mine ? "bg-[#39ff14]" : h.taken ? "bg-white/15" : "bg-[#a5202c] hover:bg-[#ffd23a]"}`}
+                />
+              ))}
+          </div>
+        ))}
       </div>
     </div>
   );
@@ -108,6 +204,7 @@ export function PictureScreen({ game, hud }: { game: Game; hud: HudState }) {
           );
         })}
       </div>
+      {hud.place === "cinema" && <SeatMap game={game} />}
       <div data-films className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         {FILMS.filter((f) => !gone.includes(f.id)).map((f) => (
           <button key={f.id} data-film-pick={f.id} disabled={hud.dollars < TICKET && hud.film?.id !== f.id} onClick={() => game.runFilm(f)} className="flex flex-col rounded-xl disabled:opacity-50 border border-white/10 bg-white/5 p-2 text-left hover:border-[#ffd23a]">

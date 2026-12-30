@@ -9,8 +9,16 @@ import { ROOM } from "./map";
 import { finish, light, shell, type Room } from "./rooms";
 
 type Spot = { x: number; z: number };
+/** A seat in the house: its row and number, where it is, and how high its row stands. */
+export type HouseSeat = { id: string; row: number; n: number; x: number; z: number; y: number; taken: boolean };
+/** Rows in the house, seats either side of the aisle, and how far each row stands over the one in front. */
+export const HOUSE = { rows: 8, half: 9, rise: 0.36 };
 export type CinemaRoom = Room & {
-  seat: Spot;
+  /** The best seat in the house: where he is shown to if he has not picked one. */
+  seat: HouseSeat;
+  house: HouseSeat[];
+  /** On the steps, at the end of each row. */
+  rows: Spot[];
   snacks: Spot & { keepX: number; keepZ: number };
   /** The two ends of the counter he can order at. */
   till: Record<"popcorn" | "drink", Spot>;
@@ -18,7 +26,7 @@ export type CinemaRoom = Room & {
   cabinets: { id: string; x: number; z: number; fx: number; fz: number }[];
   posters: Spot[];
   /** Where the audience sits, and what stands about in the lobby. */
-  seats: Spot[];
+  seats: HouseSeat[];
   screen: Spot;
   lobby: { x: number; z: number; fx: number; fz: number }[];
   /** Readies the big screen for a film, `shape` its width over its height. Null brings the slides back. */
@@ -37,7 +45,7 @@ export function buildCinemaRoom(): CinemaRoom {
   const C = ROOM.cinema;
   const W = 24;
   const D = 34;
-  const H = 8.4;
+  const H = 9.4;
   const Z = D / 2;
   const CUT = 7;
   const swirl = new THREE.MeshStandardMaterial({
@@ -166,25 +174,64 @@ export function buildCinemaRoom(): CinemaRoom {
   }
   light(group, lights, C.x, 5.4, C.z + 12, 0xffdcb0, 150, 20);
 
-  // ---- The house: rows either side of the aisle, the screen across the far wall.
+  // ---- The house, stadium style: every row a step above the one in front, either side of the aisle, the screen across the far wall.
   const bays = [-1, 1] as const;
-  const seats: Spot[] = [];
+  const house: HouseSeat[] = [];
+  const rows: Spot[] = [];
   const frame = std(0x1a1518, 0.5);
-  for (let row = 0; row < 8; row++) {
-    const z = -6.4 + row * 1.4;
+  const FRONT = -6.4;
+  const PITCH = 1.4;
+  const EDGE = 8.6;
+  const top = (HOUSE.rows - 1) * HOUSE.rise;
+  const back = FRONT + (HOUSE.rows - 0.5) * PITCH;
+  for (let row = 0; row < HOUSE.rows; row++) {
+    const z = FRONT + row * PITCH;
+    const y = row * HOUSE.rise;
+    // The step the row stands on, with a lit nosing; the half step beside it on the aisle.
+    if (row) {
+      f.box(EDGE * 2, y, PITCH, 0, y / 2, z, dark);
+      f.flat(EDGE * 2, PITCH, 0, y + 0.005, z, swirl, ctx.ground, 4);
+      f.box(2.3, HOUSE.rise / 2, 0.42, 0, y - HOUSE.rise * 0.75, z - PITCH / 2 - 0.21, frame);
+      for (const e of [0, 0.42]) f.box(2.3, 0.025, 0.03, 0, y - (e ? HOUSE.rise / 2 : 0) + 0.005, z - PITCH / 2 - e, gold, ctx.flat);
+    }
+    rows.push(at(0, z));
     for (const s of bays)
-      for (let i = 0; i < 9; i++) {
-        const x = s * (1.7 + i * 0.76);
-        f.box(0.62, 0.72, 0.14, x, 0.66, z + 0.3, velvet);
-        f.box(0.6, 0.14, 0.5, x, 0.42, z, velvet);
-        f.box(0.08, 0.6, 0.5, x - 0.38, 0.32, z + 0.06, frame);
-        if (i === 8 || i === 0) f.box(0.08, 0.6, 0.5, x + 0.38, 0.32, z + 0.06, frame);
-        if ((i * 5 + row * 3 + (s > 0 ? 1 : 0)) % 7 === 0) seats.push(at(x, z));
+      for (let i = 0; i < HOUSE.half; i++) {
+        const x = s * (1.75 + i * 0.77);
+        f.box(0.64, 0.8, 0.15, x, y + 0.72, z + 0.32, velvet);
+        f.box(0.46, 0.2, 0.1, x, y + 1.14, z + 0.3, velvet);
+        f.box(0.62, 0.15, 0.54, x, y + 0.42, z, velvet);
+        for (const e of i === HOUSE.half - 1 ? [-1, 1] : [-s]) {
+          f.box(0.09, 0.62, 0.5, x + e * 0.385, y + 0.32, z + 0.06, frame);
+          f.add(new THREE.CylinderGeometry(0.045, 0.04, 0.07, 12), MAT.black(), x + e * 0.385, y + 0.66, z - 0.12);
+        }
+        house.push({
+          id: `${"ABCDEFGH"[row]}${s < 0 ? HOUSE.half - i : HOUSE.half + 1 + i}`,
+          row,
+          n: s < 0 ? HOUSE.half - i : HOUSE.half + 1 + i,
+          ...at(x, z),
+          y,
+          taken: (i * 5 + row * 3 + (s > 0 ? 1 : 0)) % 7 === 0,
+        });
       }
   }
-  for (const s of bays) f.solid(s < 0 ? -8.3 : 1.25, s < 0 ? -1.25 : 8.3, -6.9, 3.9);
+  const seats = house.filter((h) => h.taken);
+  // The sides of the stand, the wall at the back of it, and rails along both.
+  for (const s of bays) f.solid(s < 0 ? -EDGE : 1.25, s < 0 ? -1.25 : EDGE, FRONT - 0.5, back);
+  f.solid(-EDGE, EDGE, back, back + 0.3);
+  partitions.push({ minX: C.x - EDGE, maxX: C.x + EDGE, minZ: C.z + back, maxZ: C.z + back + 0.3 });
+  f.box(EDGE * 2, top + 1, 0.2, 0, (top + 1) / 2, back + 0.1, plum);
+  f.box(EDGE * 2, 0.07, 0.26, 0, top + 1.02, back + 0.1, MAT.gold());
+  for (const s of bays) {
+    for (let row = 1; row < HOUSE.rows; row++) {
+      const y = row * HOUSE.rise;
+      f.box(0.06, 0.9, 0.06, s * EDGE, y + 0.45, FRONT + row * PITCH, MAT.gold());
+      f.box(0.06, 0.06, PITCH, s * EDGE, y + 0.9, FRONT + row * PITCH, MAT.gold());
+    }
+    f.wall(3.6, 0.5, s * 5.6, 1.9, back + 0.215, neon(ctx, s < 0 ? "< SEATS" : "SEATS >", "#ffd23a", { w: 384, h: 54, border: false }), ctx.flat);
+  }
   // Little lights along the aisle, sconces and pilasters down the walls.
-  for (let z = -6.4; z < 4; z += 1.4) for (const s of bays) f.box(0.05, 0.05, 0.16, s * 1.2, 0.06, z, gold, ctx.flat);
+  for (let row = 0; row < HOUSE.rows; row++) for (const s of bays) f.box(0.05, 0.05, 0.16, s * 1.2, row * HOUSE.rise + 0.06, FRONT + row * PITCH, gold, ctx.flat);
   for (const s of bays)
     for (const z of [-11, -6.5, -2, 2.5]) {
       f.box(0.3, H, 0.7, s * (W / 2 - 0.15), H / 2, z, velvet);
@@ -193,28 +240,28 @@ export function buildCinemaRoom(): CinemaRoom {
   // The stage, the screen and the curtain drawn back off it.
   f.box(W, 0.7, 2.2, 0, 0.35, -Z + 1.1, oak);
   f.solid(-W / 2, W / 2, -Z, -Z + 2.3);
-  f.box(17.4, 7, 0.1, 0, 4.4, -Z + 0.2, dark);
+  f.box(19, 7.9, 0.1, 0, 4.85, -Z + 0.2, dark);
   const canvas = document.createElement("canvas");
   canvas.width = 1024;
   canvas.height = 420;
   const g = canvas.getContext("2d")!;
   const film = new THREE.CanvasTexture(canvas);
   film.colorSpace = THREE.SRGBColorSpace;
-  f.wall(16.6, 6.5, 0, 4.4, -Z + 0.27, new THREE.MeshBasicMaterial({ map: film, toneMapped: false }), ctx.flat);
+  f.wall(18.4, 7.5, 0, 4.85, -Z + 0.27, new THREE.MeshBasicMaterial({ map: film, toneMapped: false }), ctx.flat);
   // Where the film goes: a black sheet just off the screen, cut to the shape of the picture.
   const reelMat = new THREE.MeshBasicMaterial({ color: 0x000000 });
   const reel = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), reelMat);
-  reel.position.set(C.x, 4.2, C.z - Z + 0.3);
+  reel.position.set(C.x, 4.85, C.z - Z + 0.3);
   reel.visible = false;
   group.add(reel);
   const ambient = { sky: 0xffdcc0, ground: 0x4a2430, power: 1.15 };
   let hush = 0;
   const folds = new THREE.CylinderGeometry(0.24, 0.27, H - 0.7, 10);
-  for (const s of bays) for (let i = 0; i < 8; i++) f.add(folds, velvet, s * (8.6 + i * 0.44), H / 2 + 0.3, -Z + 0.7 + (i % 2) * 0.12);
+  for (const s of bays) for (let i = 0; i < 8; i++) f.add(folds, velvet, s * (9.5 + i * 0.32), H / 2 + 0.3, -Z + 0.7 + (i % 2) * 0.12);
   f.box(W, 1, 0.5, 0, H - 0.5, -Z + 0.75, velvet);
   f.box(W, 0.06, 0.06, 0, H - 1.02, -Z + 1.02, gold, ctx.flat);
-  light(group, lights, C.x, 4.6, C.z - Z + 4, 0xcfdcff, 70, 24);
-  light(group, lights, C.x, 6, C.z - 1, 0xff9a70, 16, 14);
+  light(group, lights, C.x, 5, C.z - Z + 4, 0xcfdcff, 70, 26);
+  light(group, lights, C.x, 7.6, C.z - 1, 0xff9a70, 16, 14);
 
   let shown = -1;
   const draw = (i: number) => {
@@ -259,14 +306,21 @@ export function buildCinemaRoom(): CinemaRoom {
     lights,
     ambient,
     boom: 5,
-    seat: at(0, 1.4),
+    seat: house.find((h) => h.row === 5 && h.n === HOUSE.half + 1)!,
+    house,
+    rows,
+    rise(x, z) {
+      const lz = z - C.z;
+      if (Math.abs(x - C.x) > EDGE || lz > back) return 0;
+      return Math.max(0, Math.min(HOUSE.rows - 1, Math.floor((lz - FRONT) / PITCH + 0.5))) * HOUSE.rise;
+    },
     till: { popcorn: at(8.6, 13.7), drink: at(8.6, 10.7) },
     cabinets,
     snacks: { ...at(8.6, 12), keepX: C.x + 10.8, keepZ: C.z + 12.4 },
     posters,
     seats,
     screen: at(0, -Z),
-    picture: { y: 4.2, z: C.z - Z + 0.3, h: 6, w: 16.6 },
+    picture: { y: 4.85, z: C.z - Z + 0.3, h: 7, w: 18 },
     lobby: [
       { ...at(-2, CUT + 1.7), fx: C.x - 2, fz: C.z + CUT },
       { ...at(2.2, CUT + 1.6), fx: C.x + 2.2, fz: C.z + CUT },
@@ -279,7 +333,7 @@ export function buildCinemaRoom(): CinemaRoom {
     run(shape) {
       reel.visible = shape !== null;
       if (shape === null) return;
-      const w = Math.min(16.6, 6 * shape);
+      const w = Math.min(18, 7 * shape);
       reel.scale.set(w, w / shape, 1);
       reel.updateWorldMatrix(true, false);
       if (shown !== -2) {

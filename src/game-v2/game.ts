@@ -46,7 +46,7 @@ import type {
   Save,
   Solid,
 } from "./core/types";
-import { clamp, damp, dampAngle, wrapAngle } from "./core/util";
+import { TAU, clamp, damp, dampAngle, pick, wrapAngle } from "./core/util";
 import { lean } from "./gfx/tex";
 import { makeStage, pickQuality, qualityIsChosen, type Quality, type Stage } from "./gfx/render";
 import { Lite } from "./gfx/lite";
@@ -305,7 +305,11 @@ export const VIEWS = [
   { name: "Standard", boom: 6.4, up: 1.25, back: 1, rise: 1 },
   { name: "Close", boom: 4, up: 0.8, back: 0.7, rise: 0.74 },
   { name: "Wide", boom: 10, up: 2.6, back: 1.5, rise: 1.6 },
+  { name: "First person", boom: 6.4, up: 1.25, back: 1, rise: 1 },
 ] as const;
+
+/** The view through his own eyes. */
+const EYES = 3;
 
 const CAR_START = { x: 8, z: -151.6, heading: Math.PI / 2 };
 
@@ -392,9 +396,12 @@ import { Paths } from "./world/paths";
 import { SNACK, TICKET, type Film } from "./play/films";
 import { holdSnack, snackSprite, type Snack } from "./actors/snack";
 import { Projector } from "./core/projector";
+import { Theater } from "./play/theater";
 import { CarRadio } from "./core/radio";
 import { cleanDesign, FIRST_DESIGN, MAX_DESIGNS, type Design } from "./play/design";
 import { buildCinemaRoom, type CinemaRoom } from "./world/cinema";
+import { buildShopRoom, type ShopRoom } from "./world/shoproom";
+import { Shopping } from "./play/shopping";
 
 export type CourtKey = "river" | "moriah" | "halle2" | "tomlee";
 
@@ -415,6 +422,7 @@ export class Game {
   /** The screen at the drive-in, and whether that is where the film is. */
   readonly lot = buildDriveScreen();
   private outdoors = false;
+  theater!: Theater;
   /** What he has from the counter at the picture house, and the picture of it in his hands. */
   private snack: Snack | null = null;
   private held: THREE.Sprite | null = null;
@@ -442,6 +450,7 @@ export class Game {
     pyramid: PyramidRoom;
     palace: PalaceRoom;
     cinema: CinemaRoom;
+    shop: ShopRoom;
   };
   readonly live: Live = {
     fp: {
@@ -575,6 +584,7 @@ export class Game {
   private saveClock = 0;
   private stepClock = 0;
   private boom = 6.2;
+  pitch = 0;
   private fadeTo = 0;
   private afterFade: (() => void) | null = null;
   private dialogue: (Dialogue & { left: number; voice: string; from?: Talker })[] = [];
@@ -594,7 +604,7 @@ export class Game {
   private drivePrompt = "";
   /** People with nothing to say who make a room feel used: shoppers, bowlers, kids at the cabinets. */
   /** Everyone indoors, by room, and the people on the street who have somewhere to be. */
-  private troupes: Partial<Record<Exclude<Place, "street">, Troupe>> = {};
+  troupes: Partial<Record<Exclude<Place, "street">, Troupe>> = {};
   private street!: Troupe;
   /** Balls other people have sent down their lanes at the bowl, the pins at the end, which are down and how long since. */
   private laneBalls: { mesh: THREE.Mesh; z: number; end: number; live: boolean; rack: THREE.Group; down: number[]; since: number }[] = [];
@@ -657,6 +667,8 @@ export class Game {
   buzzOn = true;
   /** Which of `VIEWS` the lens is on. */
   view = 0;
+  /** Going in to the shops, diners, studios and churches. */
+  shopping!: Shopping;
   private skip = 0;
   private padWas = false;
   /** A game is running inside a cabinet's browser. */
@@ -819,6 +831,7 @@ export class Game {
       pyramid: buildPyramidRoom(),
       palace: buildPalaceRoom(),
       cinema: buildCinemaRoom(),
+      shop: buildShopRoom(),
     };
     for (const r of Object.values(this.rooms)) this.scene.add(r.group);
 
@@ -933,6 +946,7 @@ export class Game {
     this.pit = new BallPit(this);
     this.whack = new Whack(this);
     this.board = new TableGames(this);
+    this.theater = new Theater(this);
     this.crew = new Crew(this);
     this.account = new Account(this);
     this.crew.onTable = (from, msg) => this.board.onNet(from, msg);
@@ -950,6 +964,7 @@ export class Game {
     this.cast();
     this.wire();
     this.things = new Things(this);
+    this.shopping = new Shopping(this);
     this.meet = new CarMeet(this);
     this.pos.x = START.x;
     this.pos.z = START.z;
@@ -1207,7 +1222,7 @@ export class Game {
     cine.seats.forEach((p, i) => {
       if (few && i % 2) return;
       const w = SITTERS[(i * 3 + 2) % SITTERS.length]!;
-      const card = nt.post(w.art, w.height, at(p.x, p.z, cine.screen.x, cine.screen.z, "sit"));
+      const card = nt.post(w.art, w.height, at(p.x, p.z, cine.screen.x, cine.screen.z, "sit", { lift: p.y }));
       if (i % 5 < 3) nt.treat(card, (["popcorn", "drink", "both"] as const)[i % 3]!);
     });
     const usher = PEDS[5]!;
@@ -2103,7 +2118,10 @@ export class Game {
       const d = sitePoint(site, CINEMA_DOORS[this.house].lx, CINEMA_DOORS[this.house].lz + 2.4);
       this.leave(d.x, d.z, siteFrame(site).yaw);
     });
-    this.spot("cinema", cine.seat.x, cine.seat.z, 2.4, () => (this.show.film ? "Take a seat and watch" : `Take a seat and pick a movie · $${TICKET}`), () => (this.show.film ? this.show.sit(true) : this.open("cinema")));
+    cine.rows.forEach((p, i) => {
+      const row = `Row ${"ABCDEFGH"[i]}`;
+      this.spot("cinema", p.x, p.z, i ? 0.72 : 2.2, () => (this.show.film ? `${row}: sit down and watch` : `${row}: take a seat and pick a movie · $${TICKET}`), () => this.sitDown(i));
+    });
     for (const p of cine.posters) this.spot("cinema", p.x, p.z, 1.9, "See what's showing", () => this.open("cinema"));
     this.spot("cinema", cine.till.popcorn.x, cine.till.popcorn.z, 1.5, `Buy popcorn · $${SNACK}`, () => this.buySnack("popcorn"));
     this.spot("cinema", cine.till.drink.x, cine.till.drink.z, 1.5, `Buy a cold drink · $${SNACK}`, () => this.buySnack("drink"));
@@ -2591,7 +2609,7 @@ export class Game {
     const tx = car ? this.driver.x : this.pos.x;
     const tz = car ? this.driver.z : this.pos.z;
     const room = this.room;
-    const y0 = (room ? room.floorY : this.benji.group.position.y) + (car ? 0.8 : 1.0);
+    const y0 = (room ? this.floorAt(this.pos.x, this.pos.z) : this.benji.group.position.y) + (car ? 0.8 : 1.0);
     const flat = Math.cos(ph.pitch);
     const fx = Math.sin(ph.yaw) * flat;
     const fz = Math.cos(ph.yaw) * flat;
@@ -2685,6 +2703,7 @@ export class Game {
    * button on a pad and on a touch screen, and stays chosen from one day to the next.
    */
   nextView() {
+    if (this.activity === this.fairRide && !this.overlay) return this.fairRide.flip();
     // Games that put the lens where the game needs it (a shot, a lane, a first-person arena) keep it there.
     const follows =
       !this.activity || this.mode === "race" || this.mode === "kart" || this.activity === this.boat;
@@ -2973,19 +2992,70 @@ export class Game {
     this.close();
     if (!again && this.show.film) this.show.stop();
     this.outdoors = this.place === "street";
-    const { seat } = this.outdoors ? this.lot : this.rooms.cinema;
-    this.pos.x = seat.x;
-    this.pos.z = seat.z;
-    this.heading = this.camYaw = Math.PI;
     this.vel.x = this.vel.z = 0;
     this.benji.speed = 0;
     if (again) this.show.sit(true);
     else this.show.start(f);
+    this.theater.settle();
+  }
+
+  /** Whether the film he has on, or is picking, is out at the drive-in. */
+  get atLot() {
+    return this.outdoors;
+  }
+
+  /** Down in a seat with a film already on, or with the bill in hand. `row` is the one he is stood at. */
+  sitDown(row?: number) {
+    if (row !== undefined) {
+      const c = this.rooms.cinema;
+      const free = c.house.filter((h) => h.row === row && !h.taken).sort((a, b) => Math.abs(a.x - c.screen.x) - Math.abs(b.x - c.screen.x))[0];
+      if (free && this.theater.seat.row !== row) this.theater.seat = free;
+    }
+    if (!this.show.film) return this.open("cinema");
+    this.show.sit(true);
+    this.theater.settle();
+  }
+
+  /** The people near a point get up and clap with him. */
+  audience(x: number, z: number) {
+    this.troupes[this.place === "street" ? "cinema" : this.place]?.cheer(x, z, 9, 1.6);
+  }
+
+  /** How high the floor is where he is, or anywhere else in the room. */
+  floorAt(x: number, z: number) {
+    return this.room ? this.room.floorY + (this.room.rise?.(x, z) ?? 0) : standHeight(x, z);
+  }
+
+  /** Something small in the air has got to somebody's head. They have a word to say about it. */
+  bopped(x: number, y: number, z: number) {
+    if (this.place !== "cinema") return false;
+    for (const h of this.rooms.cinema.seats) {
+      if (Math.abs(h.x - x) > 0.3 || Math.abs(h.z - z) > 0.3 || Math.abs(h.y + 1.25 - y) > 0.3) continue;
+      if (this.time > this.shushed) {
+        this.shushed = this.time + 2;
+        this.troupes.cinema?.cheer(h.x, h.z, 0.4, 0.5);
+        this.say(`Row ${h.id[0]}`, pick(Math.random, ["Hey! I'm trying to watch this.", "Who threw that?", "Boy, that's two dollars of popcorn.", "Shhh!", "Do it again and see."]), null);
+      }
+      return true;
+    }
+    return false;
+  }
+  private shushed = 0;
+
+  /** He has got to the bottom of the tub, or the cup. */
+  snackGone(what: "popcorn" | "drink") {
+    this.snack = this.snack === "both" ? (what === "popcorn" ? "drink" : "popcorn") : null;
+    this.push();
   }
 
   /** Up out of the seat. The film goes on behind him. */
   leaveSeat() {
     this.show.sit(false);
+    if (this.place === "cinema") {
+      // Out along the row to the steps.
+      this.pos.x = this.rooms.cinema.screen.x;
+      this.pos.z = this.theater.seat.z;
+    }
     this.chase(0, true);
   }
 
@@ -2993,6 +3063,7 @@ export class Game {
   buySnack(what: "popcorn" | "drink") {
     if (!this.spend(SNACK)) return;
     this.snack = this.snack && this.snack !== what ? "both" : what;
+    this.theater.fill(what);
     this.fedUntil = Math.max(this.fedUntil, this.time) + (what === "popcorn" ? 90 : 60);
     const till = this.rooms.cinema.till[what];
     if (this.place === "cinema") this.troupes.cinema?.serveAt(till.x, till.z);
@@ -3002,7 +3073,7 @@ export class Game {
 
   /** From his seat: the whole picture, as big as this screen can show it. */
   private seatCam(dt: number) {
-    const p = this.outdoors ? this.lot.picture : { ...this.rooms.cinema.picture, x: this.rooms.cinema.seat.x };
+    const p = this.outdoors ? this.lot.picture : { ...this.rooms.cinema.picture, x: this.rooms.cinema.screen.x };
     const film = this.show.showing;
     const w = film ? Math.min(p.w, p.h * this.show.shape) : p.w * 0.72;
     const h = film ? w / this.show.shape : p.h;
@@ -3085,6 +3156,7 @@ export class Game {
 
   enter(place: Exclude<Place, "street" | "laser">) {
     this.transition(() => {
+      if (place === "shop") this.shopping.open();
       this.setPlace(place);
       const r = this.rooms[place];
       this.pos.x = r.spawn.x;
@@ -3116,7 +3188,11 @@ export class Game {
   setPlace(place: Place) {
     for (const r of Object.values(this.rooms)) r.group.visible = false;
     if (place !== "hq") this.untry();
-    if (place !== "cinema") this.snack = null;
+    if (place !== "shop" && this.place === "shop") this.shopping.left();
+    if (place !== "cinema") {
+      this.snack = null;
+      this.theater.empty();
+    }
     if (this.show.film && place !== (this.outdoors ? "street" : "cinema")) {
       this.show.stop();
       this.rooms.cinema.run(null);
@@ -3158,7 +3234,7 @@ export class Game {
   }
 
   get floorY(): number | null {
-    return this.room ? this.room.floorY + 0.03 : null;
+    return this.room ? this.floorAt(this.pos.x, this.pos.z) + 0.03 : null;
   }
 
   // ---------------------------------------------------------------- economy and story
@@ -4391,24 +4467,7 @@ export class Game {
       this.push();
     });
     this.highPlaces();
-    // Gibson's: a dozen, or just one, any hour.
-    const gd = sitePoint(SITES.gibsons, GIBSONS_DOOR.lx, GIBSONS_DOOR.lz + 1.4);
-    this.spot("street", gd.x, gd.z, 2, "A glazed donut at Gibson's · $2", () => {
-      if (!this.spend(2)) return;
-      this.fedUntil = Math.max(this.fedUntil, this.time + 90);
-      this.toast("Still warm. Nobody in Memphis stops at one.", 4.5);
-      this.sound.ui();
-      this.push();
-    });
-    // Soulsville and Crosstown: a plate, and the stair.
-    const fw = sitePoint(SITES.fourway, FOURWAY_DOOR.lx, FOURWAY_DOOR.lz + 1.8);
-    this.spot("street", fw.x, fw.z, 2.2, "A plate at the Four Way: catfish, greens, yams · $6", () => {
-      if (!this.spend(6)) return;
-      this.fedUntil = Math.max(this.fedUntil, this.time + 240);
-      this.toast("Catfish, greens, yams and a square of cornbread. That will hold you all day.", 4.5);
-      this.sound.ui();
-      this.push();
-    });
+    // Crosstown: the booth under the stair.
     const ct = sitePoint(SITES.crosstown, CROSSTOWN_DOOR.lx, CROSSTOWN_DOOR.lz + 2.4);
     this.spot("street", ct.x, ct.z, 2.6, "A song on the air at Crosstown", () => {
       const first = !this.save.flags.onair;
@@ -4418,7 +4477,7 @@ export class Game {
       this.persist();
     });
     // The drive-in: a post to pick a film at, and the stand.
-    this.spot("street", this.lot.seat.x, this.lot.seat.z, 2.6, () => (this.show.film ? "Sit back and watch" : `Pick a movie at the drive-in · $${TICKET}`), () => (this.show.film ? this.show.sit(true) : this.open("cinema")));
+    this.spot("street", this.lot.seat.x, this.lot.seat.z, 2.6, () => (this.show.film ? "Sit back and watch" : `Pick a movie at the drive-in · $${TICKET}`), () => this.sitDown());
     for (const [what, dx] of [["popcorn", -2.4], ["drink", 2.4]] as const) {
       const p = sitePoint(SITES.drivein, DRIVEIN_STAND.lx + dx, DRIVEIN_STAND.lz - 0.6);
       this.spot("street", p.x, p.z, 1.6, what === "popcorn" ? `Buy popcorn · $${SNACK}` : `Buy a cold drink · $${SNACK}`, () => this.buySnack(what));
@@ -5028,6 +5087,17 @@ export class Game {
     const fx = Math.sin(this.camYaw);
     const fz = Math.cos(this.camYaw);
     const v = VIEWS[this.view]!;
+    if (this.view === EYES) {
+      // Over the wheel: low, close, and tight to the road.
+      const nose = 0.95;
+      const y = d.y + d.alt + 1.18;
+      this.camera.position.set(d.x + fx * nose, y, d.z + fz * nose);
+      this.camera.lookAt(d.x + fx * 12, y - 0.55, d.z + fz * 12);
+      const fov = 62 + Math.min(14, d.speed * 0.32);
+      this.camera.fov += (fov - this.camera.fov) * (snap ? 1 : damp(4, dt));
+      this.camera.updateProjectionMatrix();
+      return;
+    }
     back *= v.back;
     up *= v.rise;
     const dist = back + d.speed * 0.045;
@@ -5045,25 +5115,67 @@ export class Game {
     }
   }
 
+  /** He is looking out of his own eyes: on foot, or sat at the pictures. */
+  get eyes() {
+    return this.theater.eyes || !!this.shopping?.rest || this.fairRide.seeing || (this.view === EYES && this.mode === "walk" && !this.activity && !this.intro && !this.rides.kind && !this.show.watching && this.overlay !== "photo");
+  }
+
+  /** On foot, through his own eyes. */
+  private eyeCam(dt: number, snap: boolean) {
+    const ground = this.room ? this.floorAt(this.pos.x, this.pos.z) : this.benji.group.position.y;
+    this.focus.set(this.pos.x, snap ? ground : this.focus.y + (ground - this.focus.y) * damp(14, dt), this.pos.z);
+    this.boom = 0;
+    const pace = clamp(Math.hypot(this.vel.x, this.vel.z) / 7, 0, 1.4);
+    const y = this.focus.y + BENJI_HEIGHT * 0.9 + this.benji.lift + Math.sin(this.stepClock * TAU) * 0.028 * pace;
+    const { camYaw, pitch } = this;
+    // A step ahead of the middle of him, so a wall he leans on is not in the lens.
+    this.camera.position.set(this.pos.x, y, this.pos.z);
+    // Sat down, his eyes are where the seat puts them.
+    const sat = this.shopping.rest;
+    if (sat) this.camera.position.set(sat.x, sat.y, sat.z);
+    const p = this.camera.position;
+    this.camera.lookAt(p.x + Math.sin(camYaw) * Math.cos(pitch), p.y + Math.sin(pitch), p.z + Math.cos(camYaw) * Math.cos(pitch));
+    if (pace < 0.05) this.heading = dampAngle(this.heading, camYaw, snap ? 1 : damp(8, dt));
+    const fov = this.camera.aspect < 1 ? 78 : 66;
+    if (Math.abs(this.camera.fov - fov) > 0.05) {
+      this.camera.fov = fov;
+      this.camera.updateProjectionMatrix();
+    }
+  }
+
   // ---------------------------------------------------------------- walking
 
   private updateWalk(dt: number) {
     const m = this.input.move();
     if (this.show.watching) {
       if (Math.hypot(m.x, m.y) < 0.3 && !this.afterFade) {
-        this.input.takeLook();
         this.benji.speed = 0;
+        this.nearSpot = null;
         if (this.input.hit("interact")) return this.open("cinema");
-        return this.seatCam(dt);
+        this.theater.update(dt);
+        if (this.theater.view === "wide") this.seatCam(dt);
+        return;
       }
       // Up out of the seat: the film goes on behind him.
       this.leaveSeat();
+    }
+    if (this.shopping.sitting(Math.hypot(m.x, m.y) > 0.3)) {
+      this.benji.speed = 0;
+      this.vel.x = this.vel.z = 0;
+      this.nearSpot = null;
+      if (this.prompt !== "Stand up") {
+        this.prompt = "Stand up";
+        this.push();
+      }
+      return this.chase(dt, true);
     }
     const talking = this.fadeTo > 0;
     const run = this.input.down("run");
     const inside = !!this.room;
     const top = (run ? (inside ? 7.4 : 11.2) : inside ? 5 : 7) * (this.wearing("blue_901") ? 1.12 : 1);
     const look = this.input.takeLook();
+    const tip = this.input.takeLookY();
+    this.pitch = this.eyes ? clamp(this.pitch - tip, -1.25, 1.2) : 0;
     if (look !== 0) {
       this.camYaw = wrapAngle(this.camYaw - look);
       this.lookIdle = 0;
@@ -5074,7 +5186,7 @@ export class Game {
     }
     if (!this.rides.kind) {
     // A and D swing the camera as well as strafing, so holding one walks an arc that way.
-    if (!talking && m.y > -0.3 && Math.abs(m.x) > 0.1)
+    if (!talking && !this.eyes && m.y > -0.3 && Math.abs(m.x) > 0.1)
       this.camYaw = wrapAngle(this.camYaw - m.x * 1.45 * dt);
     const fx = Math.sin(this.camYaw);
     const fz = Math.cos(this.camYaw);
@@ -5219,6 +5331,7 @@ export class Game {
 
   /** Third-person camera on foot. Shortens its boom rather than look through a wall. */
   chase(dt: number, snap = false) {
+    if (this.eyes) return this.eyeCam(dt, snap);
     const room = this.room;
     const v = VIEWS[this.view]!;
     // Indoors the walls decide how far back the lens can go; the close view still comes in.
@@ -5231,7 +5344,7 @@ export class Game {
     const lead = room ? 0 : 0.11;
     const gx = this.pos.x + this.vel.x * lead;
     const gz = this.pos.z + this.vel.z * lead;
-    const ground = room ? room.floorY : this.benji.group.position.y;
+    const ground = room ? this.floorAt(this.pos.x, this.pos.z) : this.benji.group.position.y;
     if (snap || Math.hypot(this.focus.x - this.pos.x, this.focus.z - this.pos.z) > 4) this.focus.set(this.pos.x, ground, this.pos.z);
     else {
       this.focus.x += (gx - this.focus.x) * damp(13, dt);
@@ -5342,6 +5455,7 @@ export class Game {
     const input = this.input;
     input.driving = this.mode === "drive" || this.mode === "race" || this.mode === "kart";
     input.fps = this.mode === "laser";
+    input.eyes = this.eyes;
     input.actionOnA = !!this.activity && this.activity !== this.streetball && !input.driving && !input.fps;
     input.begin();
     this.stage.resize();
@@ -5448,10 +5562,12 @@ export class Game {
       this.benji.airborne = false;
     }
     this.benji.update(paused ? 0 : dt, cam, this.tint, this.floorY);
+    // Through his own eyes, he is not in the picture.
+    if (this.eyes) this.benji.group.visible = false;
     this.puffs.update(paused ? 0 : dt, this.tint, this.stage.renderer.domElement.height);
     // On foot outdoors, whatever comes between the lens and Benji close up (a lamp post, a branch,
     // somebody's back) is cut away instead of filling the screen.
-    const nearCut = this.mode === "walk" && !this.room && !this.activity && !this.intro && this.overlay !== "photo" ? clamp(this.boom * 0.36, 0.3, 2.3) : 0.3;
+    const nearCut = this.mode === "walk" && !this.room && !this.activity && !this.intro && this.overlay !== "photo" ? (this.eyes ? 0.12 : clamp(this.boom * 0.36, 0.3, 2.3)) : this.eyes ? 0.12 : 0.3;
     if (Math.abs(this.camera.near - nearCut) > 0.02) {
       this.camera.near = nearCut;
       this.camera.updateProjectionMatrix();
@@ -5502,6 +5618,7 @@ export class Game {
       }
     }
     if (!this.held && this.snack) this.scene.add((this.held = snackSprite()));
+    this.theater.draw(paused ? 0 : dt);
     if (this.held) holdSnack(this.held, this.show.watching || this.mode !== "walk" ? null : this.snack, this.benji, cam, this.tint, this.time);
     if (this.place !== "street") {
       // In the Memphian everybody moves to the band, and the stage lights go with it.
@@ -5528,6 +5645,7 @@ export class Game {
       if (this.place === "cinema") {
         this.rooms.cinema.pulse(this.time, dt);
       }
+      if (this.place === "shop") this.shopping.update(dt);
       if (this.place === "hq") this.reflect(dt, cam);
       if (this.place === "mall") {
         this.iceCrowd.update(dt, cam, this.tint);
@@ -5915,6 +6033,7 @@ export class Game {
             pyramid: "The Pyramid",
             palace: "Pink Palace Mansion",
             cinema: SITES[this.house].name,
+            shop: this.shopping.at.name,
           }[this.room.id as Exclude<Place, "street">]
         : districtAt(this.pos.x, this.pos.z),
       street: this.room || this.deck ? "" : nearestStreet(this.pos.x, this.pos.z),
@@ -5979,6 +6098,8 @@ export class Game {
       designs: [...s.designs],
       radio: this.mode === "drive" ? this.radio.hud() : null,
       film: this.show.hud(),
+      eyes: this.eyes,
+      seated: this.show.watching ? { view: this.theater.view, corn: this.theater.corn, drink: this.theater.drink, id: this.theater.seat.id, lot: this.outdoors } : null,
       snack: this.snack,
       outfits: [...s.outfits],
       owned: [...s.owned],
@@ -6015,6 +6136,7 @@ export class Game {
         buzz: this.buzzOn,
         view: VIEWS[this.view]!.name,
       },
+      shop: this.shopping.hud(),
       cinema: this.cinema,
       hasSave: this.hasSave && s.step > 0,
       storyDone: !step,

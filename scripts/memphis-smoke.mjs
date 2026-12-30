@@ -5974,10 +5974,13 @@ try {
     g.rentSkates();
     run(2);
     const s0 = g.skate.state.speed;
+    // The music keeps real time and these ticks do not: hold it on the beat while he pushes.
+    g.sound.beat = () => 4;
     for (let i = 0; i < 4; i++) {
       g.skate.stride();
       run(0.4);
     }
+    delete g.sound.beat;
     out.skate = {
       mode: g.mode,
       on: g.skate.state.on,
@@ -6165,11 +6168,19 @@ try {
     g.rideFair("pippin");
     run(2);
     let top = 0;
+    let seat = false;
+    let behind = false;
     for (let i = 0; i < 120 * 30 && g.overlay !== "results"; i++) {
       g.tick(1 / 30, false);
       top = Math.max(top, g.fairRide.state.v);
+      if (i === 60) seat = g.fairRide.seeing && Math.hypot(g.camera.position.x - g.pos.x, g.camera.position.z - g.pos.z) < 1.5;
+      if (i === 90) g.nextView();
+      if (i === 150) {
+        behind = !g.fairRide.seeing && Math.hypot(g.camera.position.x - g.pos.x, g.camera.position.z - g.pos.z) > 2.5;
+        g.nextView();
+      }
     }
-    out.pippin = { overlay: g.overlay, top: +top.toFixed(1) };
+    out.pippin = { overlay: g.overlay, top: +top.toFixed(1), seat, behind };
     g.close();
     g.activity?.quit();
     run(1);
@@ -6235,7 +6246,9 @@ try {
       fair.drop.overlay === "results" &&
       fair.dropOff === "walk" &&
       fair.pippin.overlay === "results" &&
-      fair.pippin.top > 8,
+      fair.pippin.top > 20 &&
+      fair.pippin.seat &&
+      fair.pippin.behind,
     "Mid-South Fair: the drop tower and the Zippin Pippin ride to the end, with a card",
     { ...fair.dropOn, ...fair.drop, off: fair.dropOff, pippin: fair.pippin },
   );
@@ -6534,19 +6547,33 @@ try {
     const run = (n) => {
       for (let i = 0; i < n; i++) g.tick(1 / 30, false);
     };
+    // Out of his own seat first, looking about, with his popcorn; then back for the whole screen.
+    run(10);
+    const own = g.theater.view === "seat" && g.eyes;
+    const at = g.camera.position.clone();
+    const seat = g.theater.seat;
+    const sat = Math.hypot(at.x - seat.x, at.z - seat.z) < 1.2;
+    g.theater.fill("popcorn");
+    const corn = g.theater.corn;
+    g.theater.eat();
+    run(40);
+    g.theater.throwCorn();
+    run(40);
+    const ate = g.theater.corn < corn;
+    g.theater.setView("wide");
     run(90);
     const p = g.rooms.cinema.picture;
     // All four corners of the picture are on this screen from his seat.
     const w = p.h * g.show.shape;
     const inside = [-1, 1].every((a) => [-1, 1].every((b) => {
-      const v = g.camera.position.clone().set(g.rooms.cinema.seat.x + (a * w) / 2, p.y + (b * p.h) / 2, p.z).project(g.camera);
+      const v = g.camera.position.clone().set(g.rooms.cinema.screen.x + (a * w) / 2, p.y + (b * p.h) / 2, p.z).project(g.camera);
       return Math.abs(v.x) <= 1 && Math.abs(v.y) <= 1;
     }));
     const dark = g.rooms.cinema.ambient.power < 0.6;
     // The video on the page lies exactly where the screen is seen.
     g.tick(1 / 30);
     const lies = document.querySelector("video[data-reel]").getBoundingClientRect();
-    const v0 = g.camera.position.clone().set(g.rooms.cinema.seat.x - w / 2, p.y + p.h / 2, p.z).project(g.camera);
+    const v0 = g.camera.position.clone().set(g.rooms.cinema.screen.x - w / 2, p.y + p.h / 2, p.z).project(g.camera);
     const fits = Math.abs(lies.left - ((v0.x + 1) / 2) * innerWidth) < 4 && Math.abs(lies.top - ((1 - v0.y) / 2) * innerHeight) < 4;
     g.leaveSeat();
     run(5);
@@ -6557,10 +6584,11 @@ try {
     g.enter("cinema");
     run(60);
     g.open("cinema");
-    return { inside, dark, fits, on, over };
+    return { own, sat, ate, inside, dark, fits, on, over };
   });
   await page.click('[data-film-pick="killer_diller"]');
   const other = await page.waitForSelector("iframe[data-film]", { timeout: 15000 }).then((f) => f.getAttribute("src"), () => null);
+  check(big.own && big.sat && big.ate, "he watches from his own seat, and eats and throws his popcorn", big);
   check(ran && big.inside && big.dark && big.fits && big.on && big.over, "a film runs on the theater's own screen, all of it in view, and goes on while he walks about", { ran, ...big });
   check(/killer_diller/.test(other ?? ""), "a film the big screen cannot run plays in the Archive's player", other);
   // The lobby: what things cost, who else is buying, and the machines.
@@ -6627,7 +6655,7 @@ try {
     const run = (n) => {
       for (let i = 0; i < n; i++) g.tick(1 / 30, false);
     };
-    const wanted = [/Read about Crosstown/, /Read about Clayborn/, /Read about Church Park/, /Read about Mason Temple/, /Read about The Four Way/, /Read about Summer Avenue/, /plate at the Four Way/, /song on the air/, /Royal Studios: cut one/, /Pick a movie at the drive-in/];
+    const wanted = [/Read about Crosstown/, /Read about Clayborn/, /Read about Church Park/, /Read about Mason Temple/, /Read about The Four Way/, /Read about Summer Avenue/, /Go in|Look round/, /song on the air/, /Royal Studios: cut one/, /Pick a movie at the drive-in/];
     const use = (re) => {
       const s = g.spots.find((q) => re.test(q.label()));
       if (!s) return "none";
@@ -6637,14 +6665,11 @@ try {
     };
     const wrong = wanted.map(use).filter(Boolean);
     g.save.dollars = 50;
-    use(/plate at the Four Way/);
-    g.nearSpot?.act();
-    const ate = 50 - g.save.dollars;
     use(/Pick a movie at the drive-in/);
     g.nearSpot?.act();
-    return { wrong, ate, menu: g.overlay };
+    return { wrong, menu: g.overlay };
   });
-  check(heart.wrong.length === 0 && heart.ate === 6 && heart.menu === "cinema", "the six new Memphis places can each be reached, read about and used", heart);
+  check(heart.wrong.length === 0 && heart.menu === "cinema", "the six new Memphis places can each be reached, read about and used", heart);
   await page.click('[data-film-pick="hi_de_ho"]');
   const lotFilm = await page.waitForFunction(() => (window.__GAME__.tick(1 / 30, false), window.__GAME__.show.showing), undefined, { timeout: 15000 }).then(() => true, () => false);
   const outside = await page.evaluate(() => {
@@ -6671,6 +6696,99 @@ try {
     return g.show.film === null && !g.lot.reel.visible;
   });
   check(lotFilm && outside.inside && outside.fits && outside.place === "street" && outside.reel && !outside.indoors && wentOff, "a film runs on the drive-in's screen, and stops when he leaves the lot", { lotFilm, ...outside, wentOff });
+
+  // Every shop and landmark with a door: in off the street, round the shelves, pay, read, sit, and out again.
+  const shops = await page.evaluate(() => {
+    const g = window.__GAME__;
+    const run = (n) => {
+      for (let i = 0; i < n; i++) g.tick(1 / 30, false);
+    };
+    g.close();
+    const use = (re, place = "shop") => {
+      const s = g.spots.find((q) => q.place === place && (q.when?.() ?? true) && re.test(q.label()));
+      if (!s) return false;
+      g.warp(s.x, s.z, 0);
+      run(3);
+      const ok = re.test(g.nearSpot?.label() ?? "");
+      g.nearSpot?.act();
+      return ok;
+    };
+    const wrong = [];
+    const been = new Set();
+    const doors = g.spots.filter((s) => s.place === "street" && /^(Go in|Look round)/.test(s.label()) && !/movies on/.test(s.label()));
+    for (const d of doors) {
+      g.warp(d.x, d.z, 0);
+      run(3);
+      const name = d.label();
+      const shown = g.nearSpot?.label();
+      g.nearSpot?.act();
+      run(50);
+      // The mall, the Pyramid and the rest have rooms of their own, tried elsewhere.
+      if (g.place !== "shop") {
+        if (g.place !== "street") g.leave(0, -150, 0);
+        run(50);
+        continue;
+      }
+      been.add(g.shopping.at.id);
+      const i = g.shopping.inside;
+      const inside = g.place === "shop" && g.view === 3 && (i?.shelves.length ?? 0) + (i?.exhibits.length ?? 0) > 0;
+      const left = use(/^Back out/);
+      run(50);
+      if (!inside || !left || g.place !== "street" || g.view === 3 || Math.hypot(g.pos.x - d.x, g.pos.z - d.z) > 4) wrong.push({ name, shown, inside, left, place: g.place, view: g.view });
+    }
+    g.shopping.enter("ikes");
+    run(50);
+    g.save.dollars = 100;
+    const shelf = use(/Hair/) && g.overlay === "shelf";
+    const ware = g.shopping.at.shelves[0].wares[0];
+    g.push();
+    return { doors: been.size, wrong, shelf, ware: ware.id, price: ware.price };
+  });
+  check(shops.doors === 18 && shops.wrong.length === 0, "every shop and landmark can be walked into off the street and left by the same door", shops);
+  await page.click("[data-pick]");
+  const paid = await page.evaluate(() => {
+    const g = window.__GAME__;
+    const run = (n) => {
+      for (let i = 0; i < n; i++) g.tick(1 / 30, false);
+    };
+    const held = g.shopping.basket.length;
+    g.close();
+    const go = (re) => {
+      const s = g.spots.find((q) => q.place === "shop" && (q.when?.() ?? true) && re.test(q.label()));
+      g.warp(s.x, s.z, 0);
+      run(3);
+      g.nearSpot?.act();
+      g.push();
+    };
+    go(/Pay at/);
+    return { held, total: g.shopping.total, overlay: g.overlay };
+  });
+  await page.click("[data-pay]");
+  const bought = await page.evaluate(() => {
+    const g = window.__GAME__;
+    const run = (n) => {
+      for (let i = 0; i < n; i++) g.tick(1 / 30, false);
+    };
+    const spent = 100 - g.save.dollars;
+    const left = g.shopping.basket.length;
+    g.close();
+    g.shopping.enter("clayborn");
+    run(50);
+    const pew = g.spots.find((q) => q.place === "shop" && (q.when?.() ?? true) && /pew/.test(q.label()));
+    g.warp(pew.x, pew.z, 0);
+    run(3);
+    g.nearSpot?.act();
+    run(5);
+    const r = g.shopping.rest;
+    const sat = !!r && Math.hypot(g.camera.position.x - r.x, g.camera.position.z - r.z) < 0.5 && g.camera.position.y < 1.6;
+    g.nearSpot?.act();
+    g.shopping.rest = null;
+    g.leave(g.city.anchors.hqDoor.x, g.city.anchors.hqDoor.z + 2, 0);
+    run(60);
+    return { spent, left, sat, place: g.place };
+  });
+  check(shops.shelf && paid.held === 1 && paid.overlay === "till" && bought.spent === paid.total && paid.total > 0 && bought.left === 0, "Ike's: off the shelf, into the basket, paid for at the register", { ...shops, ...paid, ...bought });
+  check(bought.sat && bought.place === "street", "a pew can be sat in, looking out from the seat", bought);
 
   // The radio, with a station that answers and one that does not.
   const wav = Buffer.alloc(44 + 16000 * 4);
