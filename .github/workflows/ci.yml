@@ -52,6 +52,9 @@ jobs:
       - name: Install Chromium
         run: npx playwright install --with-deps chromium
 
+      - name: Check pedestrian pose colours
+        run: node scripts/pose-tones.mjs
+
       - name: Start production preview
         run: |
           set -euo pipefail

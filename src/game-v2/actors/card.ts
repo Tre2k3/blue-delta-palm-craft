@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { poseImage } from "./poseTone";
 import { wrapAngle } from "../core/util";
 import { GROUND_EPSILON, standHeight } from "../world/ground";
 
@@ -51,7 +52,7 @@ export function cutout(src: string) {
     flipped.repeat.x = -1;
     flipped.offset.x = 1;
     loader.load(src.slice(5), (base) => {
-      flipped.image = base.image;
+      flipped.image = poseImage(src.slice(5), base.image as HTMLImageElement);
       flipped.needsUpdate = true;
       base.dispose();
     });
@@ -59,7 +60,9 @@ export function cutout(src: string) {
     return flipped;
   }
   if (!t) {
-    t = loader.load(src);
+    t = loader.load(src, (texture: THREE.Texture) => {
+      texture.image = poseImage(src, texture.image as HTMLImageElement);
+    });
     t.colorSpace = THREE.SRGBColorSpace;
     t.generateMipmaps = false;
     t.minFilter = THREE.LinearFilter;
