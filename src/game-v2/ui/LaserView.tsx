@@ -156,14 +156,14 @@ export function FirstPersonView({ game, hud, touch }: { game: Game; hud: HudStat
       </div>
 
       {/* Through the scope. */}
-      <div ref={scope} className="absolute inset-0 opacity-0" style={{ background: "radial-gradient(circle at center, rgba(0,0,0,0) 0, rgba(0,0,0,0) 30vh, rgba(0,0,0,0.97) 30.6vh)" }}>
+      <div ref={scope} data-xr="hide" className="absolute inset-0 opacity-0" style={{ background: "radial-gradient(circle at center, rgba(0,0,0,0) 0, rgba(0,0,0,0) 30vh, rgba(0,0,0,0.97) 30.6vh)" }}>
         <div className="absolute left-1/2 top-1/2 h-[60vh] w-[60vh] -translate-x-1/2 -translate-y-1/2 rounded-full border-[3px] border-[#3aa0ff]/70 shadow-[0_0_30px_rgba(58,160,255,0.5)]" />
         <div className="absolute left-1/2 top-[20vh] h-[60vh] w-px -translate-x-1/2 bg-[#bfe0ff]/70" />
         <div className="absolute left-1/2 top-1/2 h-px w-[60vh] -translate-x-1/2 bg-[#bfe0ff]/70" />
       </div>
 
       {/* The blaster in his hands. */}
-      <div ref={hands} className="absolute inset-0">
+      <div ref={hands} data-xr="hide" className="absolute inset-0">
         <img ref={hip} data-fp-hip src={`${ART}/${gun}-hip.webp`} alt="" draggable={false} className={img} style={low} />
         <img ref={fire} src={`${ART}/${gun}-fire.webp`} alt="" draggable={false} className={img} style={{ ...low, opacity: 0 }} />
         <img ref={reload} src={`${ART}/${gun}-reload.webp`} alt="" draggable={false} className={img} style={{ ...low, opacity: 0 }} />
@@ -172,7 +172,7 @@ export function FirstPersonView({ game, hud, touch }: { game: Game; hud: HudStat
       </div>
 
       {/* The crosshair and the mark a hit leaves on it. */}
-      <div ref={cross} data-crosshair className="absolute left-1/2 top-1/2">
+      <div ref={cross} data-xr="hide" data-crosshair className="absolute left-1/2 top-1/2">
         {[0, 1, 2, 3].map((i) => (
           <div
             key={i}
@@ -183,7 +183,7 @@ export function FirstPersonView({ game, hud, touch }: { game: Game; hud: HudStat
           />
         ))}
       </div>
-      <div ref={dot} className="absolute left-1/2 top-1/2 h-[4px] w-[4px] -translate-x-1/2 -translate-y-1/2 rounded-full shadow-[0_0_3px_rgba(0,0,0,0.9)]" />
+      <div ref={dot} data-xr="hide" className="absolute left-1/2 top-1/2 h-[4px] w-[4px] -translate-x-1/2 -translate-y-1/2 rounded-full shadow-[0_0_3px_rgba(0,0,0,0.9)]" />
       <div ref={mark} className="absolute left-1/2 top-1/2 h-9 w-9 opacity-0">
         <div className="absolute left-1/2 top-0 h-[10px] w-[3px] -translate-x-1/2 rounded bg-current" />
         <div className="absolute bottom-0 left-1/2 h-[10px] w-[3px] -translate-x-1/2 rounded bg-current" />
@@ -237,7 +237,7 @@ export function FirstPersonView({ game, hud, touch }: { game: Game; hud: HudStat
           <div className="mt-3 text-xs font-black uppercase tracking-widest text-white/60">Back in {l.back}</div>
         </div>
       )}
-      {!touch && l.phase === "count" && <div className="absolute inset-x-0 bottom-28 text-center text-xs font-black uppercase tracking-widest text-white/70">Click to take aim with the mouse</div>}
+      {!touch && !hud.headset?.on && l.phase === "count" && <div className="absolute inset-x-0 bottom-28 text-center text-xs font-black uppercase tracking-widest text-white/70">Click to take aim with the mouse</div>}
     </div>
   );
 }

@@ -11,6 +11,7 @@ import { Arcade } from "./Arcade";
 import { Album, CourtMenu, CrewScreen, FoodMenu, Garage, MapScreen, Pause, Prizes, ResultsCard, Shop, Title, VideoScreen, Wardrobe } from "./Menus";
 import { LabScreen } from "./Lab";
 import { FilmBar, PictureScreen } from "./Picture";
+import { HeadsetBar } from "./Headset";
 import { ShelfScreen, TillScreen } from "./Shopping";
 import { RadioScreen } from "./Radio";
 import { AccountScreen } from "./Account";
@@ -260,8 +261,9 @@ export function Hud({ game, hud }: { game: Game; hud: HudState }) {
   const outdoors = hud.place === "street";
 
   return (
-    <div className="sr-root pointer-events-none absolute inset-0 overflow-hidden" data-pad={hud.pad ? "1" : "0"}>
+    <div className="sr-root pointer-events-none absolute inset-0 overflow-hidden" data-game-page data-pad={hud.pad ? "1" : "0"}>
       <div
+        data-xr="hide"
         className="sr-touch pointer-events-auto absolute inset-0"
         onPointerDown={(e) => {
           game.sound.unlock();
@@ -287,7 +289,7 @@ export function Hud({ game, hud }: { game: Game; hud: HudState }) {
       {playing && (
         <>
           {/* Objective marker in the world. */}
-          <div ref={mark} className="absolute z-10 hidden -translate-x-1/2 -translate-y-1/2 flex-col items-center">
+          <div ref={mark} data-xr="hide" className="absolute z-10 hidden -translate-x-1/2 -translate-y-1/2 flex-col items-center">
             <div className="h-4 w-4 rotate-45 border-2 border-[#06140a] bg-[#39ff14] shadow-[0_0_14px_rgba(57,255,20,0.9)]" />
             <span ref={markText} className="mt-1.5 rounded bg-black/70 px-1.5 py-0.5 text-[10px] font-black text-white" />
           </div>
@@ -539,7 +541,7 @@ export function Hud({ game, hud }: { game: Game; hud: HudState }) {
 
           {/* Keys. */}
           {!touch && (
-            <div key={hud.mode} className="sr-hints absolute bottom-4 right-4 z-20 flex flex-col items-end gap-1">
+            <div key={hud.mode} data-xr="hide" className="sr-hints absolute bottom-4 right-4 z-20 flex flex-col items-end gap-1">
               {hud.hints.map(([k, v]) => {
                 const label = hud.pad ? padKey(k, hud.driving || !!hud.race, !!activity) : k;
                 if (!label) return null;
@@ -569,9 +571,10 @@ export function Hud({ game, hud }: { game: Game; hud: HudState }) {
         </>
       )}
 
-      {eyes && playing && <div className="absolute left-1/2 top-1/2 z-10 h-1.5 w-1.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white/80 shadow-[0_0_4px_#000]" />}
+      {eyes && playing && <div data-xr="hide" className="absolute left-1/2 top-1/2 z-10 h-1.5 w-1.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white/80 shadow-[0_0_4px_#000]" />}
       {hud.film && watching && !hud.overlay && <FilmBar game={game} film={hud.film} hud={hud} />}
       {hud.cinema && <Cinema card={hud.cinema} touch={touch} pad={hud.pad} />}
+      {hud.headset?.on && !hud.overlay && <HeadsetBar game={game} headset={hud.headset} />}
       <Party game={game} />
       {title && <Title game={game} hud={hud} />}
       {hud.overlay === "pause" && <Pause game={game} hud={hud} />}
@@ -620,7 +623,7 @@ export function Hud({ game, hud }: { game: Game; hud: HudState }) {
       )}
       {hud.reveal && !title && <RevealCard key={hud.reveal.img} r={hud.reveal} />}
 
-      <div ref={fade} className="pointer-events-none absolute inset-0 z-50 bg-black" style={{ opacity: 1 }} />
+      <div ref={fade} data-xr="hide" className="pointer-events-none absolute inset-0 z-50 bg-black" style={{ opacity: 1 }} />
     </div>
   );
 }

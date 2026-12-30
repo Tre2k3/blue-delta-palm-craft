@@ -40,6 +40,11 @@ export class Projector {
     private onLost: (f: Film) => void,
   ) {}
 
+  /** The film itself, for a headset to lay on the screen. */
+  get reelVideo() {
+    return this.video;
+  }
+
   get showing() {
     return this.live;
   }

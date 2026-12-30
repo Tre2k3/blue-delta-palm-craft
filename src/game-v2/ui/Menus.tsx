@@ -1,3 +1,4 @@
+import { HeadsetButtons } from "./Headset";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { OUTFITS, type OutfitId } from "../assets/cast";
 import type { HudState, TableId } from "../core/types";
@@ -136,6 +137,7 @@ export function Title({ game, hud }: { game: Game; hud: HudState }) {
             >
               Shop the real store
             </button>
+            <HeadsetButtons game={game} headset={hud.headset} className="px-6 py-3" />
             {canSignIn && (
               <button
                 data-account-open
@@ -340,7 +342,13 @@ export function Pause({ game, hud }: { game: Game; hud: HudState }) {
       >
         Back to Memphis
       </button>
-      {(hud.mode === "walk" || hud.mode === "drive") && (
+      <HeadsetButtons game={game} headset={hud.headset} className="mb-3 w-full py-2.5" />
+      {hud.headset?.on && (
+        <button className="sr-btn sr-btn-ghost mb-3 w-full py-2.5" onClick={() => game.open("map")}>
+          Map
+        </button>
+      )}
+      {(hud.mode === "walk" || hud.mode === "drive") && !hud.headset?.on && (
         <button className="sr-btn sr-btn-ghost mb-3 w-full py-2.5" onClick={() => game.openPhoto()}>
           Photo mode
         </button>

@@ -45,6 +45,10 @@ export type Stage = {
    * picture is drawn straight to the screen, whose own depth decides what is in front.
    */
   opening: THREE.Mesh | null;
+  /** A headset's own eyes, while one is on: the picture is drawn straight to its two screens. */
+  eye: THREE.PerspectiveCamera | null;
+  /** Drawn over that, whole: the board and his hands, when the city itself is cut to a table. */
+  glass: THREE.Scene | null;
   render(): void;
   resize(): void;
   dispose(): void;
@@ -77,7 +81,8 @@ export function pickQuality(): Quality {
 export function makeStage(canvas: HTMLCanvasElement, scene: THREE.Scene, start: Quality): Stage {
   const renderer = new THREE.WebGLRenderer({
     canvas,
-    antialias: false,
+    // On a headset the picture goes straight to the glass, an inch from his eye.
+    antialias: /OculusBrowser|Quest|Pico|Wolvic/i.test(navigator.userAgent),
     powerPreference: "high-performance",
   });
   renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -143,6 +148,8 @@ export function makeStage(canvas: HTMLCanvasElement, scene: THREE.Scene, start: 
 
   const stage: Stage = {
     opening: null,
+    eye: null,
+    glass: null,
     renderer,
     camera,
     get quality() {
@@ -177,6 +184,22 @@ export function makeStage(canvas: HTMLCanvasElement, scene: THREE.Scene, start: 
       grade.uniforms.uPunch!.value = v;
     },
     render() {
+      if (stage.eye) {
+        MARK.value = 0;
+        // The game's own off-screen drawing must not see two eyes, so they are open only for this.
+        renderer.xr.enabled = true;
+        renderer.render(scene, stage.eye);
+        if (stage.glass) {
+          const cut = renderer.clippingPlanes;
+          renderer.clippingPlanes = [];
+          renderer.autoClear = false;
+          renderer.render(stage.glass, stage.eye);
+          renderer.autoClear = true;
+          renderer.clippingPlanes = cut;
+        }
+        renderer.xr.enabled = false;
+        return;
+      }
       // The lightest level draws straight to the screen: no off-screen pass, no grading.
       const straight = quality === "low" || !!stage.opening;
       MARK.value = straight ? 0 : 1;
@@ -193,6 +216,7 @@ export function makeStage(canvas: HTMLCanvasElement, scene: THREE.Scene, start: 
       } else composer.render();
     },
     resize() {
+      if (stage.eye) return;
       const cw = canvas.clientWidth || window.innerWidth;
       const ch = canvas.clientHeight || window.innerHeight;
       if (cw === w && ch === h) return;

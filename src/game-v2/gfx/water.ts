@@ -3,15 +3,19 @@ import type { Look } from "./sky";
 
 const VERT = /* glsl */ `
 varying vec3 vWorld;
+#include <clipping_planes_pars_vertex>
 void main() {
   vec4 w = modelMatrix * vec4(position, 1.0);
   vWorld = w.xyz;
-  gl_Position = projectionMatrix * viewMatrix * w;
+  vec4 mvPosition = viewMatrix * w;
+  gl_Position = projectionMatrix * mvPosition;
+  #include <clipping_planes_vertex>
 }`;
 
 const FRAG = /* glsl */ `
 precision highp float;
 varying vec3 vWorld;
+#include <clipping_planes_pars_fragment>
 uniform float uTime;
 uniform vec3 uDeep;
 uniform vec3 uSky;
@@ -61,6 +65,7 @@ float height(vec2 p, float drift) {
 }
 
 void main() {
+  #include <clipping_planes_fragment>
   vec2 p = vWorld.xz;
   float dist = length(cameraPosition - vWorld);
   // Slack water against both banks, the full current mid-channel.
@@ -177,7 +182,7 @@ export function makeWater(minX: number, maxX: number, minZ: number, maxZ: number
   };
   const geo = new THREE.PlaneGeometry(maxX - minX, maxZ - minZ, 1, 1);
   geo.rotateX(-Math.PI / 2);
-  const mesh = new THREE.Mesh(geo, new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, uniforms }));
+  const mesh = new THREE.Mesh(geo, new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, uniforms, clipping: true }));
   mesh.position.set((minX + maxX) / 2, -0.55, (minZ + maxZ) / 2);
   mesh.matrixAutoUpdate = false;
   mesh.updateMatrix();

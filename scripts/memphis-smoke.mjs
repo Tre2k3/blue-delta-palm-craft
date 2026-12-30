@@ -4410,7 +4410,7 @@ try {
       up: +g.camera.position.y.toFixed(1),
     });
     const seen = [{ view: g.view, ...lens() }];
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < 4; i++) {
       g.input.press("camera");
       run(12);
       const said = g.toastText;
@@ -4446,17 +4446,19 @@ try {
     g.sky.setPhase("day", true);
   });
   check(
-    views.seen.map((q) => q.view).join() === "0,1,2,0" &&
+    views.seen.map((q) => q.view).join() === "0,1,2,3,0" &&
       views.seen[1].back < views.seen[0].back - 1.5 &&
       views.seen[2].back > views.seen[0].back + 2.5 &&
       views.seen[2].up > views.seen[0].up + 1 &&
       /Close/.test(views.seen[1].said) &&
       /Wide/.test(views.seen[2].said) &&
+      /First person/.test(views.seen[3].said) &&
+      views.seen[3].back === 0 &&
       views.held === 0 &&
       views.kept === "0" &&
       padView === 1 &&
       phase1 !== phase0,
-    "the view has its own button: C goes through standard, close and wide and the choice is kept, the View button on a pad does the same, and the right stick's click turns the day over",
+    "the view has its own button: C goes through standard, close, wide and first person and the choice is kept, the View button on a pad does the same, and the right stick's click turns the day over",
     { ...views, padView, phase0, phase1 },
   );
 
@@ -6831,6 +6833,130 @@ try {
     g.tick(1 / 30);
   });
   check(radio.live && radio.quiet && radio.lost && radio.back, "the car radio plays a live station, and the game's music comes back when one does not answer", radio);
+
+  // ---- A headset: the game in VR and on a table, through an emulated one.
+  const xrPage = await browser.newPage({ viewport: { width: 1000, height: 625 } });
+  xrPage.on("pageerror", (e) => errors.push(`headset: ${e.message}`));
+  await xrPage.addInitScript({
+    content: `${readFileSync(new URL("../node_modules/iwer/build/iwer.min.js", import.meta.url), "utf8")}
+      window.XRD = new IWER.XRDevice(IWER.metaQuest3, { stereoEnabled: false });
+      XRD.installRuntime({ forceInstall: true });
+      XRD.position.set(0, 1.6, 0);
+      XRD.controllers.right.position.set(0.2, 1.3, -0.3);
+      XRD.controllers.left.position.set(-0.25, 1.2, -0.3);`,
+  });
+  await xrPage.goto(`${base}?q=low&calm=1&intro=0`, { waitUntil: "domcontentloaded" });
+  await xrPage.waitForSelector("[data-xr-vr]", { timeout: 120000 });
+  const flatSize = await xrPage.evaluate(() => window.__GAME__.stage.renderer.domElement.width);
+  await xrPage.click("[data-xr-vr]");
+  await xrPage.waitForFunction(() => window.__GAME__.headset.on === "vr" && window.__GAME__.mode === "walk", undefined, { timeout: 30000 });
+  const vr = await xrPage.evaluate(async () => {
+    const g = window.__GAME__;
+    const wait = (n) =>
+      new Promise((r) => {
+        const t = g.time;
+        const f = () => (g.time - t > n ? r() : setTimeout(f, 20));
+        f();
+      });
+    const { left, right } = window.XRD.controllers;
+    const press = async (c, id) => {
+      c.updateButtonValue(id, 1);
+      await wait(0.2);
+      c.updateButtonValue(id, 0);
+      await wait(0.3);
+    };
+    await wait(0.6);
+    const eyes = g.eyes;
+    const yaw = g.camYaw;
+    window.XRD.quaternion.set(0, Math.sin(0.4), 0, Math.cos(0.4));
+    await wait(0.3);
+    const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+    const looked = wrap(g.camYaw - yaw);
+    window.XRD.quaternion.set(0, 0, 0, 1);
+    await wait(0.3);
+    const z = g.pos.z;
+    left.updateAxes("thumbstick", 0, -1);
+    await wait(0.8);
+    left.updateAxes("thumbstick", 0, 0);
+    await wait(0.4);
+    const walked = Math.abs(g.pos.z - z);
+    right.updateAxes("thumbstick", 1, 0);
+    await wait(0.2);
+    right.updateAxes("thumbstick", 0, 0);
+    await wait(0.2);
+    const turned = wrap(yaw - g.camYaw);
+    // Shopping by pointing: a shelf at Ike's, and the first thing on it into the basket.
+    g.save.dollars = 500;
+    g.shopping.enter("ikes");
+    await wait(1.8);
+    g.spots.find((s) => s.place === "shop" && s.when() && /Hair/.test(s.label())).act();
+    await wait(0.6);
+    const box = document.querySelector("[data-pick]").getBoundingClientRect();
+    const m = g.headset.board.mesh;
+    m.updateMatrix();
+    const at = m.position
+      .clone()
+      .set((box.left + box.width / 2) / innerWidth - 0.5, 0.5 - (box.top + box.height / 2) / innerHeight, 0)
+      .applyMatrix4(m.matrix);
+    const d = [at.x - 0.2, at.y - 1.3, at.z + 0.3];
+    const y = Math.atan2(-d[0], -d[2]) / 2;
+    const x = Math.atan2(d[1], Math.hypot(d[0], d[2])) / 2;
+    right.quaternion.set(Math.sin(x) * Math.cos(y), Math.cos(x) * Math.sin(y), -Math.sin(x) * Math.sin(y), Math.cos(x) * Math.cos(y));
+    await wait(0.3);
+    await press(right, "trigger");
+    const basket = g.shopping.basket.length;
+    await press(right, "b-button");
+    const shut = g.overlay;
+    // The coaster carries his head up the first hill, lens and all.
+    g.leave(-40, 706, 0);
+    await wait(1.4);
+    g.rideFair("pippin");
+    await wait(0.6);
+    g.fairRide.s = g.fairRide.track().len * 0.12;
+    await wait(0.3);
+    const eye = g.headset.eye.getWorldPosition(g.camera.position.clone());
+    const coaster = { high: +eye.y.toFixed(1), off: +eye.distanceTo(g.camera.position).toFixed(2) };
+    g.activity.quit();
+    g.headset.stop();
+    return { eyes, looked, walked, turned, basket, shut, coaster };
+  });
+  await xrPage.waitForFunction(() => !window.__GAME__.headset.on);
+  await xrPage.waitForTimeout(400);
+  const back = await xrPage.evaluate(() => {
+    const g = window.__GAME__;
+    return { width: g.stage.renderer.domElement.width, eye: g.stage.eye, xr: g.input.xr, time: g.time };
+  });
+  await xrPage.waitForTimeout(300);
+  const later = await xrPage.evaluate(() => window.__GAME__.time);
+  check(
+    vr.eyes && Math.abs(vr.looked - 0.8) < 0.05 && vr.walked > 1 && Math.abs(vr.turned - Math.PI / 6) < 0.05,
+    "VR: he sees through his own eyes, his head looks, the left stick walks and the right one turns",
+    vr,
+  );
+  check(vr.basket === 1 && vr.shut === null && vr.coaster.high > 15 && vr.coaster.off < 0.05, "VR: pointing at the board shops at Ike's, and on the coaster his head goes up the hill with the car", vr);
+  check(back.width === flatSize && back.eye === null && back.xr === null && later > back.time, "VR: taking the headset off gives the flat game back", { ...back, flatSize, later });
+  await xrPage.evaluate(() => void window.__GAME__.headset.start("ar"));
+  await xrPage.waitForFunction(() => window.__GAME__.headset.on === "ar", undefined, { timeout: 30000 });
+  const ar = await xrPage.evaluate(async () => {
+    const g = window.__GAME__;
+    const h = g.headset;
+    const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+    await pause(900);
+    const placing = h.placing;
+    h.place();
+    await pause(500);
+    const r = g.stage.renderer;
+    const out = { placing, down: !h.placing, scale: h.eye.getWorldScale(g.camera.position.clone()).x, cuts: r.clippingPlanes.length, sky: g.sky.dome.visible, eyes: g.eyes, himself: g.benji.group.visible };
+    h.stop();
+    await pause(700);
+    return { ...out, after: { cuts: r.clippingPlanes.length, sky: g.sky.dome.visible, unseen: g.benji.group.children.filter((c) => c.layers.mask !== 1).length } };
+  });
+  check(
+    ar.placing && ar.down && ar.scale > 20 && ar.cuts === 5 && !ar.sky && !ar.eyes && ar.himself && ar.after.cuts === 0 && ar.after.sky && ar.after.unseen === 0,
+    "AR: the city is set down on the table, cut square with Benji in the middle, and put back whole afterwards",
+    ar,
+  );
+  await xrPage.close();
 
   check(errors.length === 0, "no page errors", errors);
   console.log("Memphis smoke passed.");

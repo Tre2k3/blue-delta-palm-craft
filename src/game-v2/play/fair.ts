@@ -175,7 +175,7 @@ export class FairRide extends FairThing {
 
   /** Out of his own eyes, until he changes it. */
   get seeing() {
-    return this.on && this.eyes;
+    return this.on && this.eyes && this.g.headset.on !== "ar";
   }
   flip() {
     this.eyes = !this.eyes;
@@ -305,14 +305,15 @@ export class FairRide extends FairThing {
     this.look.lerp(_at, snap ? 1 : damp(12, dt)).normalize();
     const rough = clamp((this.v - 6) / 18, 0, 1);
     const n = g.time;
-    const jolt = rough * 0.02;
+    // A headset shakes him enough by itself.
+    const jolt = g.headset.on ? 0 : rough * 0.02;
     cam.position
       .copy(_p)
       .addScaledVector(_up, 1.86 + Math.sin(n * 47) * jolt + Math.sin(n * 31) * jolt * 0.7)
       .addScaledVector(_t, -0.62);
     cam.position.x += Math.sin(n * 39) * jolt * 0.5;
     _m.lookAt(_eye.set(0, 0, 0), this.look, this.lean);
-    cam.quaternion.setFromRotationMatrix(_m).multiply(_q.setFromEuler(_e.set(this.lookY - 0.13, this.lookX, Math.sin(n * 27) * rough * 0.006, "YXZ")));
+    cam.quaternion.setFromRotationMatrix(_m).multiply(_q.setFromEuler(_e.set(this.lookY - (g.headset.on ? 0 : 0.13), this.lookX, g.headset.on ? 0 : Math.sin(n * 27) * rough * 0.006, "YXZ")));
     const fov = (cam.aspect < 1 ? 82 : 70) + rough * 14;
     if (Math.abs(cam.fov - fov) > 0.1) {
       cam.fov += (fov - cam.fov) * (snap ? 1 : damp(4, dt));
@@ -361,9 +362,9 @@ export class FairRide extends FairThing {
           c.update(dt, g.camera.position, g.tint, Y0);
         });
         g.live.meter = clamp(this.v / 24, 0, 1);
-        if (this.eyes) return this.seat(dt, snap, tr, u);
+        if (this.seeing) return this.seat(dt, snap, tr, u);
       }
-      if (this.eyes) {
+      if (this.seeing) {
         _at.copy(_t);
         _at.y -= 0.1;
         return this.view(_p.clone().add(V3(-_t.x * 0.5, 1.7, -_t.z * 0.5)), _at, dt, snap, 68 + clamp(this.v / 14, 0, 1) * 10);
@@ -376,7 +377,7 @@ export class FairRide extends FairThing {
       const a = this.fair.wheelAngle();
       this.fair.wheelSeat(a, _p);
       this.sit(_p.setY(_p.y - 0.4), Math.PI);
-      if (this.eyes) return this.view(_p.clone().add(V3(0, 1.75, -0.35)), _at.set(-0.15, -0.16, -1), dt, snap);
+      if (this.seeing) return this.view(_p.clone().add(V3(0, 1.75, -0.35)), _at.set(-0.15, -0.16, -1), dt, snap);
       const W = FAIR.ferris;
       _eye.set(_p.x, _p.y + 1.6, _p.z + 3.4);
       _at.set(W.x + Math.sin(g.time * 0.15) * 30, Y0 + 4, W.z - 80);
@@ -386,7 +387,7 @@ export class FairRide extends FairThing {
       const C = FAIR.carousel;
       const heading = Math.atan2(_p.z - C.z, -(_p.x - C.x));
       this.sit(_p.clone().setY(_p.y + 0.4), heading, 0.6);
-      if (this.eyes) return this.view(_p.clone().add(V3(0, 1.6, 0)), _at.set(Math.sin(heading), -0.08, Math.cos(heading)), dt, snap);
+      if (this.seeing) return this.view(_p.clone().add(V3(0, 1.6, 0)), _at.set(Math.sin(heading), -0.08, Math.cos(heading)), dt, snap);
       _eye.set(C.x + (_p.x - C.x) * 2.1, Y0 + 3.2, C.z + (_p.z - C.z) * 2.1);
       _at.set(_p.x, _p.y + 1, _p.z);
       this.aim(_eye, _at, dt, snap, 56, 4);
@@ -395,7 +396,7 @@ export class FairRide extends FairThing {
       _p.set(D.x, Y0 + this.y, D.z - 2.9);
       this.sit(_p, Math.PI, 0.4);
       g.live.meter = clamp(this.y / (D.h - 4), 0, 1);
-      if (this.eyes) return this.view(_p.clone().add(V3(0, 1.5, -0.45)), _at.set(-0.1, -0.28 - clamp(this.v / 20, 0, 1) * 0.3, -1), dt, snap, 68 + clamp(this.v / 18, 0, 1) * 14);
+      if (this.seeing) return this.view(_p.clone().add(V3(0, 1.5, -0.45)), _at.set(-0.1, -0.28 - clamp(this.v / 20, 0, 1) * 0.3, -1), dt, snap, 68 + clamp(this.v / 18, 0, 1) * 14);
       _eye.set(D.x + 1.6, Y0 + this.y + 1.8, D.z - 5.4);
       _at.set(D.x - 6, Y0 + Math.max(0, this.y - 14), D.z - 30);
       this.aim(_eye, _at, dt, snap, 64, 8);

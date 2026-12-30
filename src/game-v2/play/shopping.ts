@@ -95,7 +95,7 @@ export class Shopping {
     this.fill();
     // Inside is for looking round: through his own eyes, unless he changes it.
     if (this.wasView < 0) this.wasView = g.view;
-    g.view = 3;
+    if (g.headset.on !== "ar") g.view = 3;
     g.pitch = 0;
     const key = `in_${def.id}`;
     if (!g.save.flags[key]) {

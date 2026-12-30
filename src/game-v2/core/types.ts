@@ -1,3 +1,4 @@
+import type { HeadsetHud } from "../xr/headset";
 import type { ShopHud } from "../play/shopping";
 import type { BallHud } from "../play/streetball";
 import type { OutfitId } from "../assets/cast";
@@ -411,6 +412,8 @@ export type HudState = {
   designs: Design[];
   /** The car's radio, while he is in it. */
   radio: RadioHud | null;
+  /** VR and AR, on a device that has them. */
+  headset: HeadsetHud | null;
   /** What is running on the big screen, while he is in the picture house. */
   film: FilmHud | null;
   /** The picture is through his own eyes. */

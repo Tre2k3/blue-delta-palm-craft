@@ -401,6 +401,7 @@ import { CarRadio } from "./core/radio";
 import { cleanDesign, FIRST_DESIGN, MAX_DESIGNS, type Design } from "./play/design";
 import { buildCinemaRoom, type CinemaRoom } from "./world/cinema";
 import { buildShopRoom, type ShopRoom } from "./world/shoproom";
+import { Headset } from "./xr/headset";
 import { Shopping } from "./play/shopping";
 
 export type CourtKey = "river" | "moriah" | "halle2" | "tomlee";
@@ -600,7 +601,7 @@ export class Game {
   private lookIdle = 9;
   private onAgain: (() => void) | null = null;
   private onResultsClose: (() => void) | null = null;
-  private prompt = "";
+  prompt = "";
   private drivePrompt = "";
   /** People with nothing to say who make a room feel used: shoppers, bowlers, kids at the cabinets. */
   /** Everyone indoors, by room, and the people on the street who have somewhere to be. */
@@ -634,7 +635,7 @@ export class Game {
   private hop = { air: false, vy: 0, buffer: 0, coyote: 0, chain: 0, since: 9, held: false, give: 0, turn: 0 };
   private titleSpin = 0;
   /** The opening shot: seconds in, the path of the lens and the path of what it looks at. */
-  private intro: {
+  intro: {
     t: number;
     path: THREE.CatmullRomCurve3;
     aim: THREE.CatmullRomCurve3;
@@ -679,7 +680,9 @@ export class Game {
   private coinRun = 0;
   private coinRunLeft = 0;
   /** Graphics follow the frame rate unless the player picked a level. */
-  private auto = true;
+  auto = true;
+  /** VR and AR. */
+  headset!: Headset;
   private rung = 1;
   /** Deepest rung that proved too slow here: never climb back to it. */
   private tooSlow = -1;
@@ -965,6 +968,7 @@ export class Game {
     this.wire();
     this.things = new Things(this);
     this.shopping = new Shopping(this);
+    this.headset = new Headset(this);
     this.meet = new CarMeet(this);
     this.pos.x = START.x;
     this.pos.z = START.z;
@@ -2532,7 +2536,7 @@ export class Game {
     if (this.intro) this.endIntro();
   }
 
-  private endIntro() {
+  endIntro() {
     this.intro = null;
     this.cinema = null;
     this.input.locked = false;
@@ -2689,6 +2693,7 @@ export class Game {
 
   /** A buzz in the hand, on phones that have one. */
   buzz(pattern: number | number[]) {
+    if (this.buzzOn && this.headset.on) this.headset.buzz(typeof pattern === "number" ? pattern : (pattern[0] ?? 30));
     if (!this.buzzOn || typeof navigator === "undefined" || typeof navigator.vibrate !== "function")
       return;
     try {
@@ -2703,6 +2708,7 @@ export class Game {
    * button on a pad and on a touch screen, and stays chosen from one day to the next.
    */
   nextView() {
+    if (this.headset.on) return this.headset.recentre();
     if (this.activity === this.fairRide && !this.overlay) return this.fairRide.flip();
     // Games that put the lens where the game needs it (a shot, a lane, a first-person arena) keep it there.
     const follows =
@@ -5117,6 +5123,7 @@ export class Game {
 
   /** He is looking out of his own eyes: on foot, or sat at the pictures. */
   get eyes() {
+    if (this.headset?.on === "ar") return false;
     return this.theater.eyes || !!this.shopping?.rest || this.fairRide.seeing || (this.view === EYES && this.mode === "walk" && !this.activity && !this.intro && !this.rides.kind && !this.show.watching && this.overlay !== "photo");
   }
 
@@ -5126,7 +5133,7 @@ export class Game {
     this.focus.set(this.pos.x, snap ? ground : this.focus.y + (ground - this.focus.y) * damp(14, dt), this.pos.z);
     this.boom = 0;
     const pace = clamp(Math.hypot(this.vel.x, this.vel.z) / 7, 0, 1.4);
-    const y = this.focus.y + BENJI_HEIGHT * 0.9 + this.benji.lift + Math.sin(this.stepClock * TAU) * 0.028 * pace;
+    const y = this.focus.y + BENJI_HEIGHT * 0.9 + this.benji.lift + (this.headset.on ? 0 : Math.sin(this.stepClock * TAU) * 0.028 * pace);
     const { camYaw, pitch } = this;
     // A step ahead of the middle of him, so a wall he leans on is not in the lens.
     this.camera.position.set(this.pos.x, y, this.pos.z);
@@ -5432,12 +5439,42 @@ export class Game {
 
   // ---------------------------------------------------------------- frame
 
+  /** While a headset is on it says when to draw, not the page. */
+  inHeadset(on: boolean) {
+    cancelAnimationFrame(this.raf);
+    this.stage.eye = on ? this.headset.eye : null;
+    if (on) return;
+    this.stage.resize();
+    this.camera.updateProjectionMatrix();
+    if (this.dead) return;
+    this.last = performance.now();
+    this.raf = requestAnimationFrame(this.loop);
+  }
+
+  headsetFrame(dt: number) {
+    if (!this.dead) this.run(dt);
+  }
+
+  /** Where a headset's hand points the blaster. */
+  aimAt(yaw: number, pitch: number) {
+    this.laser.aim(yaw, pitch);
+  }
+
+  /** The big screen with a film on it, wherever he is watching. */
+  get reelNow() {
+    return this.show.showing && this.overlay !== "photo" ? (this.outdoors ? this.lot.reel : this.rooms.cinema.reel) : null;
+  }
+
   private loop = (now: number) => {
     if (this.dead) return;
     this.raf = requestAnimationFrame(this.loop);
     const real = Math.max(0.001, (now - this.last) / 1000);
     this.last = now;
     this.govern(real);
+    this.run(real);
+  };
+
+  private run(real: number) {
     // The game always runs at its true speed. A slow frame is played as several short steps
     // and only the last is drawn, so a weak machine gets a choppier picture, never slow motion.
     const span = Math.min(0.5, real);
@@ -5449,7 +5486,7 @@ export class Game {
     }
     const steps = Math.ceil(span / STEP);
     for (let i = 1; i <= steps; i++) this.tick((span * k) / steps, i === steps);
-  };
+  }
 
   private tick(dt: number, draw = true) {
     const input = this.input;
@@ -5458,6 +5495,7 @@ export class Game {
     input.eyes = this.eyes;
     input.actionOnA = !!this.activity && this.activity !== this.streetball && !input.driving && !input.fps;
     input.begin();
+    if (this.headset.on) this.headset.before();
     this.stage.resize();
     this.time += dt;
 
@@ -5537,6 +5575,8 @@ export class Game {
       else this.updateWalk(dt);
       this.save.played += dt;
     }
+
+    if (this.headset.on) this.headset.lens();
 
     // People.
     const cam = this.camera.position;
@@ -5901,7 +5941,8 @@ export class Game {
         this.room ? 0.06 : 0.13 * this.sky.look.hemiPower + 0.03,
       );
       // The film lies under the game's picture, seen through an opening the shape of the screen.
-      const reel = this.show.showing && this.overlay !== "photo" ? (this.outdoors ? this.lot.reel : this.rooms.cinema.reel) : null;
+      const reel = this.headset.on ? null : this.reelNow;
+      if (this.headset.on) this.headset.after(dt);
       this.stage.opening = reel;
       this.show.place(reel, this.camera, this.stage.renderer.domElement);
       this.stage.render();
@@ -6098,6 +6139,7 @@ export class Game {
       designs: [...s.designs],
       radio: this.mode === "drive" ? this.radio.hud() : null,
       film: this.show.hud(),
+      headset: this.headset?.hud() ?? null,
       eyes: this.eyes,
       seated: this.show.watching ? { view: this.theater.view, corn: this.theater.corn, drink: this.theater.drink, id: this.theater.seat.id, lot: this.outdoors } : null,
       snack: this.snack,
@@ -6170,6 +6212,7 @@ export class Game {
 
   dispose() {
     this.dead = true;
+    this.headset.dispose();
     cancelAnimationFrame(this.raf);
     if (this.veli) {
       this.veli.video.pause();

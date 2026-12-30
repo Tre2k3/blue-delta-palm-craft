@@ -529,6 +529,13 @@ export class LaserTag implements Activity {
   }
 
   /** What a beam from his eye meets first, along a heading and a tilt. `wide` lets a near miss count, for thumbs. */
+  /** A headset points the blaster by hand. */
+  aim(yaw: number, pitch: number) {
+    this.g.camYaw = yaw;
+    this.pitch = clamp(pitch, -0.9, 0.9);
+    this.looked = true;
+  }
+
   private trace(yaw: number, pitch: number, reach: number, wide = 0): Hit {
     const g = this.g;
     const hx = Math.sin(yaw);

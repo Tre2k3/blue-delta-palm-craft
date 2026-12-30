@@ -113,6 +113,8 @@ export class Input {
   actionOnA = false;
   /** True while the last thing touched was a gamepad. The HUD shows pad buttons. */
   pad = false;
+  /** What a headset's sticks, buttons and pulls come to this frame, while one is on. */
+  xr: { x: number; y: number; gas: number; brake: number; on: Set<Action> } | null = null;
   /** Blocks game input while a menu owns the keyboard. */
   locked = false;
   /** Set while something else on the page (a game in a cabinet's browser) is using the pad. */
@@ -283,6 +285,28 @@ export class Input {
     const pads = typeof navigator !== "undefined" && navigator.getGamepads ? navigator.getGamepads() : [];
     const pad = [...pads].find((p) => p && p.connected);
     const now = new Set<Action>();
+    if (this.xr) {
+      const { x, y, gas, brake, on } = this.xr;
+      this.padX = x;
+      this.padY = y;
+      this.gas = gas;
+      this.brakeAmt = brake;
+      for (const a of on) now.add(a);
+      if (this.actionOnA && on.has("interact")) now.add("action");
+      this.pad = true;
+      const t = performance.now();
+      const push = { up: y > 0.55, down: y < -0.55, left: x < -0.55, right: x > 0.55 };
+      for (const d of DIRS) {
+        if (!push[d]) this.repeat[d] = 0;
+        else if (this.repeat[d] === 0 || t >= this.repeat[d]!) {
+          this.repeat[d] = t + (this.repeat[d] === 0 ? 380 : 150);
+          this.queued.add(d);
+        }
+      }
+      for (const a of now) if (!this.padHeld.has(a)) this.queued.add(a);
+      this.padHeld = now;
+      return;
+    }
     if (this.padOff) {
       // Not ours right now. Remember what is held, so nothing counts as a fresh press later.
       pad?.buttons.forEach((b, i) => {

@@ -26,7 +26,7 @@ export class Puffs {
         void main() {
           vA = info.y;
           vec4 v = modelViewMatrix * vec4(position, 1.0);
-          gl_PointSize = info.x * uScale / max(0.5, -v.z);
+          gl_PointSize = info.x * uScale * length(viewMatrix[0].xyz) / max(0.02, -v.z);
           gl_Position = projectionMatrix * v;
         }`,
       fragmentShader: /* glsl */ `
