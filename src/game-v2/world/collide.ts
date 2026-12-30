@@ -49,12 +49,12 @@ export function pushCircle(pos: { x: number; z: number }, radius: number, ox: nu
  * How far along the segment from (ax, az) to (bx, bz) you get before a wall. 1 means clear.
  * Thin things (rails, fences) are ignored: the camera may look through them.
  */
-export function sight(ax: number, az: number, bx: number, bz: number, solids: Solid[], pad = 0.3) {
+export function sight(ax: number, az: number, bx: number, bz: number, solids: Solid[], pad = 0.3, thin = false) {
   let best = 1;
   const dx = bx - ax;
   const dz = bz - az;
   for (const s of solids) {
-    if (s.maxX - s.minX < 0.7 || s.maxZ - s.minZ < 0.7) continue;
+    if (!thin && (s.maxX - s.minX < 0.7 || s.maxZ - s.minZ < 0.7)) continue;
     const minX = s.minX - pad;
     const maxX = s.maxX + pad;
     const minZ = s.minZ - pad;

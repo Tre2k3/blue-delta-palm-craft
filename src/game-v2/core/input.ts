@@ -1,7 +1,7 @@
 import { clamp } from "./util";
 
 /** What the game asks for. Keys, touch buttons and pads all land on these. */
-export type Action = "interact" | "action" | "run" | "map" | "pause" | "time" | "back" | "brake" | "left" | "right" | "up" | "down" | "horn" | "camera" | "aim" | "reload" | "ride";
+export type Action = "interact" | "action" | "run" | "map" | "pause" | "time" | "back" | "brake" | "left" | "right" | "up" | "down" | "horn" | "camera" | "aim" | "reload" | "ride" | "radio";
 
 const KEYMAP: Record<string, Action> = {
   KeyE: "interact",
@@ -29,6 +29,7 @@ const KEYMAP: Record<string, Action> = {
   KeyF: "aim",
   KeyR: "reload",
   KeyB: "ride",
+  KeyT: "radio",
 };
 
 /**

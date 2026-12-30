@@ -6398,6 +6398,150 @@ try {
     check(ball.done && ball.mode === "walk", `live ${size}-on-${size} plays to a finish and hands the controls back`, ball);
   }
 
+  // ---- The bigger HQ, the custom lab, the picture houses and the car radio.
+  const shop = await page.evaluate(async () => {
+    const g = window.__GAME__;
+    const run = (s) => {
+      for (let i = 0; i < s * 30; i++) g.tick(1 / 30, false);
+    };
+    if (g.overlay) g.close();
+    if (g.activity) g.activity.quit();
+    g.save.dollars = 100;
+    g.enter("hq");
+    run(1);
+    const hq = g.rooms.hq;
+    const w = hq.wings;
+    // Every room can be walked to from the door: a flood over the floor, half a metre at a time.
+    const b = hq.bounds;
+    const open = (x, z) => x > b.minX + 0.3 && x < b.maxX - 0.3 && z > b.minZ + 0.3 && z < b.maxZ - 0.3 && !hq.solids.some((s) => x > s.minX - 0.34 && x < s.maxX + 0.34 && z > s.minZ - 0.34 && z < s.maxZ + 0.34);
+    const seen = new Set();
+    const q = [[Math.round(hq.spawn.x * 4), Math.round(hq.spawn.z * 4)]];
+    while (q.length) {
+      const [i, j] = q.pop();
+      const k = `${i},${j}`;
+      if (seen.has(k) || !open(i / 4, j / 4)) continue;
+      seen.add(k);
+      q.push([i + 1, j], [i - 1, j], [i, j + 1], [i, j - 1]);
+    }
+    const near = (p) => {
+      for (const k of seen) {
+        const [i, j] = k.split(",");
+        if (Math.hypot(i / 4 - p.x, j / 4 - p.z) < 1.2) return true;
+      }
+      return false;
+    };
+    const stops = { counter: hq.counter, dress: w.dress, lab: w.lab, tv: w.tv, coffee: w.coffee, hoops: w.popshot, exit: hq.exit };
+    hq.stands.forEach((s, i) => (stops[`stand${i}`] = s));
+    const cut = Object.entries(stops).filter(([, p]) => !near(p)).map(([k]) => k);
+    const label = (p) => {
+      g.warp(p.x, p.z, 0);
+      run(0.2);
+      return g.nearSpot?.label() ?? "";
+    };
+    const labels = [w.dress, w.lab, w.tv, w.coffee, w.popshot].map(label);
+    // Shoppers change what they carry as they go round.
+    const shoppers = g.troupes.hq.members.filter((m) => m.shopper);
+    const carried = new Set();
+    for (let i = 0; i < 90; i++) {
+      run(1);
+      for (const m of shoppers) carried.add(Object.keys(m.shopper.arts).find((k) => m.shopper.arts[k] === m.card.art));
+    }
+    // Try on, look in the glass, leave: his own clothes come back.
+    g.save.outfits = ["starter"];
+    g.wear("starter");
+    g.warp(w.dress.x, w.dress.z, Math.PI);
+    g.tryOn("tour_red");
+    g.tick(1 / 30);
+    const glass = g.twin.visible;
+    const tried = g.trying;
+    // The lab keeps a piece.
+    const n = g.save.designs.length;
+    g.saveDesign({ kind: "cap", base: "#111113", ink: "#39ff14", art: "sack", text: "901", size: 1 });
+    const made = g.save.designs.length - n;
+    // The company cage.
+    g.warp(w.popshot.x, w.popshot.z, Math.PI);
+    g.begin(g.popshot, "hoops");
+    g.popshot.start("hq");
+    g.popshot.charge = 0.8;
+    g.popshot.throwBall();
+    run(4);
+    const pop = g.popshot.made;
+    g.popshot.quit();
+    g.leave(g.city.anchors.hqDoor.x, g.city.anchors.hqDoor.z + 2, 0);
+    run(2);
+    return { floor: seen.size, cut, labels, shoppers: shoppers.length, carried: [...carried].sort(), glass, tried, after: g.trying, wearing: g.save.wearing, made, pop, place: g.place };
+  });
+  check(shop.floor > 5000 && shop.cut.length === 0 && shop.labels.every(Boolean), "every room of the HQ can be walked to and used", shop);
+  check(shop.shoppers >= 3 && shop.carried.join() === "bag,plain,stack", "people in the shop pick things up and leave with a bag", shop.carried);
+  check(shop.glass && shop.tried === "tour_red" && shop.after === null && shop.wearing === "starter", "a fit can be tried on in the glass and goes back at the door", shop);
+  check(shop.made === 1 && shop.pop === 1, "the lab keeps a piece, and the company hoop counts a basket", shop);
+
+  const movies = await page.evaluate(() => {
+    const g = window.__GAME__;
+    const run = (s) => {
+      for (let i = 0; i < s * 30; i++) g.tick(1 / 30, false);
+    };
+    const seen = [];
+    for (const s of g.spots.filter((q) => /movies on now/.test(q.label()))) {
+      g.warp(s.x, s.z, 0);
+      run(0.2);
+      g.nearSpot?.act();
+      run(2);
+      const inside = g.place;
+      const c = g.rooms.cinema;
+      g.warp(c.exit.x, c.exit.z, 0);
+      run(0.2);
+      g.nearSpot?.act();
+      run(2);
+      seen.push({ inside, out: g.place, back: Math.hypot(g.pos.x - s.x, g.pos.z - s.z) < 6 });
+    }
+    g.open("cinema");
+    return seen;
+  });
+  check(movies.length === 2 && movies.every((m) => m.inside === "cinema" && m.out === "street" && m.back), "both picture houses let him in and back out the same door", movies);
+  await page.waitForSelector("[data-films] button");
+  check((await page.locator("[data-films] button").count()) >= 6 && (await page.locator("[data-channel]").count()) === 2, "the bill has its films, with Tubi and Pluto a tab away");
+
+  // The radio, with a station that answers and one that does not.
+  const wav = Buffer.alloc(44 + 16000 * 4);
+  wav.write("RIFF", 0);
+  wav.writeUInt32LE(wav.length - 8, 4);
+  wav.write("WAVEfmt ", 8);
+  wav.writeUInt32LE(16, 16);
+  wav.writeUInt16LE(1, 20);
+  wav.writeUInt16LE(1, 22);
+  wav.writeUInt32LE(8000, 24);
+  wav.writeUInt32LE(16000, 28);
+  wav.writeUInt16LE(2, 32);
+  wav.writeUInt16LE(16, 34);
+  wav.write("data", 36);
+  wav.writeUInt32LE(wav.length - 44, 40);
+  await page.route("**/api/radio", (r) => r.fulfill({ json: { ok: true, streams: { wyxr: "/smoke-on-air.wav", wevl: "/smoke-dead.wav" } } }));
+  await page.route("**/smoke-on-air.wav", (r) => r.fulfill({ body: wav, contentType: "audio/wav" }));
+  await page.route("**/smoke-dead.wav", (r) => r.fulfill({ status: 404, body: "" }));
+  await page.evaluate(() => {
+    const g = window.__GAME__;
+    g.close();
+    g.drive();
+    g.tick(1 / 30);
+    g.open("radio");
+  });
+  const tuned = async (id, want) => {
+    await page.click(`[data-station="${id}"]`);
+    return page
+      .waitForFunction((w) => (window.__GAME__.tick(1 / 30, false), window.__GAME__.radio.hud().status === w), want, { timeout: 15000 })
+      .then(() => true, () => false);
+  };
+  const radio = { live: await tuned("wyxr", "live"), quiet: await get(() => window.__GAME__.radio.on), lost: await tuned("wevl", "lost"), back: !(await get(() => window.__GAME__.radio.on)) };
+  await page.evaluate(() => {
+    const g = window.__GAME__;
+    g.radio.tune(null);
+    g.close();
+    g.exitCar();
+    g.tick(1 / 30);
+  });
+  check(radio.live && radio.quiet && radio.lost && radio.back, "the car radio plays a live station, and the game's music comes back when one does not answer", radio);
+
   check(errors.length === 0, "no page errors", errors);
   console.log("Memphis smoke passed.");
 } finally {

@@ -129,7 +129,7 @@ export class Sound {
 
   /** The house band plays only while no recorded track does, and louder the nearer its players are. */
   private setBed(ease: number) {
-    if (this.musicGain && this.ctx) this.musicGain.gain.setTargetAtTime(this.musicOn && !this.track ? BED * this.bedLevel * (1 + 0.75 * this.liveLevel) : 0, this.ctx.currentTime, ease);
+    if (this.musicGain && this.ctx) this.musicGain.gain.setTargetAtTime(this.musicOn && !this.track && !this.tuned ? BED * this.bedLevel * (1 + 0.75 * this.liveLevel) : 0, this.ctx.currentTime, ease);
   }
 
   // ---------------------------------------------------------------- recordings
@@ -253,7 +253,7 @@ export class Sound {
   /** Recorded tracks ease to their level, and the ones on the way out ease to nothing. */
   private easeTracks() {
     if (this.track) {
-      const want = (this.musicOn ? 0.5 : 0) * this.bedLevel * (this.hushed ? 0 : this.ducked ? 0.35 : 1) * this.volume;
+      const want = (this.musicOn ? 0.5 : 0) * this.bedLevel * (this.hushed || this.tuned ? 0 : this.ducked ? 0.35 : 1) * this.volume;
       const el = this.track.el;
       el.volume = Math.max(0, Math.min(1, el.volume + (want - el.volume) * 0.2));
     }
@@ -303,6 +303,19 @@ export class Sound {
 
   private ducked = false;
   private hushed = false;
+  private tuned = false;
+
+  /** The car radio is on a real station: the game's own music gives way, its effects do not. */
+  tuner(on: boolean) {
+    if (on === this.tuned) return;
+    this.tuned = on;
+    this.setBed(0.2);
+  }
+
+  /** How loud a live station should be, with everything else that is going on. */
+  get stationLevel() {
+    return this.hushed ? 0 : this.volume * (this.ducked ? 0.35 : 1);
+  }
 
   /** Duck everything when the tab is paused or a menu is up. */
   duck(on: boolean) {

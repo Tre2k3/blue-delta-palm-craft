@@ -11,9 +11,11 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as ApiAccountRouteImport } from './routes/api/account'
+import { Route as ApiCinemaRouteImport } from './routes/api/cinema'
 import { Route as ApiItchRouteImport } from './routes/api/itch'
 import { Route as ApiPartnersRouteImport } from './routes/api/partners'
 import { Route as ApiPaypalRouteImport } from './routes/api/paypal'
+import { Route as ApiRadioRouteImport } from './routes/api/radio'
 import { Route as ApiRtcRouteImport } from './routes/api/rtc'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 
@@ -25,6 +27,11 @@ const IndexRoute = IndexRouteImport.update({
 const ApiAccountRoute = ApiAccountRouteImport.update({
   id: '/api/account',
   path: '/api/account',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiCinemaRoute = ApiCinemaRouteImport.update({
+  id: '/api/cinema',
+  path: '/api/cinema',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiItchRoute = ApiItchRouteImport.update({
@@ -42,6 +49,11 @@ const ApiPaypalRoute = ApiPaypalRouteImport.update({
   path: '/api/paypal',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiRadioRoute = ApiRadioRouteImport.update({
+  id: '/api/radio',
+  path: '/api/radio',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiRtcRoute = ApiRtcRouteImport.update({
   id: '/api/rtc',
   path: '/api/rtc',
@@ -56,18 +68,22 @@ const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/api/account': typeof ApiAccountRoute
+  '/api/cinema': typeof ApiCinemaRoute
   '/api/itch': typeof ApiItchRoute
   '/api/partners': typeof ApiPartnersRoute
   '/api/paypal': typeof ApiPaypalRoute
+  '/api/radio': typeof ApiRadioRoute
   '/api/rtc': typeof ApiRtcRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/api/account': typeof ApiAccountRoute
+  '/api/cinema': typeof ApiCinemaRoute
   '/api/itch': typeof ApiItchRoute
   '/api/partners': typeof ApiPartnersRoute
   '/api/paypal': typeof ApiPaypalRoute
+  '/api/radio': typeof ApiRadioRoute
   '/api/rtc': typeof ApiRtcRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
 }
@@ -75,9 +91,11 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/api/account': typeof ApiAccountRoute
+  '/api/cinema': typeof ApiCinemaRoute
   '/api/itch': typeof ApiItchRoute
   '/api/partners': typeof ApiPartnersRoute
   '/api/paypal': typeof ApiPaypalRoute
+  '/api/radio': typeof ApiRadioRoute
   '/api/rtc': typeof ApiRtcRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
 }
@@ -86,27 +104,33 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/api/account'
+    | '/api/cinema'
     | '/api/itch'
     | '/api/partners'
     | '/api/paypal'
+    | '/api/radio'
     | '/api/rtc'
     | '/api/auth/$'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
     | '/api/account'
+    | '/api/cinema'
     | '/api/itch'
     | '/api/partners'
     | '/api/paypal'
+    | '/api/radio'
     | '/api/rtc'
     | '/api/auth/$'
   id:
     | '__root__'
     | '/'
     | '/api/account'
+    | '/api/cinema'
     | '/api/itch'
     | '/api/partners'
     | '/api/paypal'
+    | '/api/radio'
     | '/api/rtc'
     | '/api/auth/$'
   fileRoutesById: FileRoutesById
@@ -114,9 +138,11 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   ApiAccountRoute: typeof ApiAccountRoute
+  ApiCinemaRoute: typeof ApiCinemaRoute
   ApiItchRoute: typeof ApiItchRoute
   ApiPartnersRoute: typeof ApiPartnersRoute
   ApiPaypalRoute: typeof ApiPaypalRoute
+  ApiRadioRoute: typeof ApiRadioRoute
   ApiRtcRoute: typeof ApiRtcRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
 }
@@ -135,6 +161,13 @@ declare module '@tanstack/react-router' {
       path: '/api/account'
       fullPath: '/api/account'
       preLoaderRoute: typeof ApiAccountRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/cinema': {
+      id: '/api/cinema'
+      path: '/api/cinema'
+      fullPath: '/api/cinema'
+      preLoaderRoute: typeof ApiCinemaRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/itch': {
@@ -158,6 +191,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPaypalRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/radio': {
+      id: '/api/radio'
+      path: '/api/radio'
+      fullPath: '/api/radio'
+      preLoaderRoute: typeof ApiRadioRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/rtc': {
       id: '/api/rtc'
       path: '/api/rtc'
@@ -178,9 +218,11 @@ declare module '@tanstack/react-router' {
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   ApiAccountRoute: ApiAccountRoute,
+  ApiCinemaRoute: ApiCinemaRoute,
   ApiItchRoute: ApiItchRoute,
   ApiPartnersRoute: ApiPartnersRoute,
   ApiPaypalRoute: ApiPaypalRoute,
+  ApiRadioRoute: ApiRadioRoute,
   ApiRtcRoute: ApiRtcRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
 }

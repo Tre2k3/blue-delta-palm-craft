@@ -1,3 +1,4 @@
+import type { Paths } from "../world/paths";
 import * as THREE from "three";
 import type { Solid } from "../core/types";
 import { dampAngle, damp } from "../core/util";
@@ -12,6 +13,7 @@ import { Card, type CardArt } from "./card";
  *  bounce on a trampoline               wade   in the ball pit
  *  inside gone through a door for a while
  *  throw  one go at something (a bowling ball), then off again
+ *  browse hold a piece up and look at it, where they are drawn doing it
  *  sit    sat down at a table, on the stool drawn with them
  */
 export type Act =
@@ -25,7 +27,8 @@ export type Act =
   | "wade"
   | "inside"
   | "throw"
-  | "sit";
+  | "sit"
+  | "browse";
 
 export type Stop = {
   x: number;
@@ -43,7 +46,13 @@ export type Stop = {
   /** Called once when someone gets here. */
   on?: () => void;
   taken?: boolean;
+  /** What a shopper has in their hands when they leave here. */
+  gives?: Hands;
 };
+
+/** What a shopper is carrying: nothing, pieces off the rail, or a bag from the till. */
+export type Hands = "plain" | "stack" | "bag";
+export type Shopper = { height: number; arts: Record<Hands, CardArt> };
 
 type Member = {
   card: Card;
@@ -70,6 +79,10 @@ type Member = {
   served: number;
   /** Seconds left standing still, turned to whoever spoke to them. */
   hail: number;
+  shopper: Shopper | null;
+  hands: Hands;
+  /** Corners still to turn on the way to the stop. */
+  via: { x: number; z: number }[];
 };
 
 /** Somebody Benji could speak to: who they are, where, and what they are in the middle of. */
@@ -87,6 +100,7 @@ const STAY: Record<Act, [number, number]> = {
   inside: [8, 18],
   throw: [1.6, 2.2],
   sit: [1e9, 1e9],
+  browse: [5, 10],
 };
 
 const _pos = { x: 0, z: 0 };
@@ -130,6 +144,8 @@ export class Troupe {
   private members: Member[] = [];
   private rand: () => number;
   private clock = 0;
+  /** For a room with inner walls: how to get from one part of it to another. */
+  paths: Paths | null = null;
   /** Outdoors near pools: true where a point is in water, so whoever walks in is cut off at the surface. */
   wet: ((x: number, z: number) => boolean) | null = null;
 
@@ -165,6 +181,18 @@ export class Troupe {
     const free = stops.filter((s) => !s.taken);
     const stop = order ? stops[0]! : (free[Math.floor(this.rand() * free.length)] ?? stops[0]!);
     return this.add(art, height, stops, stop, false, order);
+  }
+
+  /** A shopper: they pick things up, take them to the till, and go home with a bag. */
+  shop(who: Shopper, stops: Stop[]) {
+    const card = this.roam(who.arts.plain, who.height, stops);
+    // Every drawing is fetched now, so nobody blinks when they pick something up.
+    for (const a of [who.arts.bag, who.arts.stack]) card.setArt(a);
+    const m = this.members[this.members.length - 1]!;
+    m.shopper = who;
+    m.hands = (["stack", "bag", "stack", "plain"] as const)[Math.floor(this.rand() * 4)]!;
+    card.setArt(who.arts[m.hands]);
+    return card;
   }
 
   /** Someone who stays where they are: a cook, a clerk, a kid on a trampoline. */
@@ -264,6 +292,9 @@ export class Troupe {
       team: "",
       served: -1,
       hail: 0,
+      shopper: null,
+      hands: "plain",
+      via: [],
     };
     card.heading = Math.atan2(stop.fx - stop.x, stop.fz - stop.z);
     this.members.push(m);
@@ -285,11 +316,20 @@ export class Troupe {
     } else {
       const free = m.stops.filter((s) => !s.taken && s !== m.stop);
       pick = free[Math.floor(this.rand() * free.length)];
+      // Shopping has an order to it: pick something up, pay for it, take the bag out of the door.
+      const then = m.shopper && this.rand() < 0.45 ? free.filter((s) => s.gives === (m.hands === "stack" ? "bag" : m.hands === "bag" ? "plain" : "stack")) : [];
+      if (then.length) pick = then[Math.floor(this.rand() * then.length)];
     }
     if (!pick) {
       // Nowhere free: stay a little longer.
       m.t = 2 + this.rand() * 3;
       return;
+    }
+    const gives = m.stop.gives;
+    // What the till hands over is a bag, and only for somebody who brought something to it.
+    if (m.shopper && gives && !(gives === "bag" && m.hands !== "stack") && !(gives === "stack" && m.hands === "bag")) {
+      m.hands = gives;
+      m.card.setArt(m.shopper.arts[gives]);
     }
     if (!m.order) m.stop.taken = false;
     m.stop = pick;
@@ -298,6 +338,7 @@ export class Troupe {
     m.checkT = 0;
     m.checkX = m.x;
     m.checkZ = m.z;
+    m.via = this.paths?.find(m, pick) ?? [];
   }
 
   /**
@@ -358,10 +399,12 @@ export class Troupe {
       }
       m.hail = 0;
       if (m.going) {
-        const dx = s.x - m.x;
-        const dz = s.z - m.z;
+        const to = m.via[0] ?? s;
+        const dx = to.x - m.x;
+        const dz = to.z - m.z;
         const d = Math.hypot(dx, dz);
-        if (d < 0.24) {
+        if (to !== s && d < 0.3) m.via.shift();
+        else if (d < 0.24) {
           m.going = false;
           m.x = s.x;
           m.z = s.z;
@@ -403,6 +446,7 @@ export class Troupe {
                 if (pick) {
                   m.stop = pick;
                   pick.taken = true;
+                  m.via = this.paths?.find(m, pick) ?? [];
                 } else s.taken = true;
               }
             }
@@ -468,7 +512,7 @@ export class Troupe {
         }
         // Both hands in the air while they are jumping about something.
         // Sat at a table, where there is a drawing of them sat.
-        if (act !== "serve") c.pose = up ? "cheer" : act === "sit" && c.has("sit") ? "sit" : null;
+        if (act !== "serve") c.pose = up ? "cheer" : act === "sit" && c.has("sit") ? "sit" : act === "browse" && !facePlayer && c.has("look") ? "look" : null;
         if (!m.posted) {
           m.t -= dt;
           // Benji wants the spot: let him have it.

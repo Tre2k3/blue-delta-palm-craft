@@ -801,6 +801,9 @@ function posterTex(seed: number) {
   }, { repeat: false });
 }
 
+/** Where to stand to go in to each picture house, in its site's frame. The Lamar's depends on its lot. */
+export const CINEMA_DOORS = { appletree: { lx: 0, lz: -28.6 }, lamar: { lx: 0, lz: 1.6 } };
+
 export function appletreeCinema(ctx: BuildCtx, L: Rect) {
   lotSurface(ctx, L, "parking");
   const s = SITES.appletree;
@@ -1126,6 +1129,7 @@ export function lamarTheatre(ctx: BuildCtx, L: Rect) {
   const x1 = half;
   const z0 = -24;
   const cx = (x0 + x1) / 2;
+  CINEMA_DOORS.lamar.lx = cx;
   const w = x1 - x0;
   const h = 9.2;
   const masonry = std(0x9a8a74, 0.95);

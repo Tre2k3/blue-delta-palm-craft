@@ -2,14 +2,17 @@ import * as THREE from "three";
 import type { Place, Solid } from "../core/types";
 import { cropTex, tex } from "../gfx/tex";
 import { CATALOG } from "../play/catalog";
+import { FIRST_DESIGN } from "../play/design";
 import { Frame, MAT, YAW, addSolid, emissiveMat, makeCtx, neon, painted, sign, std, tiledBox, type BuildCtx } from "./kit";
 import { ROOM, type Rect } from "./map";
 import { leafMat, plume } from "../gfx/foliage";
 import { groundPatch } from "../gfx/mirror";
 import { photo } from "../gfx/photo";
-import { goldSack } from "./boards";
+import { HQ_FRONT, buildHqWings, type HqWings } from "./hqwings";
 
 export type Room = {
+  /** Thin walls inside the room, for the camera. */
+  partitions?: Solid[];
   id: Place;
   group: THREE.Group;
   bounds: Rect;
@@ -39,20 +42,28 @@ export function light(group: THREE.Group, list: THREE.PointLight[], x: number, y
   return l;
 }
 
-/** Shell: floor, four walls, ceiling. Local +Z is the door wall. */
-export function shell(ctx: BuildCtx, cx: number, cz: number, w: number, d: number, h: number, floor: THREE.Material, wall: THREE.Material, ceil: THREE.Material, tile = 4) {
+/** Shell: floor, ceiling and whichever of the four walls are asked for ("n" is -Z, "s" the +Z door wall, "e" +X). */
+export function shell(ctx: BuildCtx, cx: number, cz: number, w: number, d: number, h: number, floor: THREE.Material, wall: THREE.Material, ceil: THREE.Material, tile = 4, sides = "nsew") {
   ctx.ground.flat(w, d, cx, 0, cz, floor, 0, tile);
   const cg = new THREE.PlaneGeometry(w, d);
   cg.rotateX(Math.PI / 2);
   ctx.solid.add(cg, ceil, cx, h, cz);
-  ctx.solid.wall(w, h, cx, h / 2, cz - d / 2, wall, YAW.south, w / 4, h / 4);
-  ctx.solid.wall(w, h, cx, h / 2, cz + d / 2, wall, YAW.north, w / 4, h / 4);
-  ctx.solid.wall(d, h, cx - w / 2, h / 2, cz, wall, YAW.east, d / 4, h / 4);
-  ctx.solid.wall(d, h, cx + w / 2, h / 2, cz, wall, YAW.west, d / 4, h / 4);
-  addSolid(ctx, cx - w / 2 - 1, cx + w / 2 + 1, cz - d / 2 - 1, cz - d / 2);
-  addSolid(ctx, cx - w / 2 - 1, cx + w / 2 + 1, cz + d / 2, cz + d / 2 + 1);
-  addSolid(ctx, cx - w / 2 - 1, cx - w / 2, cz - d / 2, cz + d / 2);
-  addSolid(ctx, cx + w / 2, cx + w / 2 + 1, cz - d / 2, cz + d / 2);
+  if (sides.includes("n")) {
+    ctx.solid.wall(w, h, cx, h / 2, cz - d / 2, wall, YAW.south, w / 4, h / 4);
+    addSolid(ctx, cx - w / 2 - 1, cx + w / 2 + 1, cz - d / 2 - 1, cz - d / 2);
+  }
+  if (sides.includes("s")) {
+    ctx.solid.wall(w, h, cx, h / 2, cz + d / 2, wall, YAW.north, w / 4, h / 4);
+    addSolid(ctx, cx - w / 2 - 1, cx + w / 2 + 1, cz + d / 2, cz + d / 2 + 1);
+  }
+  if (sides.includes("w")) {
+    ctx.solid.wall(d, h, cx - w / 2, h / 2, cz, wall, YAW.east, d / 4, h / 4);
+    addSolid(ctx, cx - w / 2 - 1, cx - w / 2, cz - d / 2, cz + d / 2);
+  }
+  if (sides.includes("e")) {
+    ctx.solid.wall(d, h, cx + w / 2, h / 2, cz, wall, YAW.west, d / 4, h / 4);
+    addSolid(ctx, cx + w / 2, cx + w / 2 + 1, cz - d / 2, cz + d / 2);
+  }
 }
 
 export function finish(ctx: BuildCtx, group: THREE.Group) {
@@ -69,7 +80,7 @@ export type HqRoom = Room & {
   counter: { x: number; z: number };
   /** Where K Blanco stands, and how far the step behind the counter lifts her. */
   kSpot: { x: number; z: number; heading: number; lift: number };
-  fitting: { x: number; z: number };
+  wings: HqWings;
   /** Product on show at each stand. */
   stands: { x: number; z: number; productId: string }[];
 };
@@ -134,7 +145,7 @@ export function buildHqRoom(): HqRoom {
   const brick = painted("blackbrick", 0xe6e0da, 0.7, 1.2);
   // Polished concrete you can see the shop in.
   const floor = groundPatch(new THREE.MeshStandardMaterial({ map: (MAT.plaza(ctx.glow) as THREE.MeshStandardMaterial).map, roughness: 0.34, metalness: 0.1, color: 0xd8cfc4 }), { wet: 1.05, macro: 0.2, puddles: 0.15 });
-  shell(ctx, C.x, C.z, W, D, H, floor, brick, std(0x0c0c0e, 0.9), 5);
+  shell(ctx, C.x, C.z, W, D, H, floor, brick, std(0x0c0c0e, 0.9), 5, "nwe");
   const lights: THREE.PointLight[] = [];
   const f = new Frame(ctx, C.x, C.z, YAW.south);
   // The line of light round everything is gold, as on the board.
@@ -248,12 +259,11 @@ export function buildHqRoom(): HqRoom {
   frieze(bf, -11.4, -5.9, 4.5);
   frieze(bf, 5.9, 11.4, 4.5);
 
-  // Door wall.
-  stand(-8.2, D / 2 - 0.02, YAW.north, ids[11]!);
-  stand(8.2, D / 2 - 0.02, YAW.north, ids[12]!);
+  // Either side of the way through from the front hall.
+  stand(-10, D / 2 - 0.17, YAW.north, ids[11]!);
+  stand(10, D / 2 - 0.17, YAW.north, ids[12]!);
   for (const lx of [-W / 2 + 1.4, W / 2 - 1.4]) {
-    light(group, lights, C.x + lx, 3.9, C.z - 3, 0xfff0d8, 26, 12);
-    light(group, lights, C.x + lx, 3.9, C.z + 3.2, 0xfff0d8, 26, 12);
+    light(group, lights, C.x + lx * 0.8, 4, C.z, 0xfff0d8, 58, 14);
   }
 
   // Banners hung over the floor either side of the aisle: a tee each, front one way, back the other.
@@ -315,23 +325,10 @@ export function buildHqRoom(): HqRoom {
     }
   }
   f.box(W - 0.6, 0.05, 0.05, 0, H - 0.3, -D / 2 + 0.3, green, ctx.flat);
-  f.box(W - 0.6, 0.05, 0.05, 0, H - 0.3, D / 2 - 0.3, green, ctx.flat);
   f.box(0.05, 0.05, D - 0.6, -W / 2 + 0.3, H - 0.3, 0, green, ctx.flat);
   f.box(0.05, 0.05, D - 0.6, W / 2 - 0.3, H - 0.3, 0, green, ctx.flat);
-  // Door wall: the door, the mascot wall, the fitting room.
-  f.box(2.6, 3.4, 0.14, 0, 1.7, D / 2 - 0.08, emissiveMat(ctx, 0xffb46a, 0.5, 0.9));
-  f.box(2.9, 0.16, 0.2, 0, 3.48, D / 2 - 0.1, MAT.black());
-  f.wall(1.6, 0.36, 0, 3.86, D / 2 - 0.2, sign("EXIT", "#39ff14", "#0a0a0b", { w: 256, h: 64 }), ctx.flat, Math.PI);
-  const wallArt = new THREE.MeshBasicMaterial({ map: image("/game/logo-wall.webp"), toneMapped: false, color: 0xd8d2c6 });
-  f.wall(5.4, 3.2, 4.6, 2.5, D / 2 - 0.04, wallArt, ctx.flat, Math.PI);
-  f.box(2.6, 3.6, 0.14, -4.6, 1.8, D / 2 - 0.5, std(0x17110e, 0.8));
-  f.wall(2.2, 3.2, -4.6, 1.8, D / 2 - 0.58, new THREE.MeshStandardMaterial({ color: 0x9fb4c0, roughness: 0.16, metalness: 0.95 }), ctx.solid, Math.PI);
-  f.wall(2.4, 0.4, -4.6, 3.9, D / 2 - 0.58, sign("FITTING ROOM", "#d8a93a", "#101012", { w: 384, h: 64 }), ctx.flat, Math.PI);
-  light(group, lights, C.x, 3.8, C.z + 4, 0xffc470, 20, 12);
-  // Broad-leaved plants in the corners and either side of the counter.
+  // Broad-leaved plants either side of the counter.
   for (const [px, pz, k] of [
-    [-W / 2 + 1, D / 2 - 1, 0],
-    [W / 2 - 1, D / 2 - 1, 1],
     [-4.7, -D / 2 + 1.1, 2],
     [4.7, -D / 2 + 1.1, 0],
   ] as const) {
@@ -347,27 +344,26 @@ export function buildHqRoom(): HqRoom {
   }
   f.add(new THREE.CylinderGeometry(0.26, 0.26, W - 1, 14), std(0x3a3c40, 0.4, 0.7), 0, H - 0.42, -2.6, ctx.solid, 0, 0, Math.PI / 2);
   for (const s of [-1, 1])
-    for (const lz of [-7.2, 7.2]) f.add(tiledBox(0.6, H, 0.6, 1.5), painted("promenade", 0xb06a50, 0.9), s * (W / 2 - 0.3), H / 2, lz);
-  // The mascot in gold on its own plinth by the door.
-  f.add(tiledBox(0.9, 0.7, 0.9, 1), marble, 9.7, 0.35, 5.1);
-  goldSack(f, 9.7, 5.1, 0.7, 0.82);
-  f.solid(9.2, 10.2, 4.6, 5.6);
+    for (const lz of [-7.2]) f.add(tiledBox(0.6, H, 0.6, 1.5), painted("promenade", 0xb06a50, 0.9), s * (W / 2 - 0.3), H / 2, lz);
+  const wings = buildHqWings(ctx, group, C, lights);
+  wings.design.set(FIRST_DESIGN);
   finish(ctx, group);
   return {
     id: "hq",
     group,
-    bounds: { minX: C.x - W / 2, maxX: C.x + W / 2, minZ: C.z - D / 2, maxZ: C.z + D / 2 },
+    bounds: { minX: C.x - 26, maxX: C.x + 26, minZ: C.z - D / 2, maxZ: C.z + HQ_FRONT },
     solids: ctx.solids,
     floorY: 0,
     // A few steps in from the door, so the first look is the whole shop and not the floor.
-    spawn: { x: C.x, z: C.z + D / 2 - 3.6, heading: Math.PI },
-    exit: { x: C.x, z: C.z + D / 2 - 0.9 },
+    spawn: { x: C.x, z: C.z + HQ_FRONT - 4.6, heading: Math.PI },
+    exit: { x: C.x, z: C.z + HQ_FRONT - 0.9 },
     lights,
     ambient: { sky: 0xffdcb0, ground: 0x4a3420, power: 0.95 },
     boom: 4.4,
     counter: { x: C.x, z: C.z + counterZ + 1.5 },
     kSpot: { x: C.x + 1.3, z: C.z + counterZ - 0.98, heading: 0, lift: STEP_UP },
-    fitting: { x: C.x - 4.6, z: C.z + D / 2 - 1.9 },
+    wings,
+    partitions: wings.partitions,
     stands,
   };
 }

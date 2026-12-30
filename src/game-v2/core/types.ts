@@ -1,9 +1,11 @@
 import type { BallHud } from "../play/streetball";
 import type { OutfitId } from "../assets/cast";
+import type { Design } from "../play/design";
+import type { RadioHud } from "./radio";
 
 export type Facing = "front" | "back" | "left" | "right";
 
-export type Place = "street" | "home" | "hq" | "bowl" | "fun" | "laser" | "club" | "rink" | "mall" | "tower" | "pyramid" | "palace";
+export type Place = "street" | "home" | "hq" | "bowl" | "fun" | "laser" | "club" | "rink" | "mall" | "tower" | "pyramid" | "palace" | "cinema";
 
 export type Solid = {
   minX: number;
@@ -61,7 +63,10 @@ export type Overlay =
   | "online"
   | "loadout"
   | "account"
-  | "partners";
+  | "partners"
+  | "lab"
+  | "cinema"
+  | "radio";
 
 export type Catch = {
   name: string;
@@ -146,6 +151,8 @@ export type Save = {
   owned: string[];
   outfits: OutfitId[];
   wearing: OutfitId;
+  /** Pieces made in the custom lab, newest first. */
+  designs: Design[];
   /** Index into the story. */
   step: number;
   flags: Record<string, boolean>;
@@ -395,6 +402,11 @@ export type HudState = {
   album: AlbumHud | null;
   buff: string;
   wearing: OutfitId;
+  /** On in the dress-up room without having been bought. */
+  trying: OutfitId | null;
+  designs: Design[];
+  /** The car's radio, while he is in it. */
+  radio: RadioHud | null;
   outfits: OutfitId[];
   owned: string[];
   bait: number;

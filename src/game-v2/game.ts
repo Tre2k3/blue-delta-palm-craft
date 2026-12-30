@@ -21,6 +21,8 @@ import {
   OUTFITS,
   BENJI_HEIGHT,
   SITTERS,
+  SHOPPERS,
+  BAGGED,
   TAGGERS,
   type CastId,
   type OutfitId,
@@ -125,7 +127,7 @@ import { OPEN_SPOTS } from "./world/openspots";
 import { buildClubRoom, type ClubRoom } from "./world/club";
 import { buildRinkRoom, type RinkRoom } from "./world/rink";
 import { buildMallRoom, type MallRoom } from "./world/mallroom";
-import { GIBSONS_DOOR, MALL_DOOR, PALETTES, paintPiece } from "./world/lost";
+import { CINEMA_DOORS, GIBSONS_DOOR, MALL_DOOR, PALETTES, paintPiece } from "./world/lost";
 import { SkatePark } from "./play/skatepark";
 import { buildFunRoom, buildLaserRoom, type FunRoom, type LaserRoom } from "./world/funhouse";
 import { CORNHOLE, HOLES, PUTT_PAR, PUTT_STAND, TENNIS_GATE } from "./world/rec-map";
@@ -315,6 +317,7 @@ function freshSave(): Save {
     owned: ["sr-starter-tee"],
     outfits: ["starter"],
     wearing: "starter",
+    designs: [],
     step: 0,
     flags: {},
     best: {},
@@ -345,6 +348,7 @@ function loadSave(): Save | null {
       out.outfits.push("fresh_black");
     out.outfits = out.outfits.filter((o) => o in OUTFITS);
     if (!(out.wearing in OUTFITS)) out.wearing = "starter";
+    out.designs = (Array.isArray(out.designs) ? out.designs : []).slice(0, MAX_DESIGNS).map(cleanDesign);
     out.rides = out.rides.filter((id) => RIDES.some((r) => r.id === id));
     if (!out.rides.includes("coupe")) out.rides.unshift("coupe");
     if (!out.rides.includes(out.ride)) out.ride = "coupe";
@@ -380,13 +384,26 @@ const TINT: Record<Phase, THREE.Color> = {
 const INDOOR_TINT = new THREE.Color(0.96, 0.94, 0.9);
 const _v = new THREE.Vector3();
 const _look = new THREE.Vector3();
+const _shade = new THREE.Color();
 
 /** The courts a game can be picked up on. "moriah" is the north court at Halle. */
+import { Paths } from "./world/paths";
+import { CarRadio } from "./core/radio";
+import { cleanDesign, FIRST_DESIGN, MAX_DESIGNS, type Design } from "./play/design";
+import { buildCinemaRoom, type CinemaRoom } from "./world/cinema";
+
 export type CourtKey = "river" | "moriah" | "halle2" | "tomlee";
 
 export class Game {
   readonly input = new Input();
   readonly sound = new Sound();
+  readonly radio = new CarRadio(() => this.push());
+  /** Benji again, on the far side of the dress-up room's glass. */
+  private twin!: Card;
+  /** What he has on in the dress-up room that is not his yet. */
+  private trying: OutfitId | null = null;
+  /** Which picture house he walked into, to let him out of the same one. */
+  private house: "appletree" | "lamar" = "appletree";
   readonly city: City;
   readonly scene: THREE.Scene;
   readonly stage: Stage;
@@ -404,6 +421,7 @@ export class Game {
     tower: TowerRoom;
     pyramid: PyramidRoom;
     palace: PalaceRoom;
+    cinema: CinemaRoom;
   };
   readonly live: Live = {
     fp: {
@@ -780,11 +798,16 @@ export class Game {
       tower: buildTowerRoom(),
       pyramid: buildPyramidRoom(),
       palace: buildPalaceRoom(),
+      cinema: buildCinemaRoom(),
     };
     for (const r of Object.values(this.rooms)) this.scene.add(r.group);
 
     this.benji = new Card(OUTFITS[this.save.wearing]?.art ?? OUTFITS.starter.art, BENJI_HEIGHT);
     this.scene.add(this.benji.group);
+    this.twin = new Card(OUTFITS[this.save.wearing]?.art ?? OUTFITS.starter.art, BENJI_HEIGHT);
+    this.twin.visible = false;
+    this.rooms.hq.group.add(this.twin.group);
+    this.rooms.hq.wings.design.set(this.save.designs[0] ?? FIRST_DESIGN);
     this.car = this.buildCar(this.save.ride);
     // Enough on the grid that there is something coming on every street: about a car to every block of lane.
     // Only the ones near him are drawn, and on the lighter settings "near" is nearer.
@@ -1108,29 +1131,69 @@ export class Game {
     const hq = this.rooms.hq;
     const H = ROOM.hq;
     const ht = (this.troupes.hq = new Troupe(hq.group, hq.solids, hq.floorY + 0.03, 5));
+    const wings = hq.wings;
     const hqStops: Stop[] = hq.stands.map((st, i) =>
       at(
         st.x + (i % 2 ? 0.75 : -0.75),
         st.z,
         st.x + (st.x - H.x) * 2,
         st.z + (st.z - H.z) * 2,
-        "watch",
-        { stay: [5, 11] },
+        i % 3 === 2 ? "browse" : "watch",
+        { stay: [5, 11], gives: i % 3 === 2 ? "stack" : undefined },
       ),
     );
+    for (const l of wings.looks)
+      hqStops.push(
+        at(l.x, l.z, l.fx, l.fz, l.what === "rail" || l.what === "mirror" ? "browse" : "watch", {
+          stay: l.what === "rail" ? [6, 13] : [5, 11],
+          gives: l.what === "rail" || l.what === "shelf" ? "stack" : undefined,
+        }),
+      );
     hqStops.push(
-      at(hq.counter.x - 1.9, hq.counter.z + 0.3, hq.kSpot.x, hq.kSpot.z, "watch"),
-      at(hq.fitting.x + 1.3, hq.fitting.z - 0.5, hq.fitting.x, hq.fitting.z + 2, "inside", {
-        stay: [8, 14],
-      }),
-      at(hq.exit.x + 1.4, hq.exit.z - 0.2, hq.exit.x, hq.exit.z + 3, "inside", { stay: [6, 12] }),
+      at(hq.counter.x - 1.9, hq.counter.z + 0.3, hq.kSpot.x, hq.kSpot.z, "watch", { stay: [6, 10], gives: "bag" }),
+      at(hq.counter.x + 2.4, hq.counter.z + 0.5, hq.kSpot.x, hq.kSpot.z, "watch", { stay: [6, 10], gives: "bag" }),
+      at(wings.stall.x, wings.stall.z, wings.stall.x - 3, wings.stall.z, "inside", { stay: [8, 14] }),
+      at(hq.exit.x + 0.8, hq.exit.z - 0.4, hq.exit.x, hq.exit.z + 3, "inside", { stay: [6, 12], gives: "plain" }),
     );
+    ht.paths = new Paths(hq.bounds, hq.solids);
     ht.stops(hqStops);
+    for (const s of few ? SHOPPERS.slice(0, 3) : SHOPPERS) ht.shop(s, hqStops);
+    for (const b of few ? BAGGED.slice(0, 1) : BAGGED) ht.roam(b.art, b.height, hqStops);
     const shopper = hand("fan");
     ht.roam(shopper.art, 1.7, hqStops);
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < (few ? 1 : 3); i++) {
       const w = who();
       ht.roam(w.art, w.height, hqStops);
+    }
+    // The coffee bar, two tables in the lounge, and somebody at the cages either side of his.
+    const pour = PEDS[9]!;
+    ht.post(pour.art, pour.height, at(wings.coffee.keepX, wings.coffee.keepZ, wings.coffee.x, wings.coffee.z, "serve"));
+    wings.tables.forEach((t, i) => {
+      for (const side of few ? [-1] : [-1, 1]) {
+        const w = SITTERS[(i * 2 + (side > 0 ? 1 : 0)) % SITTERS.length]!;
+        ht.post(w.art, w.height, at(t.x + side * 0.85, t.z + 0.1, t.x, t.z, "sit"));
+      }
+    });
+    wings.shooters.forEach((p, i) => {
+      const w = PEDS[[0, 4][i]!]!;
+      if (!few || !i) ht.post(w.art, w.height, at(p.x, p.z, p.x, p.z - 3, "play"));
+    });
+
+    // ---- The picture house: an audience in the seats, a line for popcorn.
+    const cine = this.rooms.cinema;
+    const nt = (this.troupes.cinema = new Troupe(cine.group, cine.solids, cine.floorY + 0.03, 57));
+    nt.paths = new Paths(cine.bounds, cine.solids);
+    cine.seats.forEach((p, i) => {
+      if (few && i % 2) return;
+      const w = SITTERS[(i * 3 + 2) % SITTERS.length]!;
+      nt.post(w.art, w.height, at(p.x, p.z, cine.screen.x, cine.screen.z, "sit"));
+    });
+    const usher = PEDS[5]!;
+    nt.post(usher.art, usher.height, at(cine.snacks.keepX, cine.snacks.keepZ, cine.snacks.x, cine.snacks.z, "serve"));
+    const foyer = nt.stops(cine.lobby.map((p) => at(p.x, p.z, p.fx, p.fz, "watch", { stay: [7, 16] })));
+    for (let i = 0; i < (few ? 2 : 5); i++) {
+      const w = who();
+      nt.roam(w.art, w.height, foyer);
     }
 
     // ---- 901 Bowl: two lanes in play beside yours, people behind the seats, a line at the desk.
@@ -1982,7 +2045,45 @@ export class Game {
       if (!p) continue;
       this.spot("hq", s.x, s.z, 1.7, `Look at the ${p.name}`, () => this.openShop(p.id));
     }
-    this.spot("hq", hq.fitting.x, hq.fitting.z, 1.6, "Fitting room", () => this.open("wardrobe"));
+    const wg = hq.wings;
+    this.spot("hq", wg.dress.x, wg.dress.z, 1.9, "Try on a fit", () => this.open("wardrobe"));
+    this.spot("hq", wg.lab.x, wg.lab.z, 2, "Custom Lab: design your own piece", () => this.open("lab"));
+    this.spot("hq", wg.tv.x, wg.tv.z, 1.7, "Watch the music video", () => this.open("video"));
+    this.spot("hq", wg.coffee.x, wg.coffee.z, 1.7, "House coffee · $2", () => {
+      if (!this.spend(2)) return;
+      this.fedUntil = Math.max(this.fedUntil, this.time + 90);
+      this.toast("Hot, sweet, and in a cup with the moneybag on it.", 3.5);
+      this.push();
+    });
+    this.spot("hq", wg.popshot.x, wg.popshot.z + 0.1, 1.5, "Play Sack Hoops", () => {
+      this.begin(this.popshot, "hoops");
+      this.popshot.start("hq");
+    });
+
+    // The picture houses.
+    const cine = this.rooms.cinema;
+    for (const id of ["appletree", "lamar"] as const) {
+      const site = SITES[id];
+      const d = sitePoint(site, CINEMA_DOORS[id].lx, CINEMA_DOORS[id].lz);
+      this.spot("street", d.x, d.z, 2.6, `Go in to the ${site.name.replace(/^The /, "")}: movies on now`, () => {
+        this.house = id;
+        this.enter("cinema");
+      });
+    }
+    this.spot("cinema", cine.exit.x, cine.exit.z, 1.9, () => `Back out to the ${SITES[this.house].name.replace(/^The /, "")} lot`, () => {
+      const site = SITES[this.house];
+      const d = sitePoint(site, CINEMA_DOORS[this.house].lx, CINEMA_DOORS[this.house].lz + 2.4);
+      this.leave(d.x, d.z, siteFrame(site).yaw);
+    });
+    this.spot("cinema", cine.seat.x, cine.seat.z, 2.4, "Take a seat and pick a movie", () => this.open("cinema"));
+    for (const p of cine.posters) this.spot("cinema", p.x, p.z, 1.9, "See what's showing", () => this.open("cinema"));
+    this.spot("cinema", cine.snacks.x, cine.snacks.z, 2, "Popcorn and a cold drink · $6", () => {
+      if (!this.spend(6)) return;
+      this.fedUntil = Math.max(this.fedUntil, this.time + 150);
+      this.troupes.cinema?.serveAt(cine.snacks.x, cine.snacks.z);
+      this.toast("Extra butter. Go find a seat.", 3.5);
+      this.push();
+    });
 
     // Home.
     this.spot("home", home.wardrobe.x, home.wardrobe.z, 1.5, "Open the closet", () =>
@@ -2138,7 +2239,7 @@ export class Game {
             this.whack.start();
           } else if (cab.id === "hoopfever") {
             this.begin(this.popshot, "hoops");
-            this.popshot.start();
+            this.popshot.start("fun");
           } else {
             this.cabinet = cab.id;
             this.open("arcade");
@@ -2925,6 +3026,7 @@ export class Game {
 
   setPlace(place: Place) {
     for (const r of Object.values(this.rooms)) r.group.visible = false;
+    if (place !== "hq") this.untry();
     this.place = place;
     this.room = place === "street" ? null : this.rooms[place];
     if (this.room) this.room.group.visible = true;
@@ -3205,7 +3307,7 @@ export class Game {
       if (this.wearing("sackrow_11")) return this.emit("crown");
       this.say(
         "K Blanco",
-        "Where is the eleven? The fitting room is right there. I'll wait.",
+        "Where is the eleven? The dress-up room is right up front. I'll wait.",
         CAST.kBlanco.portrait,
         "k-where-is-the-eleven",
       );
@@ -3258,7 +3360,7 @@ export class Game {
     if (p.wear && !this.save.outfits.includes(p.wear)) this.save.outfits.push(p.wear);
     this.toast(
       p.wear
-        ? `${p.name} is yours. Put it on in the fitting room.`
+        ? `${p.name} is yours. Put it on in the dress-up room.`
         : `${p.name} is yours. Every piece raises your payouts.`,
       4,
     );
@@ -3278,8 +3380,58 @@ export class Game {
     return true;
   }
 
+  /** In front of the glass at the HQ he can put on anything the shop sells. It goes back when he leaves. */
+  tryOn(id: OutfitId) {
+    if (this.place !== "hq" || !(id in OUTFITS)) return;
+    if (this.save.outfits.includes(id)) return this.wear(id);
+    this.trying = id;
+    this.dressTwin(id);
+    this.sound.ui();
+    this.toast(`${OUTFITS[id].name}. Look in the glass, then see K if you want it.`, 4.5);
+    this.push();
+  }
+
+  private dressTwin(id: OutfitId) {
+    this.benji.setArt(OUTFITS[id].art);
+    this.twin.setArt(OUTFITS[id].art);
+  }
+
+  private untry() {
+    if (!this.trying) return;
+    this.trying = null;
+    this.dressTwin(this.save.wearing);
+  }
+
+  /** A piece off the press in the custom lab: on the screen, on the wall, and kept with his things. */
+  saveDesign(d: Design, over = -1) {
+    const list = this.save.designs;
+    const one = cleanDesign(d);
+    if (over >= 0 && over < list.length) list.splice(over, 1);
+    const first = !list.length && !this.save.flags.madePiece;
+    list.unshift(one);
+    list.length = Math.min(list.length, MAX_DESIGNS);
+    this.rooms.hq.wings.design.set(one);
+    if (first) {
+      this.save.flags.madePiece = true;
+      this.earn(25, 3, { quiet: true });
+    }
+    this.sound.cash();
+    this.toast(first ? "Off the press. It's up on the lab wall. +$25" : "Off the press. It's up on the lab wall.", 4);
+    this.persist();
+    this.push();
+  }
+
+  dropDesign(i: number) {
+    this.save.designs.splice(i, 1);
+    this.rooms.hq.wings.design.set(this.save.designs[0] ?? FIRST_DESIGN);
+    this.persist();
+    this.push();
+  }
+
   wear(id: OutfitId) {
     if (!this.save.outfits.includes(id)) return;
+    this.trying = null;
+    this.twin.setArt(OUTFITS[id].art);
     this.save.wearing = id;
     this.benji.setArt(OUTFITS[id].art);
     this.sound.ui();
@@ -4986,7 +5138,9 @@ export class Game {
               : 1,
         );
     }
-    const goal = want * clamp(t, 0.3, 1);
+    // Inner walls are thin, and the lens must never end up on the far side of one.
+    const inner = room?.partitions ? sight(tx, tz, tx - fx * want, tz - fz * want, room.partitions, 0.25, true) : 1;
+    const goal = want * Math.min(clamp(t, 0.3, 1), Math.max(0.08, inner));
     this.boom = snap || goal < this.boom ? goal : this.boom + (goal - this.boom) * damp(3, dt);
     // Squeezed against a wall: go up and look down instead of sitting in his hair.
     const near = up ? 0 : 1 - this.boom / want;
@@ -5007,6 +5161,24 @@ export class Game {
       this.camera.fov += (fov - this.camera.fov) * damp(5, dt);
       this.camera.updateProjectionMatrix();
     }
+  }
+
+  /** Whoever stands at the glass stands on the other side of it too, turned the other way. */
+  private reflect(dt: number, cam: THREE.Vector3) {
+    const d = this.rooms.hq.wings.dress;
+    const { x, z } = this.pos;
+    const off = z - d.glassZ;
+    const t = this.twin;
+    t.visible = this.benji.visible && off > 0 && off < 3.7 && x > d.minX - 2.5 && x < d.maxX + 2.5;
+    t.group.visible = t.visible;
+    if (!t.visible) return;
+    t.place(x, d.glassZ - off);
+    t.heading = Math.PI - this.benji.heading;
+    t.speed = this.benji.speed;
+    t.lift = this.benji.lift;
+    t.pose = this.benji.pose;
+    _shade.copy(this.tint).multiplyScalar(0.8);
+    t.update(dt, cam, _shade, 0.03);
   }
 
   snapCamera() {
@@ -5069,6 +5241,7 @@ export class Game {
       } else if (input.hitRaw("back") && this.overlay) this.close();
       if (input.hit("camera")) this.nextView();
       if (input.hit("ride")) this.rideKey();
+      if (input.hit("radio") && this.mode === "drive") this.open("radio");
       if (input.hit("time") && !this.room) {
         this.sky.auto = false;
         this.sky.setPhase(PHASES[(PHASES.indexOf(this.sky.phase) + 1) % PHASES.length]!);
@@ -5179,6 +5352,9 @@ export class Game {
         n.place === "street" ? null : this.rooms[n.place].floorY + 0.03,
       );
     }
+    // The car radio: only in the car, and only while the car is his to drive.
+    this.radio.update(this.mode === "drive", this.sound.musicOn ? this.sound.stationLevel : 0);
+    this.sound.tuner(this.radio.on);
     // Friends keep moving whatever is open on this screen.
     this.crew.update(dt);
     this.account.update(dt);
@@ -5207,6 +5383,8 @@ export class Game {
       }
       if (this.place === "pyramid") this.rooms.pyramid.pulse(this.time, dt);
       if (this.place === "palace") this.rooms.palace.pulse(this.time, dt);
+      if (this.place === "cinema") this.rooms.cinema.pulse(this.time);
+      if (this.place === "hq") this.reflect(dt, cam);
       if (this.place === "mall") {
         this.iceCrowd.update(dt, cam, this.tint);
         this.rooms.mall.pulse(this.time);
@@ -5549,6 +5727,7 @@ export class Game {
             ["W S", "Gas, brake"],
             ["A D", "Steer"],
             ["Space", "Handbrake"],
+            ["T", "Radio"],
             ["B", this.autopilot.on ? "Take the wheel" : "Autopilot"],
             ["Shift", this.aloft ? "Back on the road" : "Hover mode"],
             ["H", "Horn"],
@@ -5587,6 +5766,7 @@ export class Game {
             tower: "The Tower on Lamar",
             pyramid: "The Pyramid",
             palace: "Pink Palace Mansion",
+            cinema: SITES[this.house].name,
           }[this.room.id as Exclude<Place, "street">]
         : districtAt(this.pos.x, this.pos.z),
       street: this.room || this.deck ? "" : nearestStreet(this.pos.x, this.pos.z),
@@ -5647,6 +5827,9 @@ export class Game {
           ? `Well fed  +10% pay  ${Math.ceil((this.fedUntil - this.time) / 60)}m`
           : "",
       wearing: s.wearing,
+      trying: this.trying,
+      designs: [...s.designs],
+      radio: this.mode === "drive" ? this.radio.hud() : null,
       outfits: [...s.outfits],
       owned: [...s.owned],
       bait: s.bait,
@@ -5724,6 +5907,7 @@ export class Game {
       this.veli = null;
     }
     this.persist();
+    this.radio.dispose();
     this.crew.shutdown();
     this.input.dispose();
     this.sound.dispose();

@@ -1,0 +1,235 @@
+import * as THREE from "three";
+import { leafMat, plume } from "../gfx/foliage";
+import { tex } from "../gfx/tex";
+import { FILMS, drawPoster } from "../play/films";
+import { Frame, MAT, YAW, emissiveMat, makeCtx, neon, sign, std } from "./kit";
+import type { Solid } from "../core/types";
+import { ROOM } from "./map";
+import { finish, light, shell, type Room } from "./rooms";
+
+type Spot = { x: number; z: number };
+export type CinemaRoom = Room & {
+  seat: Spot;
+  snacks: Spot & { keepX: number; keepZ: number };
+  posters: Spot[];
+  /** Where the audience sits, and what stands about in the lobby. */
+  seats: Spot[];
+  screen: Spot;
+  lobby: { x: number; z: number; fx: number; fz: number }[];
+  pulse(time: number): void;
+};
+
+/** One house of the picture show: a lobby with the popcorn on, and a big room with a big screen. */
+export function buildCinemaRoom(): CinemaRoom {
+  const group = new THREE.Group();
+  const ctx = makeCtx(1991);
+  const C = ROOM.cinema;
+  const W = 24;
+  const D = 34;
+  const H = 8.4;
+  const Z = D / 2;
+  const CUT = 7;
+  const swirl = new THREE.MeshStandardMaterial({
+    roughness: 0.98,
+    map: tex(256, 256, (g, w, h) => {
+      g.fillStyle = "#2b0d1c";
+      g.fillRect(0, 0, w, h);
+      const cs = ["#b3202a", "#e0a33a", "#1f8a6a", "#5a3a9a"];
+      for (let i = 0; i < 26; i++) {
+        g.strokeStyle = cs[i % 4]!;
+        g.lineWidth = 3;
+        g.beginPath();
+        g.arc((i * 73) % w, (i * 131) % h, 8 + (i % 4) * 5, i, i + 3.6);
+        g.stroke();
+      }
+    }),
+  });
+  const plum = std(0x7a2c40, 0.95);
+  shell(ctx, C.x, C.z, W, D, H, swirl, plum, std(0x0d0a0e, 0.95), 4);
+  const f = new Frame(ctx, C.x, C.z, YAW.south);
+  const at = (x: number, z: number) => ({ x: C.x + x, z: C.z + z });
+  const lights: THREE.PointLight[] = [];
+  const velvet = std(0x8a1420, 0.95);
+  const dark = std(0x141016, 0.8);
+  const oak = std(0x5a3420, 0.6);
+  const gold = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.7, 1.05, 0.34), toneMapped: false });
+
+  // The wall between the lobby and the house, a doorway each side.
+  const partitions: Solid[] = [];
+  const cream = std(0xe6d6b4, 0.85);
+  for (const [x0, x1] of [[-12, -8.6], [-5.4, 5.4], [8.6, 12]] as const) {
+    f.box(x1 - x0, H, 0.4, (x0 + x1) / 2, H / 2, CUT, cream);
+    f.box(x1 - x0, 1.1, 0.46, (x0 + x1) / 2, 0.55, CUT, oak);
+    f.solid(x0, x1, CUT - 0.2, CUT + 0.2);
+    partitions.push({ minX: C.x + x0, maxX: C.x + x1, minZ: C.z + CUT - 0.2, maxZ: C.z + CUT + 0.2 });
+  }
+  for (const s of [-1, 1]) {
+    f.box(3.2, H - 3.2, 0.4, s * 7, 3.2 + (H - 3.2) / 2, CUT, cream);
+    f.box(3.5, 0.16, 0.5, s * 7, 3.2, CUT, oak);
+    f.wall(2.6, 0.6, s * 7, 3.75, CUT + 0.22, neon(ctx, s < 0 ? "HOUSE ONE" : "THIS WAY IN", "#ff5a5a", { w: 512, h: 118 }), ctx.flat);
+    // Drapes drawn back either side of the way in.
+    for (const e of [-1, 1]) f.box(0.34, 3.1, 0.3, s * 7 + e * 1.45, 1.55, CUT - 0.3, velvet);
+  }
+
+  // ---- The lobby.
+  const poster = (i: number) => new THREE.MeshBasicMaterial({ toneMapped: false, map: tex(300, 450, (g, w, h) => drawPoster(g, w, h, FILMS[i]!), { repeat: false }) });
+  const posters: Spot[] = [];
+  const caseAt = (fr: Frame, x: number, i: number) => {
+    fr.box(1.7, 2.5, 0.12, x, 2.2, 0.06, dark);
+    fr.wall(1.5, 2.25, x, 2.2, 0.13, poster(i), ctx.flat);
+    for (const y of [0.98, 3.42]) fr.box(1.7, 0.05, 0.06, x, y, 0.13, gold, ctx.flat);
+  };
+  const lf = new Frame(ctx, C.x, C.z + CUT + 0.2, YAW.south);
+  [-4, -2, 0, 2, 4].forEach((x, i) => caseAt(lf, x, i));
+  lf.wall(6.4, 0.9, 0, 4.4, 0.03, neon(ctx, "NOW SHOWING", "#ffd23a", { w: 768, h: 108, border: false }), ctx.flat);
+  const wf = new Frame(ctx, C.x - W / 2, C.z + 12, YAW.east);
+  [-2.2, 0, 2.2].forEach((x, i) => caseAt(wf, x, 5 + i));
+  posters.push(at(0, CUT + 1.6), at(-10.4, 12));
+  // Popcorn.
+  const cf = new Frame(ctx, C.x + W / 2, C.z + 12, YAW.west);
+  cf.box(6.4, 1.05, 0.8, 0, 0.52, 2, std(0x7a1420, 0.5));
+  cf.box(6.6, 0.07, 0.95, 0, 1.08, 2, MAT.black());
+  cf.box(6.5, 0.04, 0.04, 0, 0.98, 2.42, gold, ctx.flat);
+  for (let i = 0; i < 5; i++) cf.wall(1, 0.55, (i - 2) * 1.24, 0.5, 2.405, emissiveMat(ctx, [0xffd9a0, 0xffb0a0, 0xffe6a0][i % 3]!, 0.9, 1.1), ctx.flat);
+  const glass = new THREE.MeshBasicMaterial({ color: 0xffe0a0, transparent: true, opacity: 0.22, depthWrite: false });
+  cf.box(1, 0.16, 0.7, -2.2, 1.18, 1.95, std(0xc0202a, 0.4));
+  cf.box(1, 0.2, 0.7, -2.2, 2.12, 1.95, std(0xc0202a, 0.4));
+  cf.box(0.94, 0.82, 0.64, -2.2, 1.64, 1.95, glass, ctx.flat);
+  for (let i = 0; i < 70; i++) cf.add(new THREE.IcosahedronGeometry(0.05, 0), std(0xffe9a8, 0.8), -2.6 + ((i * 37) % 80) / 100, 1.3 + ((i * 53) % 34) / 100 * (1 - Math.abs(((i * 37) % 80) - 40) / 70), 1.7 + ((i * 29) % 50) / 100);
+  cf.wall(0.9, 0.18, -2.2, 2.12, 2.31, sign("POPCORN", "#fff6de", "#c0202a", { w: 256, h: 52 }), ctx.flat);
+  for (let i = 0; i < 4; i++) {
+    cf.add(new THREE.CylinderGeometry(0.1, 0.075, 0.26, 14), std(i % 2 ? 0xf4f0e6 : 0xd8262e, 0.6), -0.9 + i * 0.28, 1.25, 1.95);
+    cf.box(0.2, 0.42, 0.24, 0.9 + i * 0.3, 1.34, 1.9, std([0x1f8a48, 0xe07a1e, 0x3a2416, 0xd8262e][i]!, 0.4));
+  }
+  cf.box(5.8, 1.5, 0.08, 0, 3.4, 0.05, dark);
+  cf.wall(5.6, 1.36, 0, 3.4, 0.1, sign("POPCORN  ·  DRINKS  ·  CANDY", "#ffd23a", "#140a10", { sub: "A BIG ONE AND A COLD ONE  $6", w: 1024, h: 248 }), ctx.flat);
+  cf.solid(-3.3, 3.3, 1.55, 2.5);
+  // The doors to the street, a rope line, plants, a bench.
+  f.box(4.4, 3, 0.14, 0, 1.5, Z - 0.08, emissiveMat(ctx, 0xffc890, 0.5, 0.8));
+  for (const x of [-2.2, -1.1, 0, 1.1, 2.2]) f.box(0.1, 3, 0.2, x, 1.5, Z - 0.1, oak);
+  f.box(4.6, 0.16, 0.24, 0, 3.08, Z - 0.1, oak);
+  f.wall(1.6, 0.36, 0, 3.5, Z - 0.05, sign("EXIT", "#39ff14", "#0a0a0b", { w: 256, h: 64 }), ctx.flat, Math.PI);
+  for (const z of [9.4, 11.4, 13.4]) {
+    f.add(new THREE.CylinderGeometry(0.035, 0.035, 0.95, 10), MAT.gold(), 3.4, 0.48, z);
+    f.add(new THREE.CylinderGeometry(0.16, 0.18, 0.04, 18), MAT.gold(), 3.4, 0.02, z);
+    f.add(new THREE.SphereGeometry(0.06, 10, 8), MAT.gold(), 3.4, 0.98, z);
+    if (z < 13) f.add(new THREE.TorusGeometry(1.02, 0.03, 8, 20, Math.PI * 0.62), velvet, 3.4, 1.55, z + 1, ctx.solid, Math.PI / 2, 0, Math.PI * 1.19);
+  }
+  f.solid(3.3, 3.5, 9.3, 13.5);
+  for (const [x, z, k] of [[-11, 16, 0], [11, 16, 1]] as const) {
+    f.add(new THREE.CylinderGeometry(0.42, 0.32, 0.8, 14), MAT.black(), x, 0.4, z);
+    ctx.solid.add(plume(k, 1.6), leafMat("fern"), f.wx(x, z), 0.72, f.wz(x, z), k * 2, 0, 0, 1.25);
+    f.solid(x - 0.4, x + 0.4, z - 0.4, z + 0.4);
+  }
+  light(group, lights, C.x, 5.4, C.z + 12, 0xffdcb0, 150, 20);
+
+  // ---- The house: rows either side of the aisle, the screen across the far wall.
+  const bays = [-1, 1] as const;
+  const seats: Spot[] = [];
+  const frame = std(0x1a1518, 0.5);
+  for (let row = 0; row < 8; row++) {
+    const z = -6.4 + row * 1.4;
+    for (const s of bays)
+      for (let i = 0; i < 9; i++) {
+        const x = s * (1.7 + i * 0.76);
+        f.box(0.62, 0.72, 0.14, x, 0.66, z + 0.3, velvet);
+        f.box(0.6, 0.14, 0.5, x, 0.42, z, velvet);
+        f.box(0.08, 0.6, 0.5, x - 0.38, 0.32, z + 0.06, frame);
+        if (i === 8 || i === 0) f.box(0.08, 0.6, 0.5, x + 0.38, 0.32, z + 0.06, frame);
+        if ((i * 5 + row * 3 + (s > 0 ? 1 : 0)) % 7 === 0) seats.push(at(x, z));
+      }
+  }
+  for (const s of bays) f.solid(s < 0 ? -8.3 : 1.25, s < 0 ? -1.25 : 8.3, -6.9, 3.9);
+  // Little lights along the aisle, sconces and pilasters down the walls.
+  for (let z = -6.4; z < 4; z += 1.4) for (const s of bays) f.box(0.05, 0.05, 0.16, s * 1.2, 0.06, z, gold, ctx.flat);
+  for (const s of bays)
+    for (const z of [-11, -6.5, -2, 2.5]) {
+      f.box(0.3, H, 0.7, s * (W / 2 - 0.15), H / 2, z, velvet);
+      f.add(new THREE.ConeGeometry(0.26, 0.4, 14, 1, true), emissiveMat(ctx, 0xffb878, 1.1, 1.3), s * (W / 2 - 0.45), 3.4, z, ctx.solid, 0, Math.PI);
+    }
+  // The stage, the screen and the curtain drawn back off it.
+  f.box(W, 0.7, 2.2, 0, 0.35, -Z + 1.1, oak);
+  f.solid(-W / 2, W / 2, -Z, -Z + 2.3);
+  f.box(17.4, 7, 0.1, 0, 4.4, -Z + 0.2, dark);
+  const canvas = document.createElement("canvas");
+  canvas.width = 1024;
+  canvas.height = 420;
+  const g = canvas.getContext("2d")!;
+  const film = new THREE.CanvasTexture(canvas);
+  film.colorSpace = THREE.SRGBColorSpace;
+  f.wall(16.6, 6.5, 0, 4.4, -Z + 0.27, new THREE.MeshBasicMaterial({ map: film, toneMapped: false }), ctx.flat);
+  const folds = new THREE.CylinderGeometry(0.24, 0.27, H - 0.7, 10);
+  for (const s of bays) for (let i = 0; i < 8; i++) f.add(folds, velvet, s * (8.6 + i * 0.44), H / 2 + 0.3, -Z + 0.7 + (i % 2) * 0.12);
+  f.box(W, 1, 0.5, 0, H - 0.5, -Z + 0.75, velvet);
+  f.box(W, 0.06, 0.06, 0, H - 1.02, -Z + 1.02, gold, ctx.flat);
+  light(group, lights, C.x, 4.6, C.z - Z + 4, 0xcfdcff, 70, 24);
+  light(group, lights, C.x, 6, C.z - 1, 0xff9a70, 16, 14);
+
+  let shown = -1;
+  const draw = (i: number) => {
+    const fm = FILMS[i % FILMS.length]!;
+    g.fillStyle = "#0b0a10";
+    g.fillRect(0, 0, 1024, 420);
+    const back = g.createLinearGradient(0, 0, 1024, 420);
+    back.addColorStop(0, `hsl(${fm.hue[0]},50%,16%)`);
+    back.addColorStop(1, `hsl(${fm.hue[1]},60%,30%)`);
+    g.fillStyle = back;
+    g.fillRect(0, 0, 1024, 420);
+    g.save();
+    g.translate(70, 24);
+    drawPoster(g, 248, 372, fm);
+    g.restore();
+    g.textAlign = "left";
+    g.textBaseline = "alphabetic";
+    g.fillStyle = "#ffd23a";
+    g.font = `800 30px ui-sans-serif, system-ui, sans-serif`;
+    g.fillText("NOW SHOWING", 380, 110);
+    g.fillStyle = "#fff6de";
+    g.font = `900 78px Impact, "Arial Narrow Bold", "Arial Black", sans-serif`;
+    g.fillText(fm.title.toUpperCase(), 380, 206, 590);
+    g.font = `700 30px ui-sans-serif, system-ui, sans-serif`;
+    g.fillText(`${fm.who} · ${fm.year}`, 380, 262, 590);
+    g.fillStyle = "rgba(255,246,222,0.75)";
+    g.font = `600 26px ui-sans-serif, system-ui, sans-serif`;
+    g.fillText("Take a seat and pick the picture", 380, 330, 590);
+    film.needsUpdate = true;
+  };
+  draw(0);
+  finish(ctx, group);
+  return {
+    id: "cinema",
+    group,
+    bounds: { minX: C.x - W / 2, maxX: C.x + W / 2, minZ: C.z - Z, maxZ: C.z + Z },
+    solids: ctx.solids,
+    partitions,
+    floorY: 0,
+    spawn: { ...at(0, Z - 3), heading: Math.PI },
+    exit: at(0, Z - 1),
+    lights,
+    ambient: { sky: 0xffdcc0, ground: 0x4a2430, power: 1.15 },
+    boom: 5,
+    seat: at(0, 1.4),
+    snacks: { ...at(8.6, 12), keepX: C.x + 10.8, keepZ: C.z + 12.4 },
+    posters,
+    seats,
+    screen: at(0, -Z),
+    lobby: [
+      { ...at(-2, CUT + 1.7), fx: C.x - 2, fz: C.z + CUT },
+      { ...at(2.2, CUT + 1.6), fx: C.x + 2.2, fz: C.z + CUT },
+      { ...at(-10.2, 9.8), fx: C.x - 12, fz: C.z + 9.8 },
+      { ...at(-10.2, 14.2), fx: C.x - 12, fz: C.z + 14.2 },
+      { ...at(8.7, 13.6), fx: C.x + 11, fz: C.z + 13.6 },
+      { ...at(8.7, 10), fx: C.x + 11, fz: C.z + 10 },
+      { ...at(10, -3), fx: C.x, fz: C.z - Z },
+      { ...at(-10, 0), fx: C.x, fz: C.z - Z },
+    ],
+    pulse(time) {
+      const i = Math.floor(time / 7) % FILMS.length;
+      if (i !== shown) {
+        shown = i;
+        draw(i);
+      }
+      lights[1]!.intensity = 62 + Math.sin(time * 3.1) * 5 + Math.sin(time * 7.7) * 4;
+    },
+  };
+}

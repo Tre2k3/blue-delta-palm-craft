@@ -299,9 +299,20 @@ export class PopShot implements Activity {
   private call = "";
   private callLeft = 0;
   private netKick = 0;
+  private balls: THREE.Mesh[] = [];
+  /** Which cage he is at: the Fun House's, or the one with the company's name on it at the HQ. */
+  private at: "fun" | "hq" = "fun";
+  private idle = {} as Record<"fun" | "hq", THREE.Group>;
+  private bayAt(at: "fun" | "hq") {
+    const r = this.g.rooms;
+    return at === "hq" ? { group: r.hq.group, popshot: r.hq.wings.popshot } : { group: r.fun.group, popshot: r.fun.popshot };
+  }
+  private get bay() {
+    return this.bayAt(this.at);
+  }
 
   constructor(private g: Game) {
-    const p = g.rooms.fun.popshot;
+    const p = this.bay.popshot;
     const orange = new THREE.MeshStandardMaterial({ color: 0xff5a1e, emissive: 0xff3a00, emissiveIntensity: 0.4, roughness: 0.4, metalness: 0.4 });
     this.rim = new THREE.Mesh(new THREE.TorusGeometry(RIM, TUBE, 8, 24), orange);
     this.rim.rotation.x = Math.PI / 2;
@@ -313,16 +324,29 @@ export class PopShot implements Activity {
     for (let i = 0; i < 5; i++) {
       const mesh = new THREE.Mesh(geo, skin);
       mesh.visible = false;
-      g.rooms.fun.group.add(mesh);
+      this.balls.push(mesh);
       this.shots.push({ mesh, live: false, age: 0, power: 0, scored: false, judged: false, rim: false, v: new THREE.Vector3() });
     }
     this.hand = new THREE.Mesh(geo, skin);
     this.hand.visible = false;
-    g.rooms.fun.group.add(this.rim, this.net, this.hand);
+    // A rim and net left on each cage for when nobody of ours is at it.
+    for (const at of ["fun", "hq"] as const) {
+      const idle = (this.idle[at] = new THREE.Group());
+      const h = this.bayAt(at).popshot.hoop;
+      idle.add(this.rim.clone(), this.net.clone());
+      idle.position.set(h.x - p.hoop.x, h.y - p.hoop.y, h.z - p.hoop.z);
+      this.bayAt(at).group.add(idle);
+    }
   }
 
-  start() {
+  start(at = this.at) {
     const g = this.g;
+    this.at = at;
+    const p = this.bay.popshot;
+    this.bay.group.add(this.rim, this.net, this.hand, ...this.balls);
+    this.idle[at].visible = false;
+    this.rim.position.set(p.hoop.x, p.hoop.y, p.hoop.z);
+    this.net.position.set(p.hoop.x, p.hoop.y - 0.18, p.hoop.z);
     this.left = 35;
     this.score = this.taken = this.made = this.streak = 0;
     this.charge = 0;
@@ -348,7 +372,7 @@ export class PopShot implements Activity {
 
   private throwBall() {
     const g = this.g;
-    const p = g.rooms.fun.popshot;
+    const p = this.bay.popshot;
     const s = this.shots.find((k) => !k.live) ?? this.shots.reduce((x, y) => (x.age > y.age ? x : y));
     const x0 = p.x + this.aim * 0.5;
     const y0 = 1.3;
@@ -391,7 +415,7 @@ export class PopShot implements Activity {
 
   private fly(s: Shot, dt: number) {
     const g = this.g;
-    const p = g.rooms.fun.popshot;
+    const p = this.bay.popshot;
     const pos = s.mesh.position;
     const steps = Math.max(1, Math.ceil(dt / (1 / 200)));
     const h = dt / steps;
@@ -458,7 +482,7 @@ export class PopShot implements Activity {
 
   update(dt: number) {
     const g = this.g;
-    const p = g.rooms.fun.popshot;
+    const p = this.bay.popshot;
     const input = g.input;
     if (this.callLeft > 0) {
       this.callLeft -= dt;
@@ -540,7 +564,7 @@ export class PopShot implements Activity {
 
   private frame(dt: number, snap: boolean) {
     const g = this.g;
-    const p = g.rooms.fun.popshot;
+    const p = this.bay.popshot;
     _v.set(p.x + 0.3, 1.74, p.z + 0.8);
     if (snap) g.camera.position.copy(_v);
     else g.camera.position.lerp(_v, damp(6, dt));
@@ -554,8 +578,10 @@ export class PopShot implements Activity {
 
   quit() {
     const g = this.g;
-    const p = g.rooms.fun.popshot;
+    const p = this.bay.popshot;
     this.hand.visible = false;
+    this.bay.group.remove(this.rim, this.net, this.hand, ...this.balls);
+    this.idle[this.at].visible = true;
     for (const s of this.shots) {
       s.live = false;
       s.mesh.visible = false;

@@ -198,6 +198,7 @@ export const ROOM = {
   tower: { x: 1600, z: 1000 },
   pyramid: { x: 1800, z: 1000 },
   palace: { x: 2000, z: 1000 },
+  cinema: { x: 2200, z: 1000 },
 };
 
 /** Street circuit. Clockwise from the grid on Riverside Drive. */
@@ -498,7 +499,7 @@ export const SITES: Record<SiteId, Site> = {
     id: "lamar",
     name: "The Lamar Theatre",
     kicker: "STILL STANDING",
-    text: "The Lamar Theatre was a neighbourhood movie house on Lamar Avenue. The screen is long dark, but the marquee still hangs over the corner, and the boards under it are covered in murals.",
+    text: "The Lamar Theatre was a neighbourhood movie house on Lamar Avenue. The real screen went dark long ago. In this Memphis the show is back on: go in under the marquee and pick a movie.",
     col: 6,
     row: 7,
     face: "north",

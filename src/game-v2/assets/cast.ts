@@ -1,4 +1,5 @@
 import { SHEET, type CardArt, type View } from "../actors/card";
+import type { Shopper } from "../actors/crowd";
 import { characters } from "./characters";
 
 const V = "?v=9";
@@ -326,6 +327,36 @@ const diner = (id: string, height: number, side: -1 | 1): { art: CardArt; height
     height,
   };
 };
+/**
+ * People shopping at the HQ: scripts/art/shoppers.py puts the bag, the folded stack and the tee on
+ * its hanger in their hands. Anything with lettering on it is drawn for each side, never mirrored.
+ */
+const shopper = (id: string, height: number): Shopper => {
+  const f = (n: string) => `/game-v2/characters/lunch/${id}-${n}.webp`;
+  const s = (n: string) => `/game-v2/characters/shoppers/${id}-${n}.webp`;
+  const four = (r: [string, string], l: [string, string]) => ({ right: [r[0], r[1], r[0], r[1]], left: [l[0], l[1], l[0], l[1]] });
+  const look = { look: { front: s("tee"), right: s("tee"), left: s("tee-l"), back: f("back") } };
+  const w = [f("walk"), f("walk2")] as [string, string];
+  const flip = (p: string) => `flip:${p}`;
+  const piles = [s("stack-takeout"), s("stack-takeout2")] as [string, string];
+  return {
+    height,
+    arts: {
+      plain: { front: f("front"), back: f("back"), right: w[1], left: flip(w[1]), cycle: four(w, [flip(w[0]), flip(w[1])]), poses: look },
+      stack: { front: s("stack-hold"), back: f("back"), right: piles[1], left: flip(piles[1]), cycle: four(piles, [flip(piles[0]), flip(piles[1])]), poses: look },
+      bag: { front: s("bag-front"), back: s("bag-back"), right: s("bag-walk2"), left: s("bag-walk2-l"), cycle: four([s("bag-walk"), s("bag-walk2")], [s("bag-walk-l"), s("bag-walk2-l")]) },
+    },
+  };
+};
+export const SHOPPERS = [shopper("reese", 1.88), shopper("jada", 1.79), shopper("duke", 1.93), shopper("kim", 1.8)] as const;
+
+/** Neighbours on their way round with a bag over the wrist already. */
+const bagged = (name: string, height: number): { art: CardArt; height: number } => {
+  const f = (n: string) => `/game-v2/characters/shoppers/${name}${n}.webp`;
+  return { art: { front: f(""), back: f("-back"), walk: { front: [f("-walk"), f("-walk-b")], back: [f("-walk-back"), f("-walk-back-b")] } }, height };
+};
+export const BAGGED = [bagged("female-02", 1.68), bagged("male-10", 1.8), bagged("female-12", 1.65), bagged("male-02", 1.7)] as const;
+
 export const DINERS = [diner("reese", 1.88, -1), diner("jada", 1.79, 1), diner("duke", 1.93, -1), diner("kim", 1.8, 1)] as const;
 
 /** Two of Tinyy's fans, who turn up outside her show. `sides`: the drawings from the side match the ones from in front. */

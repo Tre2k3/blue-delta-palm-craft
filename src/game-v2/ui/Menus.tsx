@@ -345,6 +345,11 @@ export function Pause({ game, hud }: { game: Game; hud: HudState }) {
           Photo mode
         </button>
       )}
+      {hud.radio && (
+        <button className="sr-btn sr-btn-ghost mb-3 w-full py-2.5" onClick={() => game.open("radio")}>
+          Car radio
+        </button>
+      )}
       {(hud.mode === "walk" || hud.mode === "drive") && hud.place === "street" && (
         <button
           className="sr-btn sr-btn-ghost mb-3 w-full py-2.5"
@@ -1133,7 +1138,7 @@ export function Wardrobe({ game, hud }: { game: Game; hud: HudState }) {
   return (
     <Sheet
       title="Benji's fits"
-      sub="What you wear changes how the day plays."
+      sub={hud.place === "hq" ? "Try on anything here and look in the glass. What you own you can wear out." : "What you wear changes how the day plays."}
       onClose={() => game.close()}
       wide
     >
@@ -1141,18 +1146,19 @@ export function Wardrobe({ game, hud }: { game: Game; hud: HudState }) {
         {ids.map((id) => {
           const o = OUTFITS[id];
           const has = hud.outfits.includes(id);
-          const on = hud.wearing === id;
+          const on = (hud.trying ?? hud.wearing) === id;
+          const canTry = hud.place === "hq";
           return (
             <div
               key={id}
-              className={`flex flex-col rounded-xl border p-3 ${on ? "border-[#39ff14] bg-[#39ff14]/10" : "border-white/10 bg-white/5"} ${has ? "" : "opacity-55"}`}
+              className={`flex flex-col rounded-xl border p-3 ${on ? "border-[#39ff14] bg-[#39ff14]/10" : "border-white/10 bg-white/5"} ${has || canTry ? "" : "opacity-55"}`}
             >
               <div className="flex h-44 items-end justify-center rounded-lg bg-gradient-to-b from-[#1a1c20] to-[#0c0d0f]">
                 <img
                   src={o.art.front}
                   alt={o.name}
                   className="h-40 object-contain"
-                  style={has ? undefined : { filter: "brightness(0.25)" }}
+                  style={has || canTry ? undefined : { filter: "brightness(0.25)" }}
                   draggable={false}
                 />
               </div>
@@ -1165,6 +1171,10 @@ export function Wardrobe({ game, hud }: { game: Game; hud: HudState }) {
                   onClick={() => game.wear(id)}
                 >
                   {on ? "Wearing" : "Wear"}
+                </button>
+              ) : canTry ? (
+                <button className="sr-btn sr-btn-ghost mt-2" disabled={on} onClick={() => { game.tryOn(id); game.close(); }}>
+                  {on ? "Trying it on" : "Try it on"}
                 </button>
               ) : (
                 <div className="mt-2 rounded-lg border border-white/10 py-2 text-center text-[11px] font-black uppercase tracking-wide text-white/60">
@@ -1507,7 +1517,7 @@ export function VideoScreen({ game }: { game: Game }) {
       />
       <div className="mt-3 flex justify-center">
         <button data-primary className="sr-btn sr-btn-green px-8 py-3" onClick={() => game.close()}>
-          Back to the trucks
+          Back to it
         </button>
       </div>
     </Sheet>

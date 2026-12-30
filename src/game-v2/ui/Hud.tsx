@@ -9,6 +9,9 @@ import { formatClock } from "../core/util";
 import type { Game } from "../game";
 import { Arcade } from "./Arcade";
 import { Album, CourtMenu, CrewScreen, FoodMenu, Garage, MapScreen, Pause, Prizes, ResultsCard, Shop, Title, VideoScreen, Wardrobe } from "./Menus";
+import { LabScreen } from "./Lab";
+import { PictureScreen } from "./Picture";
+import { RadioScreen } from "./Radio";
 import { AccountScreen } from "./Account";
 import { PartnersScreen } from "./Partners";
 import { FirstPersonView, Loadout } from "./LaserView";
@@ -467,6 +470,16 @@ export function Hud({ game, hud }: { game: Game; hud: HudState }) {
             </div>
           )}
 
+          {hud.radio?.id && (
+            <div data-tuned className={`absolute z-20 ${touch ? "right-3 top-[172px]" : "bottom-[104px] right-52"}`}>
+              <div className="flex items-center gap-2 rounded-full border border-white/20 bg-black/75 px-3 py-1.5 text-xs font-extrabold text-white">
+                <span className={`h-2 w-2 rounded-full ${hud.radio.status === "live" ? "bg-[#39ff14]" : hud.radio.status === "lost" ? "bg-[#ff3b3b]" : "animate-pulse bg-[#ffd23a]"}`} />
+                {hud.radio.name} {hud.radio.freq}
+                {hud.radio.status !== "live" && <span className="text-white/60">{hud.radio.status === "lost" ? "not answering" : "tuning in"}</span>}
+              </div>
+            </div>
+          )}
+
           {/* Speed. */}
           {(hud.driving || hud.race) && (
             <div className={`absolute z-20 text-right ${touch ? "left-[36%] top-[84px] -translate-x-1/2" : hud.driving ? "bottom-4 right-52" : "bottom-24 right-5"}`}>
@@ -509,6 +522,7 @@ export function Hud({ game, hud }: { game: Game; hud: HudState }) {
               {touch && !activity && (hud.driving || hud.place === "street") && (
                 <IconBtn label={hud.driving ? (hud.auto ? "Drive" : "Auto") : hud.riding ? "Swap" : "Ride"} onClick={() => game.rideKey()} />
               )}
+              {touch && hud.radio && <IconBtn label="Radio" onClick={() => game.open("radio")} />}
               {touch && !activity && <IconBtn label="Map" onClick={() => game.open("map")} />}
               {touch && (!activity || hud.race) && <IconBtn label="View" onClick={() => game.nextView()} />}
               {touch && <IconBtn label="Pause" onClick={() => game.open("pause")} />}
@@ -538,6 +552,9 @@ export function Hud({ game, hud }: { game: Game; hud: HudState }) {
       {hud.overlay === "online" && <CrewScreen game={game} hud={hud} />}
       {hud.overlay === "account" && <AccountScreen game={game} hud={hud} />}
       {hud.overlay === "partners" && <PartnersScreen game={game} hud={hud} />}
+      {hud.overlay === "lab" && <LabScreen game={game} hud={hud} />}
+      {hud.overlay === "cinema" && <PictureScreen game={game} />}
+      {hud.overlay === "radio" && <RadioScreen game={game} hud={hud} />}
       {hud.overlay === "loadout" && <Loadout game={game} hud={hud} touch={touch} />}
       {hud.invite && !title && (
         <div className="pointer-events-none absolute inset-x-0 top-3 z-[45] flex justify-center px-3">

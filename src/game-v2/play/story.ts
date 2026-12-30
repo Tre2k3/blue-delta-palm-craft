@@ -53,7 +53,7 @@ export const CHAPTERS: Chapter[] = [
       { id: "race", title: "The strip", detail: "Meet Nitro on Riverside Drive and beat him over three laps.", poi: "race", done: "raced", pay: 150, respect: 12 },
       { id: "fun", title: "The Fun House", detail: "Win 40 tickets at the Fun House on Lamar.", poi: "fun", done: "fun_tickets", pay: 50, respect: 5 },
       { id: "buy", title: "Wear the brand", detail: "Buy a piece at HQ.", poi: "hq", done: "bought", pay: 0, respect: 6 },
-      { id: "fit", title: "Step out in it", detail: "Put the new piece on in the fitting room.", poi: "hq", done: "wore", pay: 100, respect: 15 },
+      { id: "fit", title: "Step out in it", detail: "Put the new piece on in the dress-up room.", poi: "hq", done: "wore", pay: 100, respect: 15 },
     ],
   },
   {
