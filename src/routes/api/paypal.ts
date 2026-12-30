@@ -1,16 +1,16 @@
 import { createFileRoute } from "@tanstack/react-router";
 
 /**
- * The SackReligious checkout's server half. GET says whether prices are locked on the server;
+ * The SackReligious checkout's server half. GET says whether prices are locked on the server and which PayPal app is in use;
  * POST makes an order, sets the tax for an address, or captures, by `op`.
  */
 export const Route = createFileRoute("/api/paypal")({
   server: {
     handlers: {
       GET: async () => {
-        const { paypalLocked } = await import("@/game-v2/net/paypal.server");
+        const { paypalLocked, clientId } = await import("@/game-v2/net/paypal.server");
         return Response.json(
-          { locked: paypalLocked() },
+          { locked: paypalLocked(), clientId: clientId() },
           { headers: { "cache-control": "no-store" } },
         );
       },
@@ -39,7 +39,13 @@ export const Route = createFileRoute("/api/paypal")({
         } catch (e) {
           console.error("[paypal]", e instanceof Error ? e.message : e);
           return Response.json(
-            { ok: false, reason: "PayPal didn't answer. Nothing was charged." },
+            {
+              ok: false,
+              reason:
+                body.op === "capture"
+                  ? "PayPal didn't confirm the payment. Check your PayPal activity before you try again."
+                  : "PayPal didn't answer. Nothing was charged.",
+            },
             { status: 502 },
           );
         }

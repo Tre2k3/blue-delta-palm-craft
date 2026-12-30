@@ -885,6 +885,7 @@ export function Shop({ game, hud }: { game: Game; hud: HudState }) {
   const p = productById(sel) ?? CATALOG[1]!;
   const [size, setSize] = useState(p.sizes.includes("M") ? "M" : p.sizes[0]!);
   const [note, setNote] = useState("");
+  const detail = useRef<HTMLDivElement>(null);
   useEffect(() => {
     setSize(p.sizes.includes("M") ? "M" : p.sizes[0]!);
     setNote("");
@@ -906,7 +907,12 @@ export function Shop({ game, hud }: { game: Game; hud: HudState }) {
             return (
               <button
                 key={c.id}
-                onClick={() => setSel(c.id)}
+                onClick={() => {
+                  setSel(c.id);
+                  // On a phone the piece's own panel is under the whole list: bring it up.
+                  if (!window.matchMedia("(min-width: 1024px)").matches)
+                    detail.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+                }}
                 className={`group relative overflow-hidden rounded-xl border text-left transition ${c.id === p.id ? "border-[#39ff14] bg-[#39ff14]/10" : "border-white/10 bg-white/5 hover:border-white/30"}`}
               >
                 <div className="aspect-square w-full bg-[#101214]">
@@ -919,7 +925,7 @@ export function Shop({ game, hud }: { game: Game; hud: HudState }) {
                   />
                 </div>
                 <div className="p-2">
-                  <div className="truncate text-xs font-extrabold text-white">{c.name}</div>
+                  <div className="line-clamp-2 min-h-[2lh] text-xs font-extrabold text-white">{c.name}</div>
                   <div className="mt-0.5 flex items-center justify-between text-[11px] font-bold">
                     <span className={has ? "text-[#39ff14]" : "text-[#f4d77a]"}>
                       {has ? "OWNED" : c.cost === 0 ? "FREE" : `$${c.cost}`}
@@ -931,8 +937,8 @@ export function Shop({ game, hud }: { game: Game; hud: HudState }) {
             );
           })}
         </div>
-        <div className="rounded-xl border border-white/10 bg-black/40 p-4">
-          <div className="aspect-square w-full overflow-hidden rounded-lg bg-[#101214]">
+        <div ref={detail} className="scroll-mt-2 rounded-xl border border-white/10 bg-black/40 p-4">
+          <div className="mx-auto aspect-square w-full max-w-sm overflow-hidden rounded-lg bg-[#101214]">
             <img
               src={p.image}
               alt={p.name}

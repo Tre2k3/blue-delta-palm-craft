@@ -9,7 +9,8 @@ import { PAYPAL_CLIENT_ID } from "../play/paypal";
  */
 
 const secret = () => process.env.PAYPAL_CLIENT_SECRET?.trim() || "";
-const clientId = () => process.env.PAYPAL_CLIENT_ID?.trim() || PAYPAL_CLIENT_ID;
+/** The public half of the PayPal app; the page asks for it so both sides use the same one. */
+export const clientId = () => process.env.PAYPAL_CLIENT_ID?.trim() || PAYPAL_CLIENT_ID;
 const base = () =>
   process.env.PAYPAL_ENV === "sandbox"
     ? "https://api-m.sandbox.paypal.com"

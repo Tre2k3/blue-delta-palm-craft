@@ -165,7 +165,7 @@ export function buildHqRoom(): HqRoom {
   // Product stands: a lit frame on the wall with the piece in it.
   const stands: HqRoom["stands"] = [];
   const black = std(0x0a0a0b, 0.5);
-  const stand = (lx: number, lz: number, yaw: number, productId: string, w = 2.1, h = 2.7) => {
+  const stand = (lx: number, lz: number, yaw: number, productId: string, w = 2.4, h = 2.4) => {
     const product = CATALOG.find((x) => x.id === productId);
     if (!product) return;
     const sf = new Frame(ctx, C.x + lx, C.z + lz, yaw);

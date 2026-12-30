@@ -44,14 +44,14 @@ type PaypalSdk = {
 
 let sdk: Promise<PaypalSdk> | null = null;
 
-/** Load PayPal's script once. */
-export function loadPaypal(): Promise<PaypalSdk> {
+/** Load PayPal's script once, for the account the server names. */
+function loadPaypal(clientId: string): Promise<PaypalSdk> {
   if (sdk) return sdk;
   sdk = new Promise<PaypalSdk>((resolve, reject) => {
     const w = window as unknown as { paypal?: PaypalSdk };
     if (w.paypal) return resolve(w.paypal);
     const s = document.createElement("script");
-    s.src = `https://www.paypal.com/sdk/js?client-id=${encodeURIComponent(PAYPAL_CLIENT_ID)}&currency=USD&intent=capture&components=buttons`;
+    s.src = `https://www.paypal.com/sdk/js?client-id=${encodeURIComponent(clientId)}&currency=USD&intent=capture&components=buttons`;
     s.async = true;
     s.onload = () => (w.paypal ? resolve(w.paypal) : reject(new Error("PayPal did not load")));
     s.onerror = () => reject(new Error("PayPal did not load"));
@@ -63,15 +63,23 @@ export function loadPaypal(): Promise<PaypalSdk> {
   return sdk;
 }
 
-/** Whether the server makes and checks the orders (its PayPal secret is set). Asked once. */
-let locked: Promise<boolean> | null = null;
-export function serverLocked() {
-  locked ??= fetch("/api/paypal", { cache: "no-store" })
-    .then((r) => (r.ok ? (r.json() as Promise<{ locked?: boolean }>) : { locked: false }))
-    .then((j) => !!j.locked)
-    .catch(() => false);
-  return locked;
+type Setup = { locked: boolean; clientId: string };
+
+/**
+ * How checkout is set up: whether the server makes and checks the orders (its PayPal secret is
+ * set), and which PayPal app is in use, so page and server can never be on different ones.
+ */
+let setup: Promise<Setup> | null = null;
+function paypalSetup() {
+  setup ??= fetch("/api/paypal", { cache: "no-store" })
+    .then((r) => (r.ok ? (r.json() as Promise<Partial<Setup>>) : ({} as Partial<Setup>)))
+    .catch((): Partial<Setup> => ({}))
+    .then((j) => ({ locked: !!j.locked, clientId: j.clientId || PAYPAL_CLIENT_ID }));
+  return setup;
 }
+
+const UNSURE =
+  "PayPal didn't confirm the payment. Check your PayPal activity before you try again.";
 
 async function server<T>(
   body: Record<string, unknown>,
@@ -100,10 +108,14 @@ export async function paypalButtons(
     failed(reason?: string): void;
   },
 ) {
-  const [paypal, onServer] = await Promise.all([loadPaypal(), serverLocked()]);
+  const { locked: onServer, clientId } = await paypalSetup();
+  const paypal = await loadPaypal(clientId);
+  // Once the buyer has approved, a failure may come after the money moved.
+  let approved = false;
   const buttons = paypal.Buttons({
     style: { layout: "vertical", color: "gold", shape: "rect", label: "paypal", height: 40 },
     createOrder: async (_d, actions) => {
+      approved = false;
       if (onServer) {
         const r = await server<{ id: string }>({ op: "create", id: p.id, size });
         if (!r.ok) throw new Error(r.reason ?? "Could not start the order");
@@ -127,20 +139,22 @@ export async function paypalButtons(
       if (patch) await patch(amountPatch(quote(p, a.state, a.countryCode)));
     },
     onApprove: async (data, actions) => {
+      approved = true;
       if (onServer) {
         const r = await server<{ id: string; name: string }>({
           op: "capture",
           orderID: data.orderID,
         });
         if (r.ok) on.paid(r.id, r.name);
-        else on.failed(r.reason);
+        else on.failed(r.reason ?? UNSURE);
         return;
       }
       const order = await actions.order.capture();
-      on.paid(order.id, order.payer?.name?.given_name ?? "");
+      if (order.status === "COMPLETED") on.paid(order.id, order.payer?.name?.given_name ?? "");
+      else on.failed(UNSURE);
     },
     onCancel: () => on.cancelled(),
-    onError: () => on.failed(),
+    onError: () => on.failed(approved ? UNSURE : undefined),
   });
   el.replaceChildren();
   await buttons.render(el);
