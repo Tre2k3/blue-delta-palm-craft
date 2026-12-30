@@ -6482,6 +6482,12 @@ try {
   check(shop.glass && shop.tried === "tour_red" && shop.after === null && shop.wearing === "starter", "a fit can be tried on in the glass and goes back at the door", shop);
   check(shop.made === 1 && shop.pop === 1, "the lab keeps a piece, and the company hoop counts a basket", shop);
 
+  // The bill is the test's own from the first time it is opened: the real one, coming in late, would put it out.
+  let reel = null;
+  await page.route("**/api/cinema", (r) => r.fulfill({ json: { ok: true, showing: [], gone: [], reels: { hi_de_ho: ["/smoke-reel-dead.webm", "/smoke-reel.webm"], killer_diller: ["/smoke-reel-dead.webm"] } } }));
+  await page.route("https://archive.org/**", (r) => r.fulfill({ body: "player", contentType: "text/html" }));
+  await page.route("**/smoke-reel*", (r) => (r.request().url().includes("dead") ? r.fulfill({ status: 200, contentType: "video/webm", body: "no" }) : r.fulfill({ body: reel, contentType: "video/webm" })));
+
   const movies = await page.evaluate(() => {
     const g = window.__GAME__;
     const run = (s) => {
@@ -6508,7 +6514,7 @@ try {
   await page.waitForSelector("[data-films] button");
   check((await page.locator("[data-films] button").count()) >= 6 && (await page.locator("[data-channel]").count()) === 2, "the bill has its films, with Tubi and Pluto a tab away");
   // A film on the theater's own screen: a little reel is filmed here, and a second film has none that will run.
-  const reel = Buffer.from(
+  reel = Buffer.from(
     await page.evaluate(async () => {
       const c = document.createElement("canvas");
       c.width = 160;
@@ -6529,9 +6535,6 @@ try {
       return Array.from(new Uint8Array(await new Blob(got).arrayBuffer()));
     }),
   );
-  await page.route("**/api/cinema", (r) => r.fulfill({ json: { ok: true, showing: [], gone: [], reels: { hi_de_ho: ["/smoke-reel-dead.webm", "/smoke-reel.webm"], killer_diller: ["/smoke-reel-dead.webm"] } } }));
-  await page.route("https://archive.org/**", (r) => r.fulfill({ body: "player", contentType: "text/html" }));
-  await page.route("**/smoke-reel*", (r) => (r.request().url().includes("dead") ? r.fulfill({ status: 200, contentType: "video/webm", body: "no" }) : r.fulfill({ body: reel, contentType: "video/webm" })));
   await page.evaluate(() => {
     const g = window.__GAME__;
     g.enter("cinema");
@@ -6541,7 +6544,12 @@ try {
   });
   await page.click('[data-film-pick="hi_de_ho"]');
   const ran = await page.waitForFunction(() => (window.__GAME__.tick(1 / 30, false), window.__GAME__.show.showing), undefined, { timeout: 15000 }).then(() => true, () => false);
-  await page.waitForSelector("[data-film-bar]");
+  const bar = await page.waitForSelector("[data-film-bar]", { timeout: 15000 }).then(() => true, () => false);
+  const state = await page.evaluate(() => {
+    const g = window.__GAME__;
+    return { film: g.show.film?.id, failed: g.show.failed?.id, overlay: g.overlay, dollars: g.save.dollars, reels: g.show.bill?.reels };
+  });
+  check(ran && bar, "picking a movie starts it, with its controls under it", { ran, bar, reel: reel.length, ...state });
   const big = await page.evaluate(() => {
     const g = window.__GAME__;
     const run = (n) => {
