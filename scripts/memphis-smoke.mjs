@@ -7011,15 +7011,18 @@ try {
     const g = window.__GAME__;
     return { width: g.stage.renderer.domElement.width, eye: g.stage.eye, xr: g.input.xr, time: g.time };
   });
-  await xrPage.waitForTimeout(300);
+  // The page draws again by itself. A slow machine can take a second over the first full picture.
+  const off = Date.now();
+  await xrPage.waitForFunction((t) => window.__GAME__.time > t, back.time, { timeout: 30000, polling: 50 }).catch(() => {});
   const later = await xrPage.evaluate(() => window.__GAME__.time);
+  const resumed = Date.now() - off;
   check(
     vr.eyes && Math.abs(vr.looked - 0.8) < 0.05 && vr.walked > 1 && Math.abs(vr.turned - Math.PI / 6) < 0.05,
     "VR: he sees through his own eyes, his head looks, the left stick walks and the right one turns",
     vr,
   );
   check(vr.basket === 1 && vr.shut === null && vr.coaster.high > 15 && vr.coaster.off < 0.05, "VR: pointing at the board shops at Ike's, and on the coaster his head goes up the hill with the car", vr);
-  check(back.width === flatSize && back.eye === null && back.xr === null && later > back.time, "VR: taking the headset off gives the flat game back", { ...back, flatSize, later });
+  check(back.width === flatSize && back.eye === null && back.xr === null && later > back.time, "VR: taking the headset off gives the flat game back", { ...back, flatSize, later, resumed });
   await xrPage.evaluate(() => void window.__GAME__.headset.start("ar"));
   await xrPage.waitForFunction(() => window.__GAME__.headset.on === "ar", undefined, { timeout: 30000 });
   const ar = await xrPage.evaluate(async () => {
