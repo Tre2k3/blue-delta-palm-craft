@@ -428,6 +428,10 @@ export class Citizens {
       c.mode = "go";
       return;
     }
+    // Nowhere at all: they stand a moment, and whatever they were off to is off.
+    this.vacate(c);
+    c.goal = null;
+    c.route = [];
     c.mode = "stay";
     c.left = 6;
   }
