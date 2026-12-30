@@ -1,6 +1,9 @@
 """Draws every walking and riding frame. python3 build.py [fit ...] — writes webp files and a contact sheet to $SHEETS."""
 import os, sys
 from tee import *
+import walk as steps
+
+steps.NARROW = 9
 
 ROOT = "/home/user/blue-delta-palm-craft/public/game-v2/characters"
 OUT_H = 420
@@ -34,6 +37,7 @@ CLOTH = {"claw": black_jeans, "doll": dark_denim}
 def fit(f, rider):
     d = f"{FITS}/{f}"
     sleeved = f in SLEEVED
+    steps.DARK = f in ("claw", "doll")
     if f == "starter":
         walk = {v: tee_walk(v) for v in ("front", "back", "left")}
         cap = stand(f"{FITS}/tour_red/right.webp")

@@ -79,6 +79,29 @@ def tidy(p, least=500):
     p[(size < least)[lab] & (lab > 0)] = 0
 
 
+def trim(leg, cut):
+    """A fingertip or a scrap of its outline caught beside the belt is not part of the leg: a leg is never that thin."""
+    disk = np.hypot(*np.mgrid[-7:8, -7:8]) <= 7
+    body = ndi.binary_dilation(ndi.binary_opening(leg[..., 3] > 0.3, disk), iterations=2)
+    # The rows at the top are too few to judge on their own; they go by the leg just under them.
+    under = np.nonzero(body[cut + 8 : cut + 16].any(0))[0]
+    x = np.arange(leg.shape[1])
+    body[: cut + 8] = (x >= under.min()) & (x <= under.max())
+    leg[: cut + 70][~body[: cut + 70]] = 0
+    tidy(leg)
+
+
+def loose_ink(p, line, edges, lo, hi):
+    """Rub out the torn black line left between a hand that moved and the hip it was drawn against."""
+    solid = p[..., 3] > 0.3
+    colour = solid & (p[..., :3].max(-1) > 0.3)
+    colour = ndi.binary_opening(colour, iterations=2)
+    far = ndi.distance_transform_edt(~colour) > line
+    y, x = np.mgrid[0 : p.shape[0], 0 : p.shape[1]]
+    p[far & (y > lo) & (y < hi) & ((x < edges[0] + 2) | (x > edges[1] - 2))] = 0
+    return p
+
+
 def take_apart(i):
     """Splits a standing drawing into what stays put, and its two legs below the crotch (screen left, right)."""
     a = i[..., 3] > 0.35
@@ -110,6 +133,7 @@ def take_apart(i):
         xs = np.nonzero(m[cut : cut + 4].any(0))[0]
         m[cut - 12 : cut, xs.min() : xs.max() + 1] = True
         legs.append(i * m[..., None])
+        trim(legs[-1], cut)
     tidy(rest)
     return rest, legs, cut
 
@@ -120,10 +144,11 @@ def hips(legs, cut):
     return x[0].min(), x[1].max()
 
 
-def swing(rest, left, right, edges, amt=24):
+def swing(rest, left, right, edges, amt=24, along=0):
     """
     Both arms swing: `left` and `right` run from -1 (hand back) to 1 (hand forward), and a hand
     that is not hanging straight is a little higher and closer in. `edges` is where the torso stops.
+    From the side the hands also travel `along` px the way he walks (to the left) and back.
     """
     l, r = edges
     top, low = PAD_Y + H * 0.44, PAD_Y + H * 0.72
@@ -133,6 +158,9 @@ def swing(rest, left, right, edges, amt=24):
         a = step(-l - 4, 10 - l, -x) * k
         b = step(r - 4, r + 10, x) * k
         ny = y - (a * left + b * right) * amt
+        if along:
+            # The near arm passes in front of the body and the far one behind it.
+            return x - (a * left + b * right) * along, ny, 60.0 ** (b - a)
         nx = x + a * abs(left) * 5 - b * abs(right) * 5
         return nx, ny
 
@@ -175,6 +203,38 @@ def reach(rest, legs, cut, front):
     return over(out[0], arms) if front else over(arms, out[0])
 
 
+DARK = False  # black clothes to the wrist: nothing there can be told from a stray line
+NARROW = 0  # how far each foot is brought in under the body, seen from in front or behind
+
+
+def gather(legs, cut):
+    """Brings the feet in under the hips: he was drawn standing wide, and nobody walks like that."""
+    if not NARROW:
+        return legs
+    out = []
+    for leg, way in zip(legs, (1, -1)):
+        g = np.nonzero(leg[..., 3].max(1) > 0.3)[0].max()
+        out.append(splat((leg.shape[1], leg.shape[0]), leg, lambda x, y: (x + way * NARROW * step(cut - 10, cut + (g - cut) * 0.7, y), y)))
+    return out
+
+
+def same_way(legs, cut):
+    """
+    He was drawn standing with his toes out, so from the side the near shoe pointed back the way he
+    came. From the knee down the near leg takes the far one's drawing, which faces the way he walks.
+    """
+    far, near = legs
+    ys, xs = np.nonzero(far[..., 3] > 0.3)
+    yn, xn = np.nonzero(near[..., 3] > 0.3)
+    g = min(ys.max(), yn.max())
+    kn = cut + (g - cut) * 0.36
+    at = lambda y, x: (x[np.abs(y - kn) < 5].min() + x[np.abs(y - kn) < 5].max()) / 2
+    dx, dy = at(yn, xn) - at(ys, xs), yn.max() - ys.max()
+    low = cv2.warpAffine(far, np.float32([[1, 0, dx], [0, 1, dy]]), (far.shape[1], far.shape[0]), flags=cv2.INTER_LINEAR)
+    w = step(kn - 9, kn + 9, np.arange(len(far)))[:, None, None].astype(np.float32)
+    return [far, near * (1 - w) + low * w]
+
+
 def tread(leg, cut, drop, size, dark):
     """A leg seen from in front or behind: the foot goes `drop` px down the screen and is drawn `size` times as big."""
     ys, xs = np.nonzero(leg[..., 3] > 0.3)
@@ -195,6 +255,8 @@ def face_on(path, back):
     """Eight frames of the walk from behind (`back`) or from in front."""
     i = stand(path)
     rest, legs, cut = take_apart(i)
+    belt = hips(legs, cut)
+    legs = gather(legs, cut)
     out = []
     for k in range(FRAMES):
         can = np.zeros_like(i)
@@ -212,15 +274,41 @@ def face_on(path, back):
         for n in order:
             near, lift, _ = feet[n]
             can = over(can, tread(legs[n], cut, near * 11 - 11 - lift * 15, 1 + near * 0.05, 0.93 + 0.07 * near))
-        can = over(can, swing(rest, feet[1][2], feet[0][2], hips(legs, cut)))
+        can = over(can, swing(rest, feet[1][2], feet[0][2], belt))
         out.append(can)
     return out
+
+
+def whole(legs, cut, path):
+    """Some drawings had the toe sliced off by the edge of their sheet. Those take the legs of the same fit drawn facing the other way."""
+    if not cropped(legs[0]):
+        return legs
+    _, sound, c2 = take_apart(stand(path))
+    out = []
+    for a, b in zip(legs, sound):
+        mid = lambda p, c: np.nonzero(p[c + 6 : c + 14, :, 3].max(0) > 0.3)[0].mean()
+        low = lambda p: np.nonzero(p[..., 3].max(1) > 0.3)[0].max()
+        m = np.float32([[1, 0, mid(a, cut) - mid(b, c2)], [0, 1, low(a) - low(b)]])
+        out.append(cv2.warpAffine(b, m, (a.shape[1], a.shape[0]), flags=cv2.INTER_LINEAR))
+    print("  legs from", path.split("/")[-2:], flush=True)
+    return out
+
+
+def cropped(leg):
+    """A straight upright edge at the toe."""
+    foot = leg[int(H * 0.88) :, :, 3] > 0.5
+    x = np.nonzero(foot.any(0))[0].min()
+    return foot[:, x : x + 3].any(1).sum() > 24
 
 
 def side_on(path, flip=False):
     """Eight frames walking to the left, three-quarters to the lens. The leg on the right of the drawing is the near one."""
     i = stand(path, flip)
     rest, legs, cut = take_apart(i)
+    belt_line = hips(legs, cut)
+    if flip:
+        legs = whole(legs, cut, path.replace("right", "left"))
+    legs = same_way(legs, cut)
     size = (i.shape[1], i.shape[0])
     out = []
     pins = []
@@ -251,14 +339,18 @@ def side_on(path, flip=False):
             home = cx + (an[0] - cx) * 0.45
             foot = (home - fwd * 38, an[1] - lift * 20 - (6 if fwd < -0.6 else 0))
             knee, foot = ik(hip, foot, l1, l2, -1)
-            tip = math.radians(-14 * max(0, fwd) * (1 if lift < 0.5 else 0.4) + 24 * max(0, -fwd))
+            tilt = math.radians(-14 * max(0, fwd) * (1 if lift < 0.5 else 0.4) + 24 * max(0, -fwd))
             v = np.subtract(toe, an)
-            c, s = math.cos(-tip), math.sin(-tip)
+            c, s = math.cos(-tilt), math.sin(-tilt)
+            # As the heel peels up the toe stays on the ground: the ankle rises by what the toe would have sunk.
+            sunk = max(0, foot[1] + s * v[0] + c * v[1] - toe[1])
+            knee, foot = ik(hip, (foot[0], foot[1] - sunk), l1, l2, -1)
             t = (foot[0] + c * v[0] - s * v[1], foot[1] + s * v[0] + c * v[1])
             belt = (hip[0], hip[1] - 40)  # the cloth above the cut stays with the belt
             piece = limb(size, legs[n] if n else dim, [belt, *pins[n]], [belt, hip, knee, foot, t], soft=(1, 16, 18, 10))
             can = over(can, piece)
-        can = over(can, swing(rest, fw[1], fw[0], hips(legs, cut), 20))
+        top = swing(rest, fw[1], fw[0], belt_line, 9, 13)
+        can = over(can, top if DARK else loose_ink(top, 6, belt_line, PAD_Y + H * 0.58, PAD_Y + H * 0.8))
         out.append(can)
     return out
 
