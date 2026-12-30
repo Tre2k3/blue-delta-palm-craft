@@ -44,26 +44,28 @@ type Sizes = readonly [number, number, number, number];
 /**
  * Someone on the court: the jumper from in front and from behind, the defensive stance, and the
  * drive seen from the side. The stance and the drive are each drawn facing one way and mirrored
- * for the other; `stance` is the way the stance was drawn.
+ * for the other; `stance` is the way the stance was drawn. Benji has writing on his cap and shirt, so
+ * his other side is a drawing of its own (`turned`), made by scripts/art/turned.py.
  */
-function moves(f: (n: string) => string, size: Sizes, stance: "left" | "right" = "right"): Pick<CardArt, "poses" | "scale"> {
+function moves(f: (n: string) => string, size: Sizes, stance: "left" | "right" = "right", turned = false): Pick<CardArt, "poses" | "scale"> {
   const drive = f("drive");
   const ready = f("ready");
-  const mirrored = `flip:${ready}`;
+  const mirrored = turned ? f("ready-turned") : `flip:${ready}`;
+  const driven = turned ? f("drive-turned") : `flip:${drive}`;
   return {
     poses: {
       shoot: { front: f("shot-front"), back: f("shot-back") },
       ready: stance === "right" ? { front: ready, right: ready, left: mirrored } : { front: ready, left: ready, right: mirrored },
-      drive: { right: drive, left: `flip:${drive}` },
+      drive: { right: drive, left: driven },
     },
-    scale: { [ready]: size[0], [mirrored]: size[0], [drive]: size[1], [`flip:${drive}`]: size[1], [f("shot-front")]: size[2], [f("shot-back")]: size[3] },
+    scale: { [ready]: size[0], [mirrored]: size[0], [drive]: size[1], [driven]: size[1], [f("shot-front")]: size[2], [f("shot-back")]: size[3] },
   };
 }
 
 /** Benji in a fit: all four sides, the four court drawings, and (where it has been drawn) his fist in the air, `cheer` tall. */
 function fit(id: string, size: Sizes = [0.92, 0.97, 1.2, 1.2], cheer = 0): CardArt {
   const f = (n: string) => `${FITS}/${id}/${n}.webp`;
-  const m = moves(f, size);
+  const m = moves(f, size, "right", true);
   const go = going(id);
   const st = (v: View) => f(MENDED.includes(id) ? `go/stand-${v}` : v);
   const art: CardArt = { front: st("front"), back: st("back"), left: st("left"), right: st("right"), ...m, ...go, scale: { ...m.scale, ...go.scale } };
@@ -76,7 +78,7 @@ function fit(id: string, size: Sizes = [0.92, 0.97, 1.2, 1.2], cheer = 0): CardA
 
 export type OutfitId = "starter" | "tour_white" | "tour_black" | "tour_red" | "fresh_black" | "fresh_blue" | "jersey_224" | "sackrow_11" | "blue_901" | "doll" | "nightmare" | "claw";
 
-const starterCourt = moves((n) => `${FITS}/starter/${n}.webp`, [0.92, 0.97, 1.17, 1.17], "left");
+const starterCourt = moves((n) => `${FITS}/starter/${n}.webp`, [0.92, 0.97, 1.17, 1.17], "left", true);
 
 const starterGo = going("starter");
 
@@ -138,8 +140,8 @@ const starterJook = ((): Required<Pick<CardArt, "poses" | "scale">> => {
     scale[f(n)] = size;
   }
   for (const n of ["glide", "spin", "heel"]) {
-    poses[`jook-${n}-r`] = `flip:${f(n)}`;
-    scale[`flip:${f(n)}`] = sizes[n]!;
+    poses[`jook-${n}-r`] = f(`${n}-turned`);
+    scale[f(`${n}-turned`)] = sizes[n]!;
   }
   return { poses, scale };
 })();
