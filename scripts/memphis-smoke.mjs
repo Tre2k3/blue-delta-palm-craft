@@ -7060,11 +7060,20 @@ try {
   check(radio.live && radio.quiet && radio.lost && radio.back, "the car radio plays a live station, and the game's music comes back when one does not answer", radio);
 
   // ---- Free Roam: no story on, a mouse that sends him places, and Benji left to run his own day.
+  // The first page stops drawing while the second comes up: two cities at once is more than a small machine can paint.
+  await page.evaluate(() => {
+    const s = window.__GAME__.stage;
+    window.__paint = s.render;
+    s.render = () => {};
+  });
   const roamPage = await browser.newPage({ viewport: { width: 1280, height: 720 } });
   roamPage.on("pageerror", (e) => errors.push(`free roam: ${e.message}`));
   await roamPage.goto(`${base}?q=low&calm=1&intro=0`, { waitUntil: "domcontentloaded" });
   await roamPage.waitForFunction(() => !!window.__GAME__, undefined, { timeout: 120000 });
-  await roamPage.click("[data-free-roam]");
+  await roamPage.click("[data-free-roam]", { timeout: 120000 });
+  await page.evaluate(() => {
+    window.__GAME__.stage.render = window.__paint;
+  });
   await roamPage.click("[data-roam-play]");
   await roamPage.waitForFunction(() => window.__GAME__.mode === "walk" && !window.__GAME__.busy, undefined, { timeout: 60000 });
   await roamPage.evaluate(() => {
