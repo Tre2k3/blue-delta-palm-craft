@@ -119,7 +119,7 @@ export function addSolid(ctx: BuildCtx, minX: number, maxX: number, minZ: number
 }
 
 const cache = new Map<string, unknown>();
-function once<T>(key: string, make: () => T): T {
+export function once<T>(key: string, make: () => T): T {
   if (!cache.has(key)) cache.set(key, make());
   return cache.get(key) as T;
 }

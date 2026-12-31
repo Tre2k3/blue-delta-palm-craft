@@ -7116,6 +7116,28 @@ try {
     return out;
   });
   check(games.dance > 500 && games.bags > 0 && games.skate > 2, "Watch Benji: he dances, throws bags and skates for himself", games);
+  const ways = await roamPage.evaluate(() => {
+    const g = window.__GAME__;
+    if (g.activity) g.activity.quit();
+    if (g.overlay) g.close();
+    window.__run(60, () => !g.busy);
+    if (g.place !== "street") {
+      g.leave();
+      window.__run(120, () => g.place === "street" && !g.busy);
+    }
+    const doors = g.doorways.ways.filter((w) => !w.gate);
+    const dead = doors.filter((w) => {
+      g.warp(w.x, w.z, 0);
+      window.__run(2);
+      return !g.nearSpot || Math.hypot(g.pos.x - w.x, g.pos.z - w.z) > 0.6;
+    });
+    const unmarked = g.spots
+      .filter((s) => s.place === "street" && /^(Go in|Go inside|Enter (the Fun|the Crystal|The Mem|901|Sack)|Look round)/.test(s.label()))
+      .filter((s) => !doors.some((w) => Math.hypot(w.x - s.x, w.z - s.z) < 0.8))
+      .map((s) => s.label());
+    return { doors: doors.length, dead, unmarked };
+  });
+  check(ways.doors > 30 && ways.dead.length === 0 && ways.unmarked.length === 0, "every way in has its entrance marked, and every marked entrance opens", ways);
   await roamPage.close();
 
   // ---- A headset: the game in VR and on a table, through an emulated one.

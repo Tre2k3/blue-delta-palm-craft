@@ -731,7 +731,7 @@ const towerSite = SITES.tower;
 export const TOWER_DOOR = sitePoint(SITES.tower, TOWER_YARD.tower.lx, TOWER_YARD.tower.lz + TOWER_YARD.tower.half + 1.3);
 
 /** The glass corner of FedExForum on Beale: the way in to the game. */
-export const FORUM_DOOR = { x: -72.2, z: 134 };
+export const FORUM_DOOR = { x: -72.2, z: 131.4 };
 
 /** The way in at the Pyramid: the walk runs under the bridge to the doors in its south face. */
 export const PYRAMID_WALK = { minX: WORLD.maxX, maxX: 661, minZ: RIVER_Z + 0.6, maxZ: -134 };

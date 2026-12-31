@@ -46,6 +46,8 @@ export type MapDots = {
   route?: readonly { x: number; z: number }[];
   target: { id: string; x: number; z: number } | null;
   time: number;
+  /** Doors he can go in by. */
+  doors?: readonly { x: number; z: number; gold?: boolean }[];
   friends?: { name: string; x: number; z: number; street: boolean; link: string }[];
 };
 
@@ -309,6 +311,14 @@ export function drawMap(
     g.beginPath();
     d.route.forEach((p, i) => (i ? g.lineTo(X(p.x), Z(p.z)) : g.moveTo(X(p.x), Z(p.z))));
     g.stroke();
+  }
+
+  // A small bright door at each way in.
+  for (const p of d.doors ?? []) {
+    g.fillStyle = "#06080a";
+    g.fillRect(X(p.x) - 4.5, Z(p.z) - 4.5, 9, 9);
+    g.fillStyle = p.gold ? "#ffc861" : "#39ff14";
+    g.fillRect(X(p.x) - 3, Z(p.z) - 3, 6, 6);
   }
 
   // On the big map everything is drawn for a sheet this many times bigger than it is shown.

@@ -230,7 +230,7 @@ export function Hud({ game, hud }: { game: Game; hud: HudState }) {
     const el = mini.current;
     const g = el?.getContext("2d");
     const h = hudRef.current;
-    if (el && g) drawMap(g, el.width, el.height, { cx: l.x, cz: l.z, scale: 0.62 }, { x: l.x, z: l.z, heading: l.heading, car: h.car, target: h.target, time: performance.now() / 1000, friends: h.crew.friends, route: game.autopilot.route }, false);
+    if (el && g) drawMap(g, el.width, el.height, { cx: l.x, cz: l.z, scale: 0.62 }, { x: l.x, z: l.z, heading: l.heading, car: h.car, target: h.target, time: performance.now() / 1000, friends: h.crew.friends, route: game.autopilot.route, doors: game.doorways.ways }, false);
   });
 
   // Drag anywhere on the scene to look around.

@@ -92,6 +92,7 @@ import { buildPalaceRoom, type PalaceRoom } from "./world/palaceroom";
 import { PARK_STOPS } from "./world/parks";
 import { GROUND_EPSILON, standHeight } from "./world/ground";
 import { EXHIBITS } from "./world/zoo";
+import { Doorways, waysIn } from "./world/doorways";
 import { Autopilot, kerbside } from "./play/autopilot";
 import { Pointer } from "./play/pointer";
 import { Roam } from "./play/roam";
@@ -643,6 +644,7 @@ export class Game {
   readonly steps = new Steps(this);
   readonly roam = new Roam(this);
   pointer!: Pointer;
+  doorways!: Doorways;
   /** Free Roam: no story, his own money, and nothing written over the saved game. */
   free = false;
   private carGlow!: THREE.Mesh;
@@ -1004,6 +1006,7 @@ export class Game {
     this.cast();
     this.wire();
     this.things = new Things(this);
+    this.doorways = new Doorways(this.city.exterior, { glow: this.city.glow, solids: this.city.solids }, waysIn(this.city.anchors));
     this.shopping = new Shopping(this);
     this.pointer = new Pointer(this);
     this.headset = new Headset(this);
@@ -6193,6 +6196,7 @@ export class Game {
         );
         this.trolleys.tick(dt, cam);
         this.things.update(dt, cam);
+        this.doorways.update(dt, this.time, this.mode === "drive" ? this.driver : this.pos, !this.activity && !this.deck && this.mode !== "title");
         // Pickup on every court; the regulars step off the one Benji is playing on.
         for (const p of this.pickups) {
           p.game.benched = (this.activity === this.hoops || this.activity === this.streetball) && this.courtAt === p.key;
