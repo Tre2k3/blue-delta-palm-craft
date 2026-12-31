@@ -243,3 +243,13 @@
     transform: rotate(0deg);
   }
 }
+
+/* The opening has landed: what is on the screen comes up instead of popping in. */
+.sr-root[data-landing] > :not([data-still]) {
+  animation: sr-land 0.65s ease-out backwards;
+}
+@keyframes sr-land {
+  from {
+    opacity: 0;
+  }
+}

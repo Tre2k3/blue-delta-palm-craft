@@ -11,6 +11,8 @@ export function GameV2() {
   const [hud, setHud] = useState<HudState | null>(null);
   const [error, setError] = useState("");
   const [bare, setBare] = useState(false);
+  // The loading picture: up, on its way out, or gone.
+  const [cover, setCover] = useState<"up" | "going" | "gone">("up");
 
   useEffect(() => {
     const el = canvas.current;
@@ -47,12 +49,31 @@ export function GameV2() {
     };
   }, []);
 
+  // It stays until the opening can be flown without a stop, or for as long as anybody should wait.
+  useEffect(() => {
+    if (!game) return;
+    game.covered = true;
+    const since = performance.now();
+    let gone: ReturnType<typeof setTimeout> | undefined;
+    const look = setInterval(() => {
+      if (!game.openingReady && performance.now() - since < 3000) return;
+      clearInterval(look);
+      game.covered = false;
+      setCover("going");
+      gone = setTimeout(() => setCover("gone"), 800);
+    }, 50);
+    return () => {
+      clearInterval(look);
+      clearTimeout(gone);
+    };
+  }, [game]);
+
   return (
     <div className="fixed inset-0 overflow-hidden bg-[#071018]">
       <canvas ref={canvas} className="relative block h-full w-full" />
       {game && hud && <Hud game={game} hud={hud} />}
-      {!game && !error && !bare && (
-        <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 bg-[#050608]" style={{ backgroundImage: "linear-gradient(180deg, rgba(5,6,8,0.55), rgba(5,6,8,0.9)), url(/game/opening-title.webp)", backgroundSize: "cover", backgroundPosition: "center" }}>
+      {cover !== "gone" && !error && !bare && (
+        <div data-loading className={`${game ? "pointer-events-none " : ""}${cover === "going" ? "opacity-0 " : ""}absolute inset-0 z-[60] transition-opacity duration-700 flex flex-col items-center justify-center gap-4 bg-[#050608]`} style={{ backgroundImage: "linear-gradient(180deg, rgba(5,6,8,0.55), rgba(5,6,8,0.9)), url(/game/opening-title.webp)", backgroundSize: "cover", backgroundPosition: "center" }}>
           <div className="h-10 w-10 animate-spin rounded-full border-4 border-white/15 border-t-[#39ff14]" />
           <div className="text-sm font-extrabold uppercase tracking-[0.3em] text-white/80">Loading Memphis</div>
         </div>

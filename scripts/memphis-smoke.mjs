@@ -96,6 +96,8 @@ try {
   await press(0);
   await page.waitForTimeout(300);
   await ff(1);
+  // The curtain stays down until the flight is ready, however long this machine takes over it.
+  await page.waitForFunction(() => window.__GAME__.intro?.t > 0.3, undefined, { timeout: 30000 });
   check(
     (await get(() => window.__GAME__.mode)) === "walk",
     "A on the pad starts the day from the title",
@@ -109,13 +111,14 @@ try {
       locked: g.input.locked,
       x: g.camera.position.x,
       said: g.dialogue.length,
+      ready: g.warmed.at >= 18,
     };
   });
   await ff(1.5);
   const flown = await get(() => window.__GAME__.camera.position.x);
   await shot("00-opening");
   check(
-    opening.on && opening.card && opening.locked && opening.said === 0 && flown < opening.x - 20,
+    opening.on && opening.ready && opening.card && opening.locked && opening.said === 0 && flown < opening.x - 20,
     "a new day opens on the flight in over the river",
     { ...opening, flown },
   );
@@ -131,6 +134,8 @@ try {
     };
   });
   await press(0);
+  // Down and up again behind the curtain, not a jump across the city.
+  await ff(1.5);
   const landed = await page.evaluate(() => {
     const g = window.__GAME__;
     return {

@@ -594,6 +594,10 @@ export class Game {
   pitch = 0;
   private fadeTo = 0;
   private afterFade: (() => void) | null = null;
+  /** The curtain over the opening moves slower than the one at a door. */
+  private slowFade = false;
+  /** Seconds the curtain may still stay down for the opening flight to be made ready. */
+  private behind = 0;
   private dialogue: (Dialogue & { left: number; voice: string; from?: Talker })[] = [];
   private toastText = "";
   private toastLeft = 0;
@@ -640,6 +644,8 @@ export class Game {
    */
   private hop = { air: false, vy: 0, buffer: 0, coyote: 0, chain: 0, since: 9, held: false, give: 0, turn: 0 };
   private titleSpin = 0;
+  /** The loading picture is still up over the title. */
+  covered = false;
   /** How much of the opening flight has been made ready, and the lens it is done through. */
   private warmed = { at: 0, wait: 0, quality: "", line: null as null | { path: THREE.CatmullRomCurve3; aim: THREE.CatmullRomCurve3 }, lens: new THREE.PerspectiveCamera(46, 1, 0.3, 1400) };
   /** The opening shot: seconds in, the path of the lens and the path of what it looks at. */
@@ -2416,7 +2422,28 @@ export class Game {
 
   // ---------------------------------------------------------------- flow
 
-  /** Title screen button. */
+  /** Whether the opening is ready to be seen, start to finish, without a stop. */
+  get openingReady() {
+    return this.warmed.at >= WARM || this.mode !== "title";
+  }
+
+  /** Title screen button: the title goes down behind a curtain and the day comes up from it. */
+  raiseCurtain(fresh: boolean) {
+    if (this.mode !== "title" || this.afterFade) return;
+    this.sound.unlock();
+    this.sound.ui();
+    this.curtain(() => {
+      this.behind = 6;
+      this.play(fresh);
+    });
+  }
+
+  private curtain(swap: () => void) {
+    this.slowFade = true;
+    this.fadeTo = 1;
+    this.afterFade = swap;
+  }
+
   play(fresh: boolean) {
     this.sound.unlock();
     if (fresh) {
@@ -2438,7 +2465,6 @@ export class Game {
     this.mode = "walk";
     this.setPlace("street");
     this.snapCamera();
-    this.sound.ui();
     if (!resume) this.startIntro();
     // A link from a friend, or a crew a refresh cut off: straight back in.
     this.crew.resume();
@@ -2514,7 +2540,8 @@ export class Game {
     }
     if (w.at >= WARM || this.room || this.stage.eye || (this.mode !== "title" && !this.intro)) return;
     if ((w.wait -= real) > 0) return;
-    w.wait = 0.05;
+    // Nobody is looking at the title yet, or the curtain is down: no need to go gently.
+    w.wait = this.covered || this.behind > 0 ? 0 : 0.05;
     const line = this.intro ?? (w.line ??= this.flight(new THREE.Vector3(START.x, 3, START.z + 6)));
     // Whatever is already behind the lens has been drawn.
     if (this.intro) w.at = Math.max(w.at, Math.ceil(glide(clamp(this.intro.t / FLIGHT, 0, 1)) * WARM));
@@ -2536,7 +2563,7 @@ export class Game {
     const it = this.intro;
     if (!it) return;
     const T = FLIGHT;
-    it.t += dt;
+    if (this.behind <= 0) it.t += dt;
     const input = this.input;
     if (
       it.t >= T ||
@@ -2546,7 +2573,7 @@ export class Game {
           input.hitRaw("pause") ||
           input.hitRaw("back")))
     )
-      return this.endIntro();
+      return it.t >= T ? this.endIntro() : this.cutIntro();
     const u = clamp(it.t / T, 0, 1);
     const e = glide(u);
     it.path.getPoint(e, this.camera.position);
@@ -2569,6 +2596,14 @@ export class Game {
             : { title: "", sub: "" };
       this.push();
     }
+  }
+
+  /** Cut short: down and up again behind the curtain rather than a jump across the city. */
+  private cutIntro() {
+    if (this.afterFade) return;
+    this.curtain(() => {
+      if (this.intro) this.endIntro();
+    });
   }
 
   /** Any button or a tap lands the lens straight away. */
@@ -4133,7 +4168,7 @@ export class Game {
   /** Pointer went down on the scene. */
   tap(nx: number, ny: number) {
     if (this.intro) {
-      if (this.intro.t > 0.6) this.endIntro();
+      if (this.intro.t > 0.6) this.cutIntro();
       return;
     }
     if (!this.overlay) this.activity?.tap?.(nx, ny);
@@ -5585,7 +5620,11 @@ export class Game {
       f();
       this.fadeTo = 0;
     }
-    this.live.fade += clamp(this.fadeTo - this.live.fade, -dt * 3.2, dt * 4.5);
+    // Pressed before the flight was ready: the rest is done here, out of sight.
+    if (this.behind > 0) this.behind = this.intro && this.warmed.at < WARM ? this.behind - dt : 0;
+    const pace = this.slowFade ? 0.5 : 1;
+    if (this.behind <= 0) this.live.fade += clamp(this.fadeTo - this.live.fade, -dt * 3.2 * pace, dt * 4.5 * pace);
+    if (this.live.fade <= 0) this.slowFade = false;
 
     this.fireworks.update(dt);
     this.runWeather(dt, paused && this.overlay !== "photo");

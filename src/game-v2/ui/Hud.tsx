@@ -252,6 +252,7 @@ export function Hud({ game, hud }: { game: Game; hud: HudState }) {
     };
   }, [game, eyes]);
   const title = hud.mode === "title";
+  const landing = useLanding(!!hud.cinema);
   const watching = !!hud.film?.watching;
   const playing = !title && !hud.overlay && !hud.cinema && !watching;
   const activity = hud.hoops || hud.ball || hud.bowl || hud.fish || hud.race || hud.laser || hud.bounce || hud.pit || hud.whack || hud.machine;
@@ -261,7 +262,7 @@ export function Hud({ game, hud }: { game: Game; hud: HudState }) {
   const outdoors = hud.place === "street";
 
   return (
-    <div className="sr-root pointer-events-none absolute inset-0 overflow-hidden" data-game-page data-pad={hud.pad ? "1" : "0"}>
+    <div className="sr-root pointer-events-none absolute inset-0 overflow-hidden" data-game-page data-landing={landing ? "1" : undefined} data-pad={hud.pad ? "1" : "0"}>
       <div
         data-xr="hide"
         className="sr-touch pointer-events-auto absolute inset-0"
@@ -573,7 +574,7 @@ export function Hud({ game, hud }: { game: Game; hud: HudState }) {
 
       {eyes && playing && <div data-xr="hide" className="absolute left-1/2 top-1/2 z-10 h-1.5 w-1.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white/80 shadow-[0_0_4px_#000]" />}
       {hud.film && watching && !hud.overlay && <FilmBar game={game} film={hud.film} hud={hud} />}
-      {hud.cinema && <Cinema card={hud.cinema} touch={touch} pad={hud.pad} />}
+      <Cinema card={hud.cinema} landing={landing} touch={touch} pad={hud.pad} />
       {hud.headset?.on && !hud.overlay && <HeadsetBar game={game} headset={hud.headset} />}
       <Party game={game} />
       {title && <Title game={game} hud={hud} />}
@@ -624,7 +625,7 @@ export function Hud({ game, hud }: { game: Game; hud: HudState }) {
       )}
       {hud.reveal && !title && <RevealCard key={hud.reveal.img} r={hud.reveal} />}
 
-      <div ref={fade} data-xr="hide" className="pointer-events-none absolute inset-0 z-50 bg-black" style={{ opacity: 1 }} />
+      <div ref={fade} data-still data-xr="hide" className="pointer-events-none absolute inset-0 z-50 bg-black" style={{ opacity: 1 }} />
     </div>
   );
 }
@@ -655,11 +656,27 @@ function RevealCard({ r }: { r: Reveal }) {
   );
 }
 
-function Cinema({ card, touch, pad }: { card: { title: string; sub: string }; touch: boolean; pad: boolean }) {
+/** True for a moment after the opening is over: the bars draw back and everything else comes up. */
+function useLanding(flying: boolean) {
+  const [flown, setFlown] = useState(false);
+  if (flying && !flown) setFlown(true);
+  useEffect(() => {
+    if (flying) return;
+    const down = setTimeout(() => setFlown(false), 700);
+    return () => clearTimeout(down);
+  }, [flying]);
+  return flown && !flying;
+}
+
+/** The opening's titles. The bars stay a moment after it, to draw back rather than vanish. */
+function Cinema({ card: now, landing, touch, pad }: { card: { title: string; sub: string } | null; landing: boolean; touch: boolean; pad: boolean }) {
+  if (!now && !landing) return null;
+  const card = now ?? { title: "", sub: "" };
+  const bar = "absolute inset-x-0 h-[9vh] bg-black transition-transform duration-[600ms] ease-in-out";
   return (
-    <div className="pointer-events-none absolute inset-0 z-30">
-      <div className="absolute inset-x-0 top-0 h-[9vh] bg-black" />
-      <div className="absolute inset-x-0 bottom-0 h-[9vh] bg-black" />
+    <div data-still className="pointer-events-none absolute inset-0 z-30">
+      <div className={`${bar} top-0`} style={{ transform: now ? "none" : "translateY(-100%)" }} />
+      <div className={`${bar} bottom-0`} style={{ transform: now ? "none" : "translateY(100%)" }} />
       <div key={card.title} className="sr-cinema absolute inset-x-0 bottom-[16vh] flex flex-col items-center px-4 text-center" style={{ opacity: card.title ? 1 : 0 }}>
         <div className="sr-title text-5xl leading-none text-white sm:text-7xl" style={{ textShadow: "0 0 34px rgba(57,255,20,0.55), 0 4px 22px rgba(0,0,0,0.85)" }}>
           {card.title}
@@ -668,7 +685,7 @@ function Cinema({ card, touch, pad }: { card: { title: string; sub: string }; to
           {card.sub}
         </div>
       </div>
-      <div className="absolute bottom-[2.6vh] right-4 text-[10px] font-bold uppercase tracking-[0.25em] text-white/55">{touch ? "Tap to skip" : pad ? "Press A to skip" : "Press E or Space to skip"}</div>
+      <div style={{ opacity: now ? 1 : 0 }} className="absolute bottom-[2.6vh] right-4 text-[10px] font-bold uppercase tracking-[0.25em] text-white/55">{touch ? "Tap to skip" : pad ? "Press A to skip" : "Press E or Space to skip"}</div>
     </div>
   );
 }

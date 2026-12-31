@@ -65,7 +65,7 @@ export function Title({ game, hud }: { game: Game; hud: HudState }) {
     const key = (e: KeyboardEvent) => {
       // Not while a screen is open over the title: Enter there belongs to its form.
       if (hud.overlay) return;
-      if (e.code === "Enter" || e.code === "Space") game.play(!hud.hasSave);
+      if (e.code === "Enter" || e.code === "Space") game.raiseCurtain(!hud.hasSave);
     };
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
@@ -116,7 +116,7 @@ export function Title({ game, hud }: { game: Game; hud: HudState }) {
               <button
                 data-primary
                 className="sr-btn sr-btn-green px-8 py-3 text-lg"
-                onClick={() => game.play(false)}
+                onClick={() => game.raiseCurtain(false)}
               >
                 Continue
               </button>
@@ -124,7 +124,7 @@ export function Title({ game, hud }: { game: Game; hud: HudState }) {
             <button
               data-primary={hud.hasSave ? undefined : true}
               className={`sr-btn px-8 py-3 text-lg ${hud.hasSave ? "sr-btn-ghost" : "sr-btn-green"}`}
-              onClick={() => game.play(true)}
+              onClick={() => game.raiseCurtain(true)}
             >
               {hud.hasSave ? "New game" : "Play"}
             </button>
