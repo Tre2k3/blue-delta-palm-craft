@@ -1,3 +1,4 @@
+import { later } from "../core/later";
 import * as THREE from "three";
 import { tex, basketballTex, cropTex } from "../gfx/tex";
 import { leafMat, plume } from "../gfx/foliage";
@@ -660,6 +661,6 @@ function poster(id: string) {
     g.drawImage(img, 156 - (img.naturalWidth * s) / 2, 502 - img.naturalHeight * s, img.naturalWidth * s, img.naturalHeight * s);
     t.needsUpdate = true;
   };
-  img.src = `/game/apparel/previews/${id}.png`;
+  later(() => (img.src = `/game/apparel/previews/${id}.webp`));
   return new THREE.MeshBasicMaterial({ map: t, toneMapped: false, color: 0xe9e6e0 });
 }

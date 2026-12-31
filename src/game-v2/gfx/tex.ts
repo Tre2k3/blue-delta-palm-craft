@@ -13,21 +13,44 @@ export function canvas(w: number, h: number, draw: Draw) {
 }
 
 /** On a phone the big painted fronts are kept at half size: a tab there has little memory to spend. */
-export const lean = { on: false };
+export const lean = { on: false, /** The page was shut down for using too much last time: smaller still. */ tight: false };
+
+/** Drawn as if it were `w` by `h`, on a canvas half that each way. */
+function half(w: number, h: number, draw: Draw) {
+  const c = document.createElement("canvas");
+  const part = lean.tight ? 0.34 : 0.5;
+  c.width = Math.ceil(w * part);
+  c.height = Math.ceil(h * part);
+  const g = c.getContext("2d")!;
+  g.imageSmoothingQuality = "high";
+  g.scale(c.width / w, c.height / h);
+  // The glow round neon is measured on the canvas itself, whatever the scale.
+  const blur = Object.getOwnPropertyDescriptor(CanvasRenderingContext2D.prototype, "shadowBlur");
+  if (blur?.set && blur.get) Object.defineProperty(g, "shadowBlur", { configurable: true, get: () => (blur.get!.call(g) as number) / part, set: (v: number) => blur.set!.call(g, v * part) });
+  draw(g, w, h);
+  return c;
+}
 
 function trim(...all: THREE.CanvasTexture[]) {
   if (!lean.on) return;
   for (const t of all) {
+    if (t.userData.small) continue;
     const from = t.image as HTMLCanvasElement;
     t.image = canvas(from.width / 2, from.height / 2, (g, w, h) => {
       g.imageSmoothingQuality = "high";
       g.drawImage(from, 0, 0, w, h);
     });
+    // The full-size one goes back now, not whenever the browser gets to it: a phone counts both.
+    from.width = from.height = 0;
   }
 }
 
 export function tex(w: number, h: number, draw: Draw, opts: { repeat?: boolean; srgb?: boolean; aniso?: number } = {}) {
-  const t = new THREE.CanvasTexture(canvas(w, h, draw));
+  // A phone's browser will only give a page so much to paint on, and past that it hands over
+  // nothing at all: there, anything of a size is painted at half of it.
+  const small = lean.on && w * h >= 128 * 128;
+  const t = new THREE.CanvasTexture(small ? half(w, h, draw) : canvas(w, h, draw));
+  t.userData.small = small;
   t.colorSpace = opts.srgb === false ? THREE.NoColorSpace : THREE.SRGBColorSpace;
   if (opts.repeat !== false) {
     t.wrapS = THREE.RepeatWrapping;

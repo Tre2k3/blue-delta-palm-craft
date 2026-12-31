@@ -60,9 +60,27 @@ export type Stage = {
   dispose(): void;
 };
 
+const LIGHT_KEY = "sack-v2-light";
+/** Not enough machine for it last time: for a week it starts on the lightest level, whatever was picked. */
+export function wasTooMuch() {
+  try {
+    return Date.now() - Number(localStorage.getItem(LIGHT_KEY) ?? 0) < 6048e5;
+  } catch {
+    return false;
+  }
+}
+export function tooMuch(yes: boolean) {
+  try {
+    if (yes) localStorage.setItem(LIGHT_KEY, String(Date.now()));
+    else localStorage.removeItem(LIGHT_KEY);
+  } catch {
+    /* private mode */
+  }
+}
+
 /** True when the level was asked for in the address bar or picked in the pause menu. */
 export function qualityIsChosen() {
-  if (new URLSearchParams(window.location.search).get("q")) return true;
+  if (new URLSearchParams(window.location.search).get("q") || wasTooMuch()) return true;
   try {
     return !!localStorage.getItem("sack-v2-quality");
   } catch {
@@ -74,6 +92,7 @@ export function pickQuality(): Quality {
   const params = new URLSearchParams(window.location.search);
   const forced = params.get("q");
   if (forced === "low" || forced === "medium" || forced === "high") return forced;
+  if (wasTooMuch()) return "low";
   try {
     const saved = localStorage.getItem("sack-v2-quality");
     if (saved === "low" || saved === "medium" || saved === "high") return saved;

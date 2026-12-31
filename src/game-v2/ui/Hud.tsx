@@ -464,7 +464,7 @@ export function Hud({ game, hud }: { game: Game; hud: HudState }) {
           {hud.laser?.hit && <div className="absolute inset-0 z-10 bg-[#ff2aa0]/25" />}
           {hud.laser && <canvas ref={radar} width={132} height={132} className="absolute left-3 top-20 z-20 h-[104px] w-[104px] sm:top-24 sm:h-[132px] sm:w-[132px]" />}
 
-          <div className={`absolute inset-x-0 z-20 flex flex-col items-center gap-2 px-3 ${touch ? "bottom-40" : "bottom-6"}`}>
+          <div className={`absolute inset-x-0 z-20 flex flex-col items-center gap-2 px-3 ${touch ? "bottom-40 [@media(max-height:500px)]:bottom-3" : "bottom-6"}`}>
             {hud.dialogue && (
               <div className="sr-panel sr-rise flex max-w-[min(92vw,640px)] items-center gap-3 p-3">
                 {hud.dialogue.portrait && <img src={hud.dialogue.portrait} alt="" className="h-14 w-14 shrink-0 rounded-lg border border-white/15 object-cover object-top" draggable={false} />}
@@ -478,6 +478,14 @@ export function Hud({ game, hud }: { game: Game; hud: HudState }) {
               <button className="sr-card sr-prompt sr-rise pointer-events-auto flex items-center gap-3 px-6 py-2 text-[16px] font-medium text-white" onClick={() => game.input.press("interact")}>
                 <span className="sr-key">{hud.pad ? "A" : "E"}</span>
                 {hud.prompt}
+              </button>
+            )}
+            {hud.donut && !activity && !hud.driving && (
+              <button data-bite className="sr-card pointer-events-auto flex items-center gap-3 px-5 py-2 text-[15px] font-medium text-white" onClick={() => game.donuts.bite()}>
+                {!touch && !hud.pad && <span className="sr-key">F</span>}
+                <img src={game.donuts.icon()} alt="" className="-my-1 h-9 w-9" />
+                {hud.donut.bites ? "Another bite" : "Take a bite"} · {hud.donut.name}
+                <span className="text-white/60">{hud.donut.of > 1 ? `${hud.donut.of - hud.donut.bites} left` : ""}{hud.donut.more ? ` · ${hud.donut.more} more in the bag` : ""}</span>
               </button>
             )}
             {showMeter && (

@@ -22,6 +22,15 @@ export function ShelfScreen({ game, hud }: { game: Game; hud: HudState }) {
   const n = shop.basket.reduce((a, b) => a + b.n, 0);
   return (
     <Sheet title={shelf.name} sub={`${shop.name} · you have $${hud.dollars}`} onClose={() => game.close()} wide>
+      {game.shopping.at.style === "diner" && (
+        <div className="mb-3 flex flex-wrap gap-2">
+          {game.shopping.at.shelves.map((s, i) => (
+            <button key={s.name} data-case={i} className={`sr-btn !px-3 !py-2 text-xs ${i === shop.shelf ? "sr-btn-green" : "sr-btn-ghost"}`} onClick={() => game.shopping.look(i)}>
+              {s.name}
+            </button>
+          ))}
+        </div>
+      )}
       <div data-shelf className="grid gap-3 sm:grid-cols-3">
         {shelf.wares.map((w) => {
           const have = shop.basket.find((b) => b.id === w.id)?.n ?? 0;
@@ -39,7 +48,7 @@ export function ShelfScreen({ game, hud }: { game: Game; hud: HudState }) {
                 {owned > 0 && <div className="mt-1 text-xs font-bold text-white/50">You've bought {owned === 1 ? "one" : owned} before</div>}
                 <div className="mt-2 flex gap-2">
                   <button data-pick={w.id} className="sr-btn sr-btn-green flex-1 !px-3 !py-2 text-xs" disabled={served && hud.dollars < w.price} onClick={() => game.shopping.pick(w)}>
-                    {served ? "Order it" : have ? `In the ${game.shopping.kind}: ${have}` : `Put in ${game.shopping.kind}`}
+                    {served ? (hud.dollars < w.price ? "Not enough" : w.donuts ? "Buy & eat" : "Order it") : have ? `In the ${game.shopping.kind}: ${have}` : `Put in ${game.shopping.kind}`}
                   </button>
                   {have > 0 && (
                     <button data-putback={w.id} className="sr-btn sr-btn-ghost !px-3 !py-2 text-xs" onClick={() => game.shopping.putBack(w.id)}>

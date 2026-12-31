@@ -1,3 +1,5 @@
+import { later } from "../core/later";
+import { fitted } from "../actors/toned";
 import * as THREE from "three";
 import type { Place, Solid } from "../core/types";
 import { cropTex, tex } from "../gfx/tex";
@@ -29,10 +31,16 @@ export type Room = {
   boom: number;
 };
 
-const loader = new THREE.TextureLoader();
+const pictures = new THREE.ImageLoader();
 function image(src: string) {
-  const t = loader.load(src);
+  const t = new THREE.Texture();
   t.colorSpace = THREE.SRGBColorSpace;
+  later(() =>
+    pictures.load(src, (img) => {
+      t.image = fitted(img, 512);
+      t.needsUpdate = true;
+    }),
+  );
   return t;
 }
 
@@ -128,7 +136,7 @@ function lookbook(title: string, fits: string[]) {
       pics[i] = img;
       draw();
     };
-    img.src = `/game/apparel/previews/${fit}.png`;
+    later(() => (img.src = `/game/apparel/previews/${fit}.webp`));
   });
   return new THREE.MeshBasicMaterial({ map: t, toneMapped: false, color: 0xe9e6e0 });
 }

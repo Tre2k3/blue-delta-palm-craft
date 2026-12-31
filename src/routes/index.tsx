@@ -1,7 +1,8 @@
 import { lazy, Suspense } from "react";
+import { again } from "../game-v2/core/again";
 import { createFileRoute } from "@tanstack/react-router";
 
-const GameV2 = lazy(() => import("../game-v2/GameV2").then((m) => ({ default: m.GameV2 })));
+const GameV2 = lazy(() => again(() => import("../game-v2/GameV2")).then((m) => ({ default: m.GameV2 })));
 
 export const Route = createFileRoute("/")({
   component: () => (

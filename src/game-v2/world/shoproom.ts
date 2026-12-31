@@ -1,3 +1,4 @@
+import { drawDonut } from "../play/donuts";
 import * as THREE from "three";
 import type { Solid } from "../core/types";
 import { tex } from "../gfx/tex";
@@ -52,7 +53,11 @@ export function drawWare(g: CanvasRenderingContext2D, W: number, H: number, w: W
   g.scale(W / 160, H / 200);
   g.fillStyle = w.back;
   g.fillRect(0, 0, 160, 200);
-  if (w.form === "record") {
+  if (w.donuts) {
+    const d = w.donuts;
+    if (d.length === 1) drawDonut(g, 80, 136, 52, d[0]!);
+    else d.slice(0, 6).forEach((one, i) => drawDonut(g, 32 + (i % 3) * 48, 110 + Math.floor(i / 3) * 52, one.small ? 34 : 24, one));
+  } else if (w.form === "record") {
     g.fillStyle = "#0d0d10";
     g.beginPath();
     g.arc(80, 112, 66, 0, Math.PI * 2);
@@ -673,6 +678,17 @@ function build(def: ShopDef): ShopInside {
       const x = cx - 3.4 + i * 2.5;
       f.box(2.1, 0.5, 0.5, x, 1.32, cz - 0.05, new THREE.MeshBasicMaterial({ color: 0xcfe8ff, transparent: true, opacity: 0.16, depthWrite: false }), ctx.flat);
       s.wares.forEach((w, k) => {
+        // Donuts lie on the shelf looking like donuts: dough, and whatever is on top of it.
+        if (w.donuts?.length === 1) {
+          const d = w.donuts[0]!;
+          for (let q = 0; q < 4; q++) {
+            const dx = x + (k - 1) * 0.68 + (q % 2) * 0.27 - 0.13;
+            const dz = cz + 0.1 - Math.floor(q / 2) * 0.24;
+            f.add((d.whole ? new THREE.SphereGeometry(0.115, 16, 10).scale(1, 0.5, 1) : new THREE.TorusGeometry(0.08, 0.043, 10, 20).rotateX(Math.PI / 2)), std(new THREE.Color(d.dough).getHex(), 0.7), dx, 1.1, dz);
+            f.add((d.whole ? new THREE.SphereGeometry(0.1, 16, 8).scale(1, 0.5, 1) : new THREE.TorusGeometry(0.08, 0.036, 8, 20).rotateX(Math.PI / 2)), std(new THREE.Color(d.icing).getHex(), 0.3), dx, 1.118, dz);
+          }
+          return;
+        }
         for (let q = 0; q < 2; q++) f.add(wareGeo(w), mat(w), x + (k - 1) * 0.68 + q * 0.3 - 0.15, 1.07, cz + 0.05 - q * 0.02, ctx.solid, 0, w.form === "flat" ? -0.35 : 0);
       });
       shelves[i] = see(x, cz + 1.35, x, cz);

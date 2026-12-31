@@ -1,5 +1,7 @@
 import * as THREE from "three";
 import { drawing } from "./toned";
+import { later } from "../core/later";
+import { lean } from "../gfx/tex";
 import { wrapAngle } from "../core/util";
 import { GROUND_EPSILON, standHeight } from "../world/ground";
 
@@ -149,7 +151,7 @@ function cell(key: string) {
     const line = [t];
     waiting.set(url, line);
     loader.load(
-      url,
+      lean.on ? url.replace("/residents/", "/residents/small/") : url,
       (sheet) => {
         sheets.set(url, sheet);
         waiting.delete(url);
@@ -298,7 +300,7 @@ export class Card {
     this.shadow.renderOrder = 1;
     this.group.add(this.shadow, this.mesh);
     this.idle = Math.random() * 10;
-    if (!art.lazy) this.preload();
+    if (!art.lazy) this.preload(true);
   }
 
   setArt(art: CardArt) {
@@ -307,9 +309,18 @@ export class Card {
     this.preload();
   }
 
-  /** Fetches every drawing they have. */
-  preload() {
+  /**
+   * Fetches every drawing they have. For somebody just stood in the city it is only how they
+   * stand that is wanted straight away; how they move can follow once the city is up. A phone
+   * has no room for all of it, and fetches each move the first time it is made.
+   */
+  preload(calm = false) {
     const a = this.art;
+    if (calm) {
+      const rest = [a.back, a.left, a.right, ...(lean.on ? [] : [...Object.values(a.cycle ?? a.walk ?? {}).flat(), ...Object.values(a.poses ?? {}).flatMap((p) => (typeof p === "string" ? [p] : Object.values(p)))])];
+      for (const src of rest) if (src) later(() => cutout(src));
+      return;
+    }
     const poses = Object.values(a.poses ?? {}).flatMap((p) =>
       typeof p === "string" ? [p] : Object.values(p),
     );
@@ -441,7 +452,7 @@ export class Card {
     }
     // A frame still on its way: hold the last one rather than blink.
     const ready = (cutout(src).image as { width?: number } | null)?.width;
-    if (src !== this.current && !ready && this.current && (cycle || ride || this.art.lazy)) src = this.current;
+    if (src !== this.current && !ready && this.current) src = this.current;
     if (src !== this.current) {
       this.current = src;
       this.mat.map = cutout(src);

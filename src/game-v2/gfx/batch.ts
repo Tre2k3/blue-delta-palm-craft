@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { lean } from "./tex";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
 const _m = new THREE.Matrix4();
@@ -6,6 +7,19 @@ const _q = new THREE.Quaternion();
 const _e = new THREE.Euler();
 const _p = new THREE.Vector3();
 const _s = new THREE.Vector3(1, 1, 1);
+
+/** Which way each corner faces, kept to one byte a side instead of four: a phone has the city to hold as well. */
+function slim(g: THREE.BufferGeometry) {
+  const n = g.attributes.normal;
+  if (!n || !(n.array instanceof Float32Array)) return;
+  const out = new Int8Array(n.count * 4);
+  for (let i = 0; i < n.count; i++) {
+    out[i * 4] = Math.round(n.getX(i) * 127);
+    out[i * 4 + 1] = Math.round(n.getY(i) * 127);
+    out[i * 4 + 2] = Math.round(n.getZ(i) * 127);
+  }
+  g.setAttribute("normal", new THREE.BufferAttribute(out, 4, true));
+}
 
 /**
  * Collects static geometry by material and merges each bucket into one mesh.
@@ -107,6 +121,7 @@ export class Batch {
       const merged = mergeGeometries(list, false);
       for (const g of list) g.dispose();
       if (!merged) return;
+      if (lean.on) slim(merged);
       const mesh = new THREE.Mesh(merged, mat);
       mesh.castShadow = opts.cast ?? false;
       mesh.receiveShadow = opts.receive ?? true;

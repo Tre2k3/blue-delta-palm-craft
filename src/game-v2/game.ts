@@ -49,7 +49,7 @@ import type {
 } from "./core/types";
 import { TAU, clamp, damp, dampAngle, pick, wrapAngle } from "./core/util";
 import { lean } from "./gfx/tex";
-import { makeStage, pickQuality, qualityIsChosen, type Quality, type Stage } from "./gfx/render";
+import { makeStage, pickQuality, qualityIsChosen, tooMuch, wasTooMuch, type Quality, type Stage } from "./gfx/render";
 import { Lite } from "./gfx/lite";
 import { Sacks } from "./play/sacks";
 import { PHASES, Sky, type Phase } from "./gfx/sky";
@@ -408,6 +408,7 @@ const _shade = new THREE.Color();
 /** The courts a game can be picked up on. "moriah" is the north court at Halle. */
 import { Paths } from "./world/paths";
 import { SNACK, TICKET, type Film } from "./play/films";
+import { Donuts } from "./play/donuts";
 import { holdSnack, snackSprite, type Snack } from "./actors/snack";
 import { Projector } from "./core/projector";
 import { Theater } from "./play/theater";
@@ -444,6 +445,7 @@ export class Game {
   readonly lot = buildDriveScreen();
   private outdoors = false;
   theater!: Theater;
+  donuts!: Donuts;
   /** What he has from the counter at the picture house, and the picture of it in his hands. */
   private snack: Snack | null = null;
   private held: THREE.Sprite | null = null;
@@ -844,6 +846,7 @@ export class Game {
     lean.on =
       pickQuality() === "low" ||
       (window.matchMedia("(pointer: coarse)").matches && Math.min(window.screen.width, window.screen.height) < 600);
+    lean.tight = wasTooMuch();
     this.city = buildCity();
     this.skyShow = buildSkyShow();
     this.city.exterior.add(this.skyShow.group);
@@ -990,6 +993,7 @@ export class Game {
     this.whack = new Whack(this);
     this.board = new TableGames(this);
     this.theater = new Theater(this);
+    this.donuts = new Donuts(this);
     this.crew = new Crew(this);
     this.account = new Account(this);
     this.crew.onTable = (from, msg) => this.board.onNet(from, msg);
@@ -2683,6 +2687,11 @@ export class Game {
     };
   }
 
+  /** A phone, or a machine set to low. */
+  get light() {
+    return lean.on;
+  }
+
   /**
    * While the title is up, everything along the opening flight is put on the graphics card a
    * piece at a time. Left until the lens got there, it stopped the flight dead in mid-air.
@@ -4022,6 +4031,7 @@ export class Game {
 
   /** The pause menu's graphics switch. "auto" hands the choice back to the frame rate. */
   setQuality(q: Quality | "auto") {
+    tooMuch(false);
     this.auto = q === "auto";
     try {
       if (q === "auto") localStorage.removeItem("sack-v2-quality");
@@ -6040,6 +6050,7 @@ export class Game {
       }
     }
     if (!this.held && this.snack) this.scene.add((this.held = snackSprite()));
+    this.donuts.update(paused ? 0 : dt);
     this.theater.draw(paused ? 0 : dt);
     if (this.held) holdSnack(this.held, this.show.watching || this.mode !== "walk" ? null : this.snack, this.benji, cam, this.tint, this.time);
     if (this.place !== "street") {
@@ -6539,6 +6550,7 @@ export class Game {
       eyes: this.eyes,
       seated: this.show.watching ? { view: this.theater.view, corn: this.theater.corn, drink: this.theater.drink, id: this.theater.seat.id, lot: this.outdoors } : null,
       snack: this.snack,
+      donut: this.donuts.hud(),
       outfits: [...s.outfits],
       owned: [...s.owned],
       bait: s.bait,

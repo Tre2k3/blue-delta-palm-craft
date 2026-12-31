@@ -1,5 +1,6 @@
 import type { HeadsetHud } from "../xr/headset";
 import type { ShopHud } from "../play/shopping";
+import type { DonutHud } from "../play/donuts";
 import type { BallHud } from "../play/streetball";
 import type { OutfitId } from "../assets/cast";
 import type { Design } from "../play/design";
@@ -430,6 +431,8 @@ export type HudState = {
   /** Sat at the pictures: which view, what is left in his hands, which seat, and whether it is the drive-in. */
   seated: { view: "seat" | "wide"; corn: number; drink: number; id: string; lot: boolean } | null;
   /** What he bought at the counter there. */
+  /** The donut in his hand, and how many more are in the bag. */
+  donut: DonutHud | null;
   snack: "popcorn" | "drink" | "both" | null;
   outfits: OutfitId[];
   owned: string[];

@@ -102,7 +102,7 @@ export class Shopping {
       g.save.flags[key] = true;
       g.persist();
     }
-    g.toast(def.style === "grocery" ? "Get a basket or a cart, fill it up, then see a cashier or ring it up yourself." : def.style === "store" ? "Walk up to a shelf to look through it. Pay at the register." : "Look round. Anything framed on the wall has a story.", 4.5);
+    g.toast(def.style === "grocery" ? "Get a basket or a cart, fill it up, then see a cashier or ring it up yourself." : def.id === "gibsons" ? "Step up to the counter and order. What you buy is yours to eat." : def.style === "store" ? "Walk up to a shelf to look through it. Pay at the register." : "Look round. Anything framed on the wall has a story.", 4.5);
   }
 
   /** Back out on the street. Whatever he did not pay for goes back on the shelf. */
@@ -177,12 +177,12 @@ export class Shopping {
     def.shelves.forEach((sh, i) => {
       const p = s.shelves[i];
       if (p)
-        spot(p.x, p.z, def.style === "diner" ? 0.95 : 1.25, `Look through: ${sh.name}`, () => {
+        spot(p.x, p.z, def.style === "diner" ? 0.95 : 1.25, def.style === "diner" ? `Order: ${sh.name}` : `Look through: ${sh.name}`, () => {
           this.shelf = i;
           g.open("shelf");
         });
     });
-    spot(s.till.x, s.till.z, def.style === "grocery" ? 1.1 : 1.5, () => (this.basket.length ? `Pay at the register · $${this.total}` : `Talk to ${def.keeper.name}`), () => this.register());
+    spot(s.till.x, s.till.z, def.style === "grocery" ? 1.1 : 1.5, () => (this.basket.length ? `Pay at the register · $${this.total}` : def.style === "diner" ? `Order from ${def.keeper.name}` : `Talk to ${def.keeper.name}`), () => this.register());
     for (const p of s.lanes) spot(p.x, p.z, 1.1, () => (this.basket.length ? `Pay at the register · $${this.total}` : "Say hello to the cashier"), () => this.register(true));
     for (const p of s.selfs) spot(p.x, p.z, 0.95, () => (this.basket.length ? `Ring it up yourself · ${this.basket.length} to scan` : "Self-checkout: nothing to scan yet"), () => this.kiosk());
     for (const p of s.carriers) spot(p.x, p.z, 1.2, () => (this.carry === p.kind ? `Put the ${p.kind} back` : `Take a ${p.kind}`), () => this.take(p.kind));
@@ -201,14 +201,26 @@ export class Shopping {
     return !!w.eat && this.at.style !== "store" && this.at.style !== "grocery";
   }
 
+  /** Along the counter to the next case. */
+  look(i: number) {
+    this.shelf = i;
+    this.g.sound.ui();
+    this.g.push();
+  }
+
   pick(w: Ware) {
     const g = this.g;
     if (this.served(w)) {
       if (!g.spend(w.price)) return;
       this.own(w);
+      g.troupes.shop?.serveAt(g.pos.x, g.pos.z);
+      if (w.donuts) {
+        g.close();
+        g.donuts.buy(w);
+        return g.push();
+      }
       g.feed(w.eat!);
       g.sound.crunch();
-      g.troupes.shop?.serveAt(g.pos.x, g.pos.z);
       g.toast(w.line, 4);
       return;
     }
@@ -275,6 +287,13 @@ export class Shopping {
       return this.g.say("The cashier", ["Did you find everything all right?", "Paper or plastic?", "Twelve items or less on this one. I'm not counting. I am counting."][this.hello++ % 3]!);
     }
     const { keeper } = this.at;
+    // Over a counter, whoever is behind it takes the order.
+    if (this.at.style === "diner") {
+      this.shelf = 0;
+      this.g.troupes.shop?.serveAt(this.g.pos.x, this.g.pos.z);
+      this.g.toast(`${keeper.name}: ${keeper.hello[this.hello++ % keeper.hello.length]!}`, 4);
+      return this.g.open("shelf");
+    }
     this.g.say(keeper.name, keeper.hello[this.hello++ % keeper.hello.length]!);
     this.g.troupes.shop?.serveAt(this.g.pos.x, this.g.pos.z);
   }

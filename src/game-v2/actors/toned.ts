@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { lean } from "../gfx/tex";
 import { poseGain, poseImage } from "./poseTone";
 
 // A crowd's worth of drawings arrives while the city is loading. The ones that need their colours
@@ -10,18 +11,43 @@ type Made = { url: string; data?: Uint8ClampedArray<ArrayBuffer>; width: number;
 
 const pictures = new THREE.ImageLoader();
 const asked = new Map<string, Done[]>();
-const ready = new Map<string, ImageData>();
+const ready = new Map<string, Drawing>();
 let helper: Worker | null | undefined;
 
-const onPage = (url: string, done: Done) => void pictures.load(url, (image) => done(poseImage(url, image)));
+/** On a phone nobody is ever drawn taller than this many pixels, so the picture is not kept bigger. */
+const TALL = 560;
+/** A picture brought down to what a phone will show of it. `cap` is the most rows worth keeping. */
+export function fitted(d: Drawing, cap = lean.tight ? 380 : TALL): Drawing {
+  if (!lean.on || d.height <= cap) return d;
+  const c = document.createElement("canvas");
+  c.height = cap;
+  c.width = Math.max(1, Math.round((d.width * cap) / d.height));
+  const g = c.getContext("2d");
+  if (!g) return d;
+  g.imageSmoothingQuality = "high";
+  if (d instanceof ImageData) {
+    const whole = document.createElement("canvas");
+    whole.width = d.width;
+    whole.height = d.height;
+    const w = whole.getContext("2d");
+    if (!w) return d;
+    w.putImageData(d, 0, 0);
+    g.drawImage(whole, 0, 0, c.width, c.height);
+    whole.width = whole.height = 0;
+  } else g.drawImage(d, 0, 0, c.width, c.height);
+  return c;
+}
+
+const onPage = (url: string, done: Done) => void pictures.load(url, (image) => done(fitted(poseImage(url, image))));
 
 function settle(url: string, made: ImageData | null) {
   const line = asked.get(url);
   if (!line) return;
   asked.delete(url);
-  if (made) ready.set(url, made);
+  const kept = made && fitted(made);
+  if (kept) ready.set(url, kept);
   for (const done of line) {
-    if (made) done(made);
+    if (kept) done(kept);
     else onPage(url, done);
   }
 }

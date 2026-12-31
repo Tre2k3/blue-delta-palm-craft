@@ -1,4 +1,5 @@
 import type { RESIDENTS } from "../assets/cast";
+import { BUTTERMILK, DOZEN, GLAZED, HOLES, MAPLE, ORLEANS, type Donut } from "./donuts";
 import { LANDMARKS, SITES, sitePoint, siteFrame, type SiteId } from "../world/map";
 
 export type ShopId =
@@ -11,7 +12,7 @@ export type ShopStyle = "store" | "grocery" | "diner" | "lanes" | "hall" | "chur
 
 /** What it looks like on the shelf. */
 export type Form = "box" | "can" | "flat" | "bag" | "record";
-export type Ware = { id: string; name: string; price: number; back: string; ink: string; form: Form; line: string; /** Seconds it keeps him going, if he can eat it. */ eat?: number };
+export type Ware = { id: string; name: string; price: number; back: string; ink: string; form: Form; line: string; /** Seconds it keeps him going, if he can eat it. */ eat?: number; /** Donuts: how each one in it looks. They go in his hand, to be eaten a bite at a time. */ donuts?: Donut[] };
 export type Shelf = { name: string; wares: Ware[] };
 export type Fact = { title: string; text: string };
 export type ShopDef = {
@@ -31,6 +32,7 @@ export type ShopDef = {
 };
 
 const w = (name: string, price: number, back: string, ink: string, form: Form, line: string, eat?: number): Ware => ({ id: name.toLowerCase().replace(/[^a-z0-9]+/g, "-"), name, price, back, ink, form, line, ...(eat ? { eat } : {}) });
+const dn = (ware: Ware, donuts: Donut[]): Ware => ({ ...ware, donuts });
 const shelf = (name: string, ...wares: Ware[]): Shelf => ({ name, wares });
 
 const CANDY = shelf("Candy", w("Penny Candy", 1, "#ff7ab0", "#ffffff", "bag", "A little white bag, twisted shut. The clerk lets you point.", 30), w("Peanut Brittle", 2, "#c8892e", "#fff3d0", "box", "Made to break. Mind your teeth.", 60), w("Moon Cookie", 1, "#4a2c18", "#ffd98a", "flat", "Marshmallow between two cookies, dipped in chocolate.", 45));
@@ -138,8 +140,8 @@ export const SHOPS: ShopDef[] = [
     look: { floor: ["#f4efe4", "#e07a9a"], wall: 0xfff1dc, trim: 0xd8262e, neon: "#ff4a4a" },
     keeper: { name: "Big Roy", art: "uncle", hello: ["Hot ones coming up. Sit anywhere.", "Buttermilk's gone by nine most days. You're lucky.", "Cops, nurses, preachers, night shift: everybody sits at this counter."] },
     shelves: [
-      shelf("The donut case", w("Glazed", 2, "#f0c070", "#ffffff", "flat", "Still warm. Nobody in Memphis stops at one.", 90), w("Maple Bacon", 3, "#b8742a", "#5a1a10", "flat", "Breakfast, all of it, on one donut.", 120), w("Buttermilk", 2, "#d89a4a", "#fff3d8", "flat", "The ugly one. The best one.", 100)),
-      shelf("By the box", w("A Dozen Mixed", 14, "#ffffff", "#d8262e", "box", "Carry it flat. Everybody at work will love you.", 300), w("Donut Holes", 3, "#ffe0a0", "#8a4a10", "bag", "Don't count them.", 60), w("New Orleans", 3, "#8a5ac8", "#ffffff", "flat", "Cream-filled and powdered. Wear a dark shirt at your own risk.", 100)),
+      shelf("The donut case", dn(w("Glazed", 2, "#f0c070", "#ffffff", "flat", "Still warm. Nobody in Memphis stops at one.", 90), [GLAZED]), dn(w("Maple Bacon", 3, "#b8742a", "#5a1a10", "flat", "Breakfast, all of it, on one donut.", 120), [MAPLE]), dn(w("Buttermilk", 2, "#d89a4a", "#fff3d8", "flat", "The ugly one. The best one.", 100), [BUTTERMILK])),
+      shelf("By the box", dn(w("A Dozen Mixed", 14, "#ffffff", "#d8262e", "box", "Carry it flat. Everybody at work will love you.", 300), DOZEN), dn(w("Donut Holes", 3, "#ffe0a0", "#8a4a10", "bag", "Don't count them.", 60), HOLES), dn(w("New Orleans", 3, "#8a5ac8", "#ffffff", "flat", "Cream-filled and powdered. Wear a dark shirt at your own risk.", 100), [ORLEANS])),
       shelf("Drinks", w("Black Coffee", 1, "#3a2010", "#ffe0b0", "can", "Refills until you leave.", 60), w("Chocolate Milk", 2, "#7a4a2a", "#ffffff", "can", "The right answer.", 60), w("Orange Juice", 2, "#ffa02a", "#ffffff", "can", "So you can say you had fruit.", 60)),
     ],
     facts: [{ title: "Gibson's", text: SITES.gibsons.text }],

@@ -2,12 +2,12 @@ import { SHEET, type CardArt, type View } from "../actors/card";
 import type { Shopper } from "../actors/crowd";
 import { characters } from "./characters";
 
-const V = "?v=9";
+const V = "?v=10";
 const turn = (folder: string): CardArt => ({
-  front: `/game-v2/characters/${folder}/front.png${V}`,
-  back: `/game-v2/characters/${folder}/back.png${V}`,
-  left: `/game-v2/characters/${folder}/left.png${V}`,
-  right: `/game-v2/characters/${folder}/right.png${V}`,
+  front: `/game-v2/characters/${folder}/front.webp${V}`,
+  back: `/game-v2/characters/${folder}/back.webp${V}`,
+  left: `/game-v2/characters/${folder}/left.webp${V}`,
+  right: `/game-v2/characters/${folder}/right.webp${V}`,
 });
 
 const FITS = "/game-v2/characters/benji-fits";
@@ -235,9 +235,9 @@ const ped = (name: string, height: number, cheer = 1.12, like = name): { art: Ca
   const ride = Array.from({ length: 8 }, (_, k) => f(`-ride-${k}.webp`));
   return {
     art: {
-      front: again ? f(".webp") : f(`.png${V}`),
+      front: again ? f(".webp") : f(`.webp${V}`),
       back: f("-back.webp?v=2"),
-      walk: { front: [again ? f("-walk.webp") : f(`-walk.png${V}`), f("-walk-b.webp")], back: [f("-walk-back.webp?v=2"), f("-walk-back-b.webp")] },
+      walk: { front: [again ? f("-walk.webp") : f(`-walk.webp${V}`), f("-walk-b.webp")], back: [f("-walk-back.webp?v=2"), f("-walk-back-b.webp")] },
       ride: { left: ride, right: ride.map((r) => `flip:${r}`) },
       poses: {
         cheer: { front: f("-cheer-front.webp"), back: f("-cheer-back.webp") },
