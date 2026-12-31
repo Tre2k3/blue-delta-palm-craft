@@ -303,6 +303,9 @@ export class Card {
     if (!art.lazy) this.preload(true);
   }
 
+  /** Been near enough to talk to. */
+  private met = false;
+
   setArt(art: CardArt) {
     this.art = art;
     this.current = "";
@@ -314,8 +317,13 @@ export class Card {
    * stand that is wanted straight away; how they move can follow once the city is up. A phone
    * has no room for all of it, and fetches each move the first time it is made.
    */
-  preload(calm = false) {
+  preload(calm = false, talkOnly = false) {
     const a = this.art;
+    if (talkOnly) {
+      const talk = a.poses?.talk;
+      for (const src of typeof talk === "string" ? [talk] : Object.values(talk ?? {})) if (src) cutout(src);
+      return;
+    }
     if (calm) {
       const rest = [a.back, a.left, a.right, ...(lean.on ? [] : [...Object.values(a.cycle ?? a.walk ?? {}).flat(), ...Object.values(a.poses ?? {}).flatMap((p) => (typeof p === "string" ? [p] : Object.values(p)))])];
       for (const src of rest) if (src) later(() => cutout(src));
@@ -390,6 +398,11 @@ export class Card {
     const toCam = Math.atan2(camera.x - _world.x, camera.z - _world.z);
     const rel = wrapAngle(toCam - this.heading);
     const abs = Math.abs(rel);
+    // Close enough to be spoken to: have the rest of their drawings in before they are wanted.
+    if (!this.met && Math.abs(camera.x - _world.x) + Math.abs(camera.z - _world.z) < 24) {
+      this.met = true;
+      if (!this.art.lazy) this.preload(false, lean.on);
+    }
     // The side the camera is on. A pose can have a drawing for a side the standing art has none for.
     let seen: View = !this.art.back
       ? "front"

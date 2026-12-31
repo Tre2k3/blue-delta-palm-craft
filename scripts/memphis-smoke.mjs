@@ -2492,8 +2492,13 @@ try {
     g.warp(a.ogStand.x, a.ogStand.z + 2.6, Math.PI);
     run(30);
     g.say("Court OG", "Run it back.");
-    run(10);
     const og = g.npcs.find((n) => n.id === "courtOg").card;
+    // His drawings come in as Benji walks up: give them the moment a walk takes.
+    for (let i = 0; i < 60 && !/talk/.test(og.current || ""); i++) {
+      run(1);
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    run(10);
     const talking = { pose: og.pose, file: (og.current || "").split("/").pop() };
     g.dialogue.length = 0;
     run(3);
