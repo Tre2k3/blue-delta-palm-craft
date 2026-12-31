@@ -911,6 +911,8 @@ export function storefrontTex(seed: number, accent: string, dark = false) {
     g.drawImage(inside, 0, 0);
     front(g, true);
   });
+  // Done with: a phone counts it until it is handed back.
+  inside.width = inside.height = 0;
   trim(map, glow);
   return { map, glow };
 }
