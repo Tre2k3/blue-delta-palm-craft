@@ -22,7 +22,33 @@ const browser = await chromium.launch({
 });
 await mkdir(out, { recursive: true });
 const errors = [];
+let lastPass = Date.now();
+let lastName = "the start";
+/** A page that never answers would sit here until the job runs out of time. After ten minutes without a check, say where it is stuck. */
+const watchForFreeze = async (page) => {
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Debugger.enable");
+  let stack = null;
+  cdp.on("Debugger.paused", (e) => (stack = e.callFrames));
+  const timer = setInterval(async () => {
+    if (Date.now() - lastPass < 600_000) return;
+    clearInterval(timer);
+    console.error(`FROZEN after "${lastName}"`);
+    cdp.send("Debugger.pause").catch(() => {});
+    await new Promise((r) => setTimeout(r, 4000));
+    for (const f of (stack ?? []).slice(0, 12)) {
+      const local = await cdp.send("Runtime.getProperties", { objectId: f.scopeChain[0].object.objectId }).catch(() => ({ result: [] }));
+      const values = local.result.map((v) => `${v.name}=${v.value?.value ?? v.value?.unserializableValue ?? v.value?.description ?? ""}`).join(" ");
+      console.error(`  ${f.functionName || "(anonymous)"} ${f.url.split("/").pop()}:${f.location.lineNumber + 1}:${f.location.columnNumber + 1}  ${values.slice(0, 400)}`);
+    }
+    if (!stack) console.error("  the page did not stop for the debugger");
+    process.exit(1);
+  }, 5000);
+  timer.unref();
+};
 const check = (ok, name, detail) => {
+  lastPass = Date.now();
+  lastName = name;
   assert.ok(ok, `${name}: ${JSON.stringify(detail)}`);
   console.log(`PASS: ${name}`, detail ?? "");
 };
@@ -30,6 +56,7 @@ const check = (ok, name, detail) => {
 try {
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
   page.on("pageerror", (e) => errors.push(e.message));
+  await watchForFreeze(page);
   // A stand-in controller the test can press.
   await page.addInitScript(() => {
     const pad = {
@@ -6480,7 +6507,7 @@ try {
   check(learn.place === "forum" && learn.quarters >= 1 && learn.far === 0 && learn.sat && learn.stood && learn.back === "street", "the Grizzlies game plays on by itself, on the floor, and he can sit down, stand up and go home", learn);
 
   for (const size of [1, 2]) {
-    const ball = await page.evaluate((n) => {
+    const ball = await page.evaluate(async (n) => {
       const g = window.__GAME__;
       const s = g.streetball;
       const c = g.courts.river;
@@ -6497,7 +6524,9 @@ try {
           g.input.press("action");
           shots++;
         }
-        g.tick(1 / 60);
+        // Drawn only now and then: a game can run to 20,000 steps, and a picture takes the software renderer a sixth of a second.
+        g.tick(1 / 60, i % 120 === 0);
+        if (i % 1200 === 1199) await new Promise((r) => setTimeout(r, 0));
       }
       const r = { size: n, shots, seconds: Math.round(s.t ?? 0), score: s.peek().score, done: !!g.results, phases: Object.keys(seen), title: g.results && g.results.title };
       if (g.activity) g.activity.quit();

@@ -1330,7 +1330,7 @@ export class Doings {
 type Look = (typeof EVERYONE)[number];
 
 /** A step of a turn toward a heading. */
-const turnTo = (from: number, to: number, dt: number) => from + wrapAngle(to - from) * Math.min(1, dt * 6);
+const turnTo = (from: number, to: number, dt: number) => wrapAngle(from + wrapAngle(to - from) * Math.min(1, dt * 6));
 
 let dots: THREE.Texture[] | null = null;
 /** A speech bubble with one, two and three dots in it. */

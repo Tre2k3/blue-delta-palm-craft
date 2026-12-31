@@ -296,7 +296,7 @@ export class Citizens {
       }
       edge = next;
     }
-    if (back[to]! < 0) return null;
+    if (!(back[to]! >= 0)) return null;
     const raw = [b];
     for (let i = to; i !== from; i = back[i]!) raw.push(px(i));
     raw.push(a);

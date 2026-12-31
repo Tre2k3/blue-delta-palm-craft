@@ -22,11 +22,11 @@ export function damp(rate: number, dt: number) {
   return 1 - Math.exp(-rate * dt);
 }
 
+/** The same angle between -PI and PI. One step however far round it is; a number that is not one comes back as 0. */
 export function wrapAngle(a: number) {
-  let x = a;
-  while (x > Math.PI) x -= TAU;
-  while (x < -Math.PI) x += TAU;
-  return x;
+  if (a <= Math.PI && a >= -Math.PI) return a;
+  const x = a - TAU * Math.round(a / TAU);
+  return Number.isFinite(x) ? x : 0;
 }
 
 export function dampAngle(current: number, target: number, amount: number) {

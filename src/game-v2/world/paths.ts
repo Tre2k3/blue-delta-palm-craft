@@ -95,7 +95,7 @@ export class Paths {
         this.queue[tail++] = q;
       }
     }
-    if (this.from[start]! < 0) return null;
+    if (!(this.from[start]! >= 0)) return null;
     const cells: P[] = [];
     for (let k = start; k !== goal; k = this.from[k]!) cells.push(this.at(k));
     cells.push(this.at(goal));
