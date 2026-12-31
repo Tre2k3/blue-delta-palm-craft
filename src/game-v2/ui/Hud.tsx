@@ -3,7 +3,7 @@ import { TinyyLive } from "./TinyyLive";
 import { Party } from "./Party";
 import { Photo } from "./Photo";
 import { TableScreen } from "./Tables";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode, type Ref } from "react";
 import type { Action, Nav } from "../core/input";
 import type { HudState, Live, Reveal } from "../core/types";
 import { formatClock } from "../core/util";
@@ -385,30 +385,11 @@ export function Hud({ game, hud }: { game: Game; hud: HudState }) {
             </div>
           )}
             {hud.buff && <span className={`sr-chip !py-1 !text-[11px] !text-[#39ff14] ${hud.free ? "max-sm:hidden" : ""}`}>{hud.buff}</span>}
-            {touch && outdoors && !activity && <canvas ref={mini} width={150} height={150} className="mt-1 h-[104px] w-[104px] rounded-xl border border-white/20 opacity-90" />}
+            {touch && outdoors && !activity && <canvas ref={mini} width={150} height={150} data-mini className="mt-1 h-[104px] w-[104px] rounded-xl max-sm:absolute max-sm:left-0 max-sm:top-[164px] max-sm:mt-0 border border-white/20 opacity-90" />}
           </div>
 
           {/* Mission. */}
-          {hud.mission && !activity && (
-            <div className="sr-card sr-card-green absolute right-3 top-[176px] z-20 w-[min(56vw,400px)] px-3.5 py-3 sm:right-4 sm:top-4 sm:w-[min(46vw,400px)]">
-              <div className="flex items-center justify-between gap-3 text-[11px] font-bold uppercase tracking-[0.13em] text-[#1fdc5a]">
-                <span>{hud.mission.chapter}</span>
-                <span className="flex items-center gap-[3px]" aria-label={`${hud.mission.index} of ${hud.mission.total}`}>
-                  {Array.from({ length: hud.mission.total }, (_, i) => (
-                    <span key={i} className={`hidden h-1.5 rounded-full sm:block ${i + 1 === hud.mission!.index ? "w-4 bg-[#f0bb3c]" : i + 1 < hud.mission!.index ? "w-1.5 bg-[#1fdc5a]" : "w-1.5 bg-white/20"}`} />
-                  ))}
-                  <span className="ml-1.5 text-white/45">
-                    {hud.mission.index}/{hud.mission.total}
-                  </span>
-                </span>
-              </div>
-              <div className="mt-1.5 text-[15px] font-medium leading-tight text-white sm:text-[17px]">{hud.mission.title}</div>
-              <div className="mt-1 flex items-end justify-between gap-3">
-                <div className="text-[11px] leading-snug text-white/60 sm:text-[12.5px]">{hud.mission.detail}</div>
-                <span ref={goal} className="shrink-0 whitespace-nowrap text-[12px] font-bold uppercase text-[#1fdc5a]" />
-              </div>
-            </div>
-          )}
+          {hud.mission && !activity && <MissionCard key={`${hud.mission.chapter}${hud.mission.index}`} m={hud.mission} goal={goal} folds={touch} />}
 
           {hud.ball ? <ScoreBug b={hud.ball} touch={touch} /> : activity && <ActivityBar hud={hud} />}
 
@@ -732,6 +713,57 @@ function useLanding(flying: boolean) {
     return () => clearTimeout(down);
   }, [flying]);
   return flown && !flying;
+}
+
+/**
+ * What he is out to do. It stays until it is done, but on a phone it only says it in full for a few
+ * seconds when it is new, then folds to one line out of the way. A tap opens it again.
+ */
+function MissionCard({ m, goal, folds }: { m: NonNullable<HudState["mission"]>; goal: Ref<HTMLSpanElement>; folds: boolean }) {
+  const [open, setOpen] = useState(true);
+  useEffect(() => {
+    if (!folds || !open) return;
+    const t = setTimeout(() => setOpen(false), 8000);
+    return () => clearTimeout(t);
+  }, [folds, open]);
+  const far = <span ref={goal} className="shrink-0 whitespace-nowrap text-[12px] font-bold uppercase text-[#1fdc5a]" />;
+  if (folds && !open)
+    return (
+      <button
+        data-mission="folded"
+        aria-expanded={false}
+        aria-label={`Mission: ${m.title}. Tap for more.`}
+        className="sr-card sr-card-green pointer-events-auto absolute right-3 top-[176px] z-20 flex max-w-[56vw] items-center gap-2 !rounded-full px-3.5 py-2 text-left sm:right-4 sm:top-4 sm:max-w-[min(40vw,300px)]"
+        onClick={() => setOpen(true)}
+      >
+        <span className="min-w-0 truncate text-[12px] font-bold text-white">{m.title}</span>
+        {far}
+      </button>
+    );
+  return (
+    <div
+      data-mission="open"
+      className={`sr-card sr-card-green absolute right-3 top-[176px] z-20 w-[min(56vw,400px)] px-3.5 py-3 sm:right-4 sm:top-4 sm:w-[min(46vw,400px)] ${folds ? "pointer-events-auto" : ""}`}
+      onClick={folds ? () => setOpen(false) : undefined}
+    >
+      <div className="flex items-center justify-between gap-3 text-[11px] font-bold uppercase tracking-[0.13em] text-[#1fdc5a]">
+        <span>{m.chapter}</span>
+        <span className="flex items-center gap-[3px]" aria-label={`${m.index} of ${m.total}`}>
+          {Array.from({ length: m.total }, (_, i) => (
+            <span key={i} className={`hidden h-1.5 rounded-full sm:block ${i + 1 === m.index ? "w-4 bg-[#f0bb3c]" : i + 1 < m.index ? "w-1.5 bg-[#1fdc5a]" : "w-1.5 bg-white/20"}`} />
+          ))}
+          <span className="ml-1.5 text-white/45">
+            {m.index}/{m.total}
+          </span>
+        </span>
+      </div>
+      <div className="mt-1.5 text-[15px] font-medium leading-tight text-white sm:text-[17px]">{m.title}</div>
+      <div className="mt-1 flex items-end justify-between gap-3">
+        <div className="text-[11px] leading-snug text-white/60 sm:text-[12.5px]">{m.detail}</div>
+        {far}
+      </div>
+    </div>
+  );
 }
 
 /** The opening's titles. The bars stay a moment after it, to draw back rather than vanish. */

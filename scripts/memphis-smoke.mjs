@@ -7519,6 +7519,30 @@ try {
   );
   await xrPage.close();
 
+  // A phone held upright: the mission says itself in full, folds out of the way, and opens again at a tap.
+  const upright = await browser.newPage({ viewport: { width: 360, height: 680 }, hasTouch: true, isMobile: true });
+  upright.on("pageerror", (e) => errors.push(`upright: ${e.message}`));
+  await upright.goto(new URL("/?intro=0", page.url()).href, { waitUntil: "commit" });
+  await upright.waitForSelector("[data-loading].opacity-0", { state: "attached", timeout: 180000 });
+  await upright.evaluate(() => {
+    const g = window.__GAME__;
+    cancelAnimationFrame(g.raf);
+    g.raf = 0;
+    g.play(true);
+    for (let i = 0; i < 20; i++) g.tick(1 / 30, false);
+  });
+  const said = await upright.waitForSelector("[data-mission=open]", { timeout: 60000 }).then(() => true, () => false);
+  const folded = await upright.waitForSelector("[data-mission=folded]", { timeout: 60000 }).then(() => true, () => false);
+  const clear = await upright.evaluate(() => {
+    const box = (q) => document.querySelector(q)?.getBoundingClientRect();
+    const [map, row, card] = [box("[data-mini]"), box("[data-crew-chip]"), box("[data-mission]")];
+    return { map: map?.top, row: row?.bottom, tall: card?.height };
+  });
+  await upright.tap("[data-mission]");
+  const again = await upright.waitForSelector("[data-mission=open]", { timeout: 30000 }).then(() => true, () => false);
+  check(said && folded && again && clear.map >= clear.row && clear.tall < 50, "on a phone the mission folds to one line, and the buttons stay off the map", { said, folded, again, ...clear });
+  await upright.close();
+
   check(errors.length === 0, "no page errors", errors);
   console.log("Memphis smoke passed.");
 } finally {

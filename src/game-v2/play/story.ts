@@ -43,7 +43,7 @@ export const CHAPTERS: Chapter[] = [
   {
     name: "THE DROP DAY",
     steps: [
-      { id: "hq", title: "Step into the boutique", detail: "It's Drop Day. SackReligious HQ is right behind you.", poi: "hq", done: "entered_hq", pay: 0, respect: 2 },
+      { id: "hq", title: "Step into the boutique", detail: "It's Drop Day. Follow the green marker to SackReligious HQ.", poi: "hq", done: "entered_hq", pay: 0, respect: 2 },
       { id: "meet", title: "Secure the new drop", detail: "Talk to K Blanco at the counter.", poi: "hq", done: "met_k", pay: 0, respect: 3 },
       { id: "deliver", title: "Run the drop", detail: "Take the package to Court OG at the 901 Court.", poi: "court", done: "delivered", pay: 80, respect: 10 },
       { id: "hoops", title: "Earn the court", detail: "Score 10 in a shootout. OG is watching.", poi: "court", done: "hoops_10", pay: 60, respect: 8 },
