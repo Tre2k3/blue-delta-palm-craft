@@ -907,7 +907,7 @@ export class PigRace extends FairThing {
         Y0,
         P.z + Math.sin(a) * (P.halfZ + lane),
       );
-      p.rotation.y = Math.atan2(-Math.sin(a) * P.halfX, Math.cos(a) * P.halfZ) + Math.PI;
+      p.rotation.y = Math.atan2(-Math.sin(a) * P.halfX, Math.cos(a) * P.halfZ);
       p.position.y = Y0 + (this.phase === "race" ? Math.abs(Math.sin(this.t * 14 + i)) * 0.08 : 0);
     });
   }

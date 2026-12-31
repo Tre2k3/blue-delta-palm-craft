@@ -1911,7 +1911,7 @@ export function buildFair(ctx: BuildCtx): Fair {
             Y0,
             PG.z + Math.sin(a) * PG.halfZ * 0.9 + (i - 1.5) * 0.4,
           );
-          p.rotation.y = Math.atan2(-Math.sin(a) * PG.halfX, Math.cos(a) * PG.halfZ) + Math.PI;
+          p.rotation.y = Math.atan2(-Math.sin(a) * PG.halfX, Math.cos(a) * PG.halfZ);
         });
       // The bull shifts in the arena; goats wander their pen.
       if (!held.has("bull")) bull.rotation.y = Math.sin(time * 0.3) * 0.8;
@@ -2011,15 +2011,33 @@ function horseMesh(color: number) {
 function pigMesh(color: number) {
   const g = new THREE.Group();
   const m = std(color, 0.6);
-  const body = new THREE.Mesh(new THREE.SphereGeometry(0.4, 10, 8), m);
+  const body = new THREE.Mesh(new THREE.SphereGeometry(0.4, 18, 14), m);
   body.scale.set(0.8, 0.75, 1.2);
   body.position.y = 0.42;
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.24, 8, 6), m);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.24, 16, 12), m);
   head.position.set(0, 0.5, 0.5);
   const snout = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.1, 8), std(0xff8aa0, 0.6));
   snout.rotation.x = Math.PI / 2;
   snout.position.set(0, 0.47, 0.74);
   g.add(body, head, snout);
+  const white = std(0xffffff, 0.4);
+  const dark = std(0x1a1210, 0.4);
+  for (const sx of [-1, 1]) {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.055, 8, 6), white);
+    eye.position.set(sx * 0.1, 0.6, 0.67);
+    const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.03, 8, 6), dark);
+    pupil.position.set(sx * 0.1, 0.6, 0.71);
+    const ear = new THREE.Mesh(new THREE.ConeGeometry(0.085, 0.17, 4), m);
+    ear.position.set(sx * 0.14, 0.73, 0.5);
+    ear.rotation.set(0.5, 0, -sx * 0.35);
+    const nostril = new THREE.Mesh(new THREE.SphereGeometry(0.02, 6, 5), dark);
+    nostril.position.set(sx * 0.038, 0.47, 0.79);
+    g.add(eye, pupil, ear, nostril);
+  }
+  const tail = new THREE.Mesh(new THREE.TorusGeometry(0.07, 0.02, 6, 12), m);
+  tail.position.set(0, 0.52, -0.5);
+  tail.rotation.y = Math.PI / 2;
+  g.add(tail);
   for (const [x, z] of [
     [-0.18, -0.25],
     [0.18, -0.25],
