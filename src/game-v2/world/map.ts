@@ -948,8 +948,8 @@ export const POIS: Poi[] = [
     x: LANDMARKS.fedex.x,
     z: LANDMARKS.fedex.z,
     color: "#5a8cff",
-    // On the corner of B.B. King and Beale, looking at the glass corner and its name.
-    arrive: { x: STREETS_X[3] + 2, z: STREETS_Z[4] + 2, heading: -0.9 },
+    // By the glass corner on Beale, a few steps from the way in.
+    arrive: { x: FORUM_DOOR.x + 1.8, z: FORUM_DOOR.z + 5, heading: -2.8 },
   },
   {
     id: "pyramid",
@@ -1146,14 +1146,6 @@ export const POIS: Poi[] = [
     z: CAMPUS.minZ + 6,
     color: "#5a8cff",
     arrive: { x: CAMPUS.cx, z: CAMPUS.minZ + 1.4, heading: 0 },
-  },
-  {
-    id: "forum",
-    name: "FedExForum",
-    x: FORUM_DOOR.x,
-    z: FORUM_DOOR.z,
-    color: "#7aa8ff",
-    arrive: { x: FORUM_DOOR.x + 1.8, z: FORUM_DOOR.z + 5, heading: -2.8 },
   },
   {
     id: "armypark",

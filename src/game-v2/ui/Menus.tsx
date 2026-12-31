@@ -818,7 +818,7 @@ export function MapScreen({ game, hud }: { game: Game; hud: HudState }) {
         g,
         el.width,
         el.height,
-        { cx: 150, cz: 215, scale: el.height / 1500 },
+        { cx: 150, cz: 285, scale: el.height / 1230 },
         {
           x: l.x,
           z: l.z,
@@ -847,10 +847,10 @@ export function MapScreen({ game, hud }: { game: Game; hud: HudState }) {
       <div className="grid gap-4 md:grid-cols-[1fr_280px]">
         <canvas
           ref={ref}
-          width={660}
-          height={780}
+          width={1080}
+          height={1080}
           className="w-full rounded-xl border border-white/10"
-          style={{ aspectRatio: "660 / 780", maxHeight: "70vh", objectFit: "contain" }}
+          style={{ aspectRatio: "1", maxHeight: "76vh", objectFit: "contain" }}
         />
         <div className="flex flex-col gap-2">
           <div className="text-xs font-bold uppercase tracking-widest text-white/50">

@@ -235,8 +235,8 @@ function arch(w: number, depth: number, rise: number) {
 export function buildMarker(ctx: BuildCtx, m: HistoryMarker, y0 = CURB) {
   const f = new Frame(ctx, m.x, m.z, m.yaw);
   const map = face(m);
-  const mat = new THREE.MeshStandardMaterial({ map, roughness: 0.6, emissive: 0xffffff, emissiveMap: map, emissiveIntensity: 0.12 });
-  ctx.glow.emissive(mat, 0.1, 0.55);
+  const mat = new THREE.MeshStandardMaterial({ map, roughness: 0.6, emissive: 0xffffff, emissiveMap: map, emissiveIntensity: 0.05 });
+  ctx.glow.emissive(mat, 0.04, 0.2);
   if (m.kind === "board") {
     // Two legs and a face laid back to be looked down at.
     const leg = std(0x4a4d50, 0.5, 0.5);

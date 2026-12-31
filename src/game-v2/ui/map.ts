@@ -311,9 +311,14 @@ export function drawMap(
     g.stroke();
   }
 
-  for (const p of POIS) {
+  // On the big map everything is drawn for a sheet this many times bigger than it is shown.
+  const U = labels ? Math.max(1, S * 1.6) : 1;
+  const named: { x: number; y: number; w: number; h: number }[] = [];
+  const pins = labels ? [...POIS].sort((a, b) => Number(b.id === d.target?.id) - Number(a.id === d.target?.id)) : POIS;
+  if (labels) for (const p of POIS) named.push({ x: w / 2 + Z(p.z) - h / 2 - 6 * U, y: h / 2 - X(p.x) + w / 2 - 6 * U, w: 12 * U, h: 12 * U });
+  for (const p of pins) {
     const on = d.target?.id === p.id;
-    const r = labels ? 6 : 4;
+    const r = labels ? 5.5 * U : 4;
     g.fillStyle = "#06080a";
     g.beginPath();
     g.arc(X(p.x), Z(p.z), r + 2, 0, Math.PI * 2);
@@ -332,13 +337,32 @@ export function drawMap(
       g.globalAlpha = 1;
     }
     if (labels) {
-      g.font = "800 12px ui-sans-serif, system-ui, sans-serif";
+      // Its name goes wherever there is room: right, left, above or below. With none, the pin stands alone.
+      const size = 13 * U;
+      g.font = `800 ${size}px ui-sans-serif, system-ui, sans-serif`;
       g.textAlign = "left";
       g.textBaseline = "middle";
-      g.fillStyle = "#06080a";
-      text(p.name, X(p.x), Z(p.z), 11, 1);
-      g.fillStyle = "#fff";
-      text(p.name, X(p.x), Z(p.z), 10, 0);
+      const wide = g.measureText(p.name).width;
+      const sx = w / 2 + Z(p.z) - h / 2;
+      const sy = h / 2 - X(p.x) + w / 2;
+      const gap = 9 * U;
+      for (const [dx, dy] of [[gap, 0], [-gap - wide, 0], [-wide / 2, -size - 3 * U], [-wide / 2, size + 3 * U], [gap * 0.7, -size * 0.8], [gap * 0.7, size * 0.8], [-gap * 0.7 - wide, -size * 0.8], [-gap * 0.7 - wide, size * 0.8]] as const) {
+        const b = { x: sx + dx, y: sy + dy - size * 0.52, w: wide, h: size * 1.04 };
+        if (b.x < 4 || b.x + b.w > w - 4) continue;
+        if (named.some((q) => b.x < q.x + q.w && q.x < b.x + b.w && b.y < q.y + q.h && q.y < b.y + b.h)) continue;
+        named.push(b);
+        g.lineWidth = 3.4 * U;
+        g.lineJoin = "round";
+        g.strokeStyle = "rgba(6,8,10,0.85)";
+        g.save();
+        g.translate(X(p.x), Z(p.z));
+        g.rotate(Math.PI / 2);
+        g.strokeText(p.name, dx, dy);
+        g.fillStyle = "#fff";
+        g.fillText(p.name, dx, dy);
+        g.restore();
+        break;
+      }
     }
   }
 
