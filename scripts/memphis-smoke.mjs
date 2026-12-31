@@ -7109,11 +7109,17 @@ try {
       window.__run(60, () => !!g.activity && !g.busy);
       const a = g.activity;
       g.roam.start();
-      window.__run(n);
-      return a ? read(a) : null;
+      // Looked at all the way through: the most he had to show at any one time.
+      let most = 0;
+      for (let i = 0; i < n; i += 30) {
+        window.__run(30);
+        if (a) most = Math.max(most, read(a));
+      }
+      return a ? most : null;
     };
     out.dance = go("street", /^Jump in the cypher/, 900, (a) => a.score);
-    out.bags = go("street", /^Cornhole/, 900, (a) => a.score[0] + a.score[1]);
+    // His bags on the board or down the hole. Not the score: only the difference counts there, and a level round leaves it at nothing.
+    out.bags = go("street", /^Cornhole/, 900, (a) => a.count(0));
     out.skate = go("rink", /^Rent skates and hit/, 700, (a) => a.speed);
     g.roam.stop(true);
     return out;
