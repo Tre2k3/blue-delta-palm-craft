@@ -5730,6 +5730,9 @@ try {
 
   const phone = await browser.newPage({ viewport: { width: 1280, height: 720 } });
   phone.on("pageerror", (e) => errors.push(`other device: ${e.message}`));
+  // Two windows of the city drawn at once, in software: on a slow runner one click can take over
+  // half a minute to go through. It still has to go through, and what it did is still checked.
+  phone.setDefaultTimeout(120000);
   await phone.bringToFront();
   await phone.goto(`${base}?q=low&calm=1&intro=0`, { waitUntil: "domcontentloaded" });
   await settled(phone);
