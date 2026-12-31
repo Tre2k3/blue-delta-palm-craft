@@ -26,12 +26,16 @@ export class Paths {
     this.open = new Uint8Array(n);
     this.from = new Int32Array(n);
     this.queue = new Int32Array(n);
-    for (let j = 0; j < this.h; j++)
-      for (let i = 0; i < this.w; i++) {
-        const x = b.minX + (i + 0.5) * CELL;
-        const z = b.minZ + (j + 0.5) * CELL;
-        if (!solids.some((s) => x > s.minX - pad && x < s.maxX + pad && z > s.minZ - pad && z < s.maxZ + pad)) this.open[j * this.w + i] = 1;
-      }
+    this.open.fill(1);
+    // Every cell whose middle is inside a solid, or nearer to it than he is wide.
+    for (const s of solids) {
+      const i0 = Math.max(0, Math.floor((s.minX - pad - b.minX) / CELL - 0.5) + 1);
+      const i1 = Math.min(this.w - 1, Math.ceil((s.maxX + pad - b.minX) / CELL - 0.5) - 1);
+      const j0 = Math.max(0, Math.floor((s.minZ - pad - b.minZ) / CELL - 0.5) + 1);
+      const j1 = Math.min(this.h - 1, Math.ceil((s.maxZ + pad - b.minZ) / CELL - 0.5) - 1);
+      if (i1 < i0) continue;
+      for (let j = j0; j <= j1; j++) this.open.fill(0, j * this.w + i0, j * this.w + i1 + 1);
+    }
   }
 
   /** The open cell nearest a point, or -1. */

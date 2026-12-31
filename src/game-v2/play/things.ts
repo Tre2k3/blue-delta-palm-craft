@@ -22,7 +22,7 @@ const PHONES = [
 const COLD = [
   { x: 28, z: -172, yaw: YAW.west },
   { x: 74.6, z: -160.4, yaw: YAW.north },
-  { x: -44, z: 122.8 - 8, yaw: YAW.west },
+  { x: -44, z: 124.2, yaw: YAW.west },
   { x: 137.6, z: 412, yaw: YAW.west },
   { x: 262, z: MAIN_Z + ROAD_HALF + 2.9, yaw: YAW.north },
 ];

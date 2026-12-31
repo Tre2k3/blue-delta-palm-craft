@@ -34,6 +34,17 @@ function onStreet(p: P): OnStreet {
   return best!;
 }
 
+/** Where a car would pull up nearest to somebody, and which way it would be facing. */
+export function kerbside(p: P) {
+  const s = onStreet(p);
+  const side = s.ew ? Math.sign(p.z - STREETS_Z[s.j]!) || 1 : Math.sign(p.x - STREETS_X[s.i]!) || 1;
+  // On the side of the road he is on, pointing the way that lane goes.
+  const dx = s.ew ? side : 0;
+  const dz = s.ew ? 0 : -side;
+  const at = s.ew ? lane(s.at, STREETS_Z[s.j]!, dx, 0) : lane(STREETS_X[s.i]!, s.at, 0, dz);
+  return { ...at, heading: Math.atan2(dx, dz) };
+}
+
 /** The point in the right-hand lane beside a point on a street's middle, going (dx, dz). */
 const lane = (x: number, z: number, dx: number, dz: number): P => ({ x: x - dz * LANE, z: z + dx * LANE });
 

@@ -791,7 +791,8 @@ function courtSquare(ctx: BuildCtx, L: Rect) {
  */
 function lorraine(ctx: BuildCtx, L: Rect) {
   lotSurface(ctx, L, "parking");
-  const cx = LANDMARKS.lorraine.x;
+  // Hard up to the walk on Butler, with all of it on its own lot.
+  const cx = L.minX + 18;
   const back = L.maxZ - 2;
   const frontZ = back - 12;
   const wall = std(0xece6d6, 0.85);
@@ -827,8 +828,8 @@ function lorraine(ctx: BuildCtx, L: Rect) {
     frontZ - 2.02,
   );
   // The tall sign by the lot entrance.
-  const sx = cx - w / 2 - 3;
-  const sz = frontZ - 8;
+  const sx = L.minX + 2.4;
+  const sz = L.minZ + 5;
   ctx.solid.cyl(0.25, 0.3, 9, sx, Y0 + 4.5, sz, std(0xc8c2b4, 0.6), 8);
   const face = tex(
     160,

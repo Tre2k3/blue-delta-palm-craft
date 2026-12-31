@@ -92,7 +92,10 @@ import { buildPalaceRoom, type PalaceRoom } from "./world/palaceroom";
 import { PARK_STOPS } from "./world/parks";
 import { GROUND_EPSILON, standHeight } from "./world/ground";
 import { EXHIBITS } from "./world/zoo";
-import { Autopilot } from "./play/autopilot";
+import { Autopilot, kerbside } from "./play/autopilot";
+import { Pointer } from "./play/pointer";
+import { Roam } from "./play/roam";
+import { Steps } from "./play/steps";
 import { Rides, onWater, overWater, underglow } from "./play/rides";
 import { PinballTable, PrizeWheel, SkeeLane } from "./play/floor";
 import {
@@ -221,6 +224,8 @@ export interface Activity {
   quit(): void;
   /** A click or tap on the scene, in normalised device coordinates. */
   tap?(nx: number, ny: number): void;
+  /** Benji playing it by himself: works the controls for this frame. */
+  solo?(dt: number): void;
 }
 
 type Npc = { id: CastId; card: Card; place: Place; x: number; z: number; home: number };
@@ -588,7 +593,7 @@ export class Game {
   /** The HUD's handler for pad presses while a menu is up. */
   onNav: ((n: Nav) => void) | null = null;
 
-  private spots: Spot[] = [];
+  spots: Spot[] = [];
   private carSpot: Spot | null = null;
   private npcs: Npc[] = [];
   private beam: THREE.Mesh;
@@ -633,7 +638,13 @@ export class Game {
   rides!: Rides;
   readonly autopilot = new Autopilot();
   /** The car up off the road: whether he asked for it, and how high it is this moment. */
-  private aloft = false;
+  aloft = false;
+  /** Walking himself somewhere, what the mouse is on, and Benji left to his own devices. */
+  readonly steps = new Steps(this);
+  readonly roam = new Roam(this);
+  pointer!: Pointer;
+  /** Free Roam: no story, his own money, and nothing written over the saved game. */
+  free = false;
   private carGlow!: THREE.Mesh;
   private skyRoads: Solid[] = [];
   private rolling = { x: 0, z: 0, vx: 0, vz: 0, speed: 0 };
@@ -994,6 +1005,7 @@ export class Game {
     this.wire();
     this.things = new Things(this);
     this.shopping = new Shopping(this);
+    this.pointer = new Pointer(this);
     this.headset = new Headset(this);
     this.meet = new CarMeet(this);
     this.pos.x = START.x;
@@ -2463,6 +2475,110 @@ export class Game {
     return this.warmed.at >= WARM || this.mode !== "title";
   }
 
+  /** Something is changing behind a dark screen: nothing he does counts till it is up again. */
+  get busy() {
+    return !!this.afterFade || this.fadeTo > 0 || !!this.intro;
+  }
+
+  /** How long the sign he is holding is, in letters. */
+  get reads() {
+    return this.reading?.card.text.length ?? 0;
+  }
+
+  deckOf(p: { x: number; z: number }) {
+    return deckAt(p.x, p.z);
+  }
+
+  /** The named cast stood about where he is, to be walked round. */
+  bodies() {
+    return this.npcs.filter((n) => n.place === this.place);
+  }
+
+  /** Uses a thing the way pressing the button by it does. */
+  use(s: Spot) {
+    if (this.busy) return;
+    this.dialogue.length = 0;
+    s.act();
+  }
+
+  /** What to call somebody. */
+  callHim(who: Talker) {
+    return who.doing === "cast" ? CAST[who.key as CastId].name : nameOf(who.key, who.card.face.includes("female"));
+  }
+
+  /** Has a word with whoever is by him, or by a place he was sent to. Says who it was. */
+  speakTo(x: number, z: number) {
+    const who = this.someone() ?? this.someone(x, z, 3);
+    if (!who || Math.hypot(who.x - this.pos.x, who.z - this.pos.z) > 4.5) return "";
+    const name = this.callHim(who);
+    this.heading = Math.atan2(who.x - this.pos.x, who.z - this.pos.z);
+    const job = who.doing === "cast" ? this.errand(who.key as CastId) : null;
+    if (job && !this.roam.on) job.act();
+    else this.talkTo(who, name);
+    return name;
+  }
+
+  /** Somebody close by to go and speak to. */
+  crowdNear(r: number) {
+    const a = Math.random() * TAU;
+    return this.someone(this.pos.x + Math.sin(a) * r * 0.5, this.pos.z + Math.cos(a) * r * 0.5, r * 0.5);
+  }
+
+  /** In Free Roam he is never short. */
+  pocketMoney() {
+    if (this.free && this.save.dollars < 100) this.save.dollars = 1000;
+  }
+
+  /** His car, brought round to the kerb if it was left a long way off. */
+  bringCar() {
+    const d = this.driver;
+    if (Math.hypot(d.x - this.pos.x, d.z - this.pos.z) < 60) return;
+    const at = kerbside(this.pos);
+    d.reset(at.x, at.z, at.heading);
+    this.placeCar();
+  }
+
+  /** The car takes itself to wherever was clicked. */
+  driveTo(x: number, z: number) {
+    this.autopilot.start(this.driver, { x, z }, "where you clicked");
+    this.push();
+  }
+
+  /** Lets Benji get on with his day, or takes him back. */
+  watch(on = !this.roam.on) {
+    if (!this.free || this.mode === "title") return;
+    if (this.overlay) this.close();
+    if (on) this.roam.start();
+    else this.roam.stop();
+  }
+
+  /** Into Free Roam from the title: at one of the places on the map, to play or to watch. */
+  freeRoam(poi: string, watch: boolean) {
+    if (this.mode !== "title" || this.afterFade) return;
+    this.sound.unlock();
+    this.sound.ui();
+    this.curtain(() => {
+      this.overlay = null;
+      this.input.locked = false;
+      this.free = true;
+      const s = loadSave() ?? freshSave();
+      this.save = { ...s, step: STORY.length, count: 0, flags: { ...s.flags, carrying: false, seenFun: true }, dollars: Math.max(s.dollars, 2500), bait: Math.max(s.bait, 20) };
+      const p = POIS.find((q) => q.id === poi);
+      this.mode = "walk";
+      this.setPlace("street");
+      this.warp(p?.arrive?.x ?? START.x, p?.arrive?.z ?? START.z, p?.arrive?.heading ?? START.heading);
+      pushOut(this.pos, 0.5, this.city.solids);
+      this.input.clear();
+      this.camera.fov = 46;
+      this.camera.updateProjectionMatrix();
+      this.snapCamera();
+      this.crew.resume();
+      if (watch) this.roam.start();
+      else this.toast("Free Roam. The whole city is yours.", 4);
+      this.push();
+    });
+  }
+
   /** Title screen button: the title goes down behind a curtain and the day comes up from it. */
   raiseCurtain(fresh: boolean) {
     if (this.mode !== "title" || this.afterFade) return;
@@ -2848,6 +2964,8 @@ export class Game {
   }
 
   begin(activity: Activity, mode: Mode) {
+    this.steps.stop();
+    this.input.letGo();
     this.rides.off(true);
     this.setDown();
     this.landNow();
@@ -2901,6 +3019,7 @@ export class Game {
 
   /** Activity is over: hand the controls back. */
   end(mode: Mode = "walk") {
+    this.input.letGo();
     this.activity = null;
     this.mode = mode;
     this.live.meter = 0;
@@ -2978,13 +3097,11 @@ export class Game {
   private done = (key: string) => (this.parted.get(key) ?? -1) > this.time;
 
   /** Whoever is close enough to speak to: on the street, or in the room he is in. */
-  private someone(): Talker | null {
+  someone(x = this.pos.x, z = this.pos.z, r = 1.9): Talker | null {
     const done = this.done;
-    const { x, z } = this.pos;
-    const r = 1.9;
     // One of the named cast, standing where no errand of theirs is in reach.
     for (const n of this.npcs)
-      if (n.place === this.place && Math.hypot(n.x - x, n.z - z) < 2.2 && (!done(n.id) || this.errand(n.id)))
+      if (n.place === this.place && Math.hypot(n.x - x, n.z - z) < Math.min(2.2, r + 0.3) && (!done(n.id) || this.errand(n.id)))
         return { key: n.id, card: n.card, x: n.x, z: n.z, doing: "cast" };
     if (this.place !== "street")
       return this.troupes[this.place]?.nearest(x, z, r, `${this.place}-`, done) ?? null;
@@ -3303,6 +3420,7 @@ export class Game {
   }
 
   setPlace(place: Place) {
+    this.steps.stop();
     for (const r of Object.values(this.rooms)) r.group.visible = false;
     if (place !== "hq") this.untry();
     if (place !== "shop" && this.place === "shop") this.shopping.left();
@@ -3327,6 +3445,7 @@ export class Game {
 
   /** Put Benji somewhere in the current place. */
   warp(x: number, z: number, heading: number) {
+    this.steps.stop();
     this.pos.x = x;
     this.pos.z = z;
     this.heading = heading;
@@ -3419,6 +3538,7 @@ export class Game {
   }
 
   private checkDaily(kind: string, n: number, extra: number) {
+    if (this.free) return;
     const d = this.save.daily;
     const job = this.rollDaily();
     if (this.calm || d.done || !meets(job.goal, kind, n, extra)) return;
@@ -3436,6 +3556,7 @@ export class Game {
 
   /** Something happened. Moves the story and the bounty board along. */
   emit(kind: string, n = 0, extra = 0) {
+    if (this.free) return this.push();
     this.checkDaily(kind, n, extra);
     const step = STORY[this.save.step];
     const want = step?.done;
@@ -5003,7 +5124,7 @@ export class Game {
   }
 
   persist() {
-    if (this.adopted) return;
+    if (this.adopted || this.free) return;
     const s = this.save;
     if (this.mode === "walk" && this.place === "street" && !this.rides.wet()) {
       s.x = this.pos.x;
@@ -5096,7 +5217,7 @@ export class Game {
   sendCar(id?: string) {
     if (this.mode !== "drive") return;
     const p = id ? POIS.find((x) => x.id === id) : this.target();
-    if (!p) return;
+    if (!p) return void (this.free && !id && this.open("map"));
     this.autopilot.start(this.driver, p.arrive ?? p, p.name);
     if (this.overlay) this.close();
     this.sound.ui();
@@ -5398,6 +5519,9 @@ export class Game {
 
   private updateWalk(dt: number) {
     const m = this.input.move();
+    if (Math.hypot(m.x, m.y) > 0.15) this.steps.stop();
+    const auto = this.busy ? null : this.steps.step(dt);
+    if (auto && this.rides.kind) Object.assign(m, this.steps.bars(auto));
     if (this.show.watching) {
       if (Math.hypot(m.x, m.y) < 0.3 && !this.afterFade) {
         this.benji.speed = 0;
@@ -5410,7 +5534,7 @@ export class Game {
       // Up out of the seat: the film goes on behind him.
       this.leaveSeat();
     }
-    if (this.shopping.sitting(Math.hypot(m.x, m.y) > 0.3)) {
+    if (this.shopping.sitting(Math.hypot(m.x, m.y) > 0.3 || !!auto)) {
       this.benji.speed = 0;
       this.vel.x = this.vel.z = 0;
       this.nearSpot = null;
@@ -5441,8 +5565,11 @@ export class Game {
       this.camYaw = wrapAngle(this.camYaw - m.x * 1.45 * dt);
     const fx = Math.sin(this.camYaw);
     const fz = Math.cos(this.camYaw);
-    const wx = talking ? 0 : (fx * m.y - fz * m.x) * top;
-    const wz = talking ? 0 : (fz * m.y + fx * m.x) * top;
+    const legs = auto ? this.steps.speed(top, auto.left) : 0;
+    const wx = talking ? 0 : auto ? auto.x * legs : (fx * m.y - fz * m.x) * top;
+    const wz = talking ? 0 : auto ? auto.z * legs : (fz * m.y + fx * m.x) * top;
+    // The lens comes round behind him as he goes, unless somebody has just turned it.
+    if (auto && auto.left > 1.5 && this.lookIdle > 1.2) this.camYaw = dampAngle(this.camYaw, Math.atan2(auto.x, auto.z), damp(1.5, dt));
     const hop = this.hop;
     const pace = Math.hypot(this.vel.x, this.vel.z);
     const want = Math.hypot(wx, wz);
@@ -5740,6 +5867,7 @@ export class Game {
     input.actionOnA = !!this.activity && this.activity !== this.streetball && !input.driving && !input.fps;
     input.begin();
     if (this.headset.on) this.headset.before();
+    this.roam.update(dt);
     this.stage.resize();
     this.time += dt;
 
@@ -5764,6 +5892,7 @@ export class Game {
         else if (this.mode === "walk" || this.mode === "drive") this.open("map");
       } else if (input.hitRaw("back") && this.overlay) this.close();
       if (input.hit("camera")) this.nextView();
+      if (input.hitRaw("watch") && this.free && !this.overlay) this.watch();
       if (input.hit("ride")) this.rideKey();
       if (input.hit("radio") && this.mode === "drive") this.open("radio");
       if (input.hit("time") && !this.room) {
@@ -6155,6 +6284,7 @@ export class Game {
     else if (this.veliVol <= 0.25) this.benji.groove = -1;
     this.updateCoins(dt, paused);
     this.mark();
+    this.pointer.update(dt);
 
     // Talk and toasts run on the clock even in menus.
     if (this.dialogue.length) {
@@ -6231,6 +6361,7 @@ export class Game {
   }
 
   target() {
+    if (this.free) return null;
     const step = STORY[this.save.step];
     const poi = step ? step.poi : BOUNTIES[this.save.bounty % BOUNTIES.length]!.poi;
     return POIS.find((p) => p.id === poi) ?? null;
@@ -6297,6 +6428,8 @@ export class Game {
         : this.rides?.kind
           ? this.rides.hints
           : [
+            ...(this.free ? [["V", this.roam.on ? "Take over" : "Watch Benji"] as [string, string]] : []),
+            ["Mouse", "Click to walk there"],
             ["W A S D", "Move"],
             ["Shift", "Run"],
             ["Space", "Jump: three quick ones at a run"],
@@ -6354,7 +6487,9 @@ export class Game {
         next: nextCard ? `${nextCard.name}, ${nextCard.hint}` : "",
       },
       rank: rankOf(s.respect),
-      mission: step
+      free: this.free,
+      roam: this.roam.on ? this.roam.doing : null,
+      mission: this.free ? null : step
         ? {
             chapter: chapter?.name ?? "",
             index: chapter?.index ?? 1,

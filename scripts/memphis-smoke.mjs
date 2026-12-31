@@ -6995,6 +6995,129 @@ try {
   });
   check(radio.live && radio.quiet && radio.lost && radio.back, "the car radio plays a live station, and the game's music comes back when one does not answer", radio);
 
+  // ---- Free Roam: no story on, a mouse that sends him places, and Benji left to run his own day.
+  const roamPage = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+  roamPage.on("pageerror", (e) => errors.push(`free roam: ${e.message}`));
+  await roamPage.goto(`${base}?q=low&calm=1&intro=0`, { waitUntil: "domcontentloaded" });
+  await roamPage.waitForFunction(() => !!window.__GAME__, undefined, { timeout: 120000 });
+  await roamPage.click("[data-free-roam]");
+  await roamPage.click("[data-roam-play]");
+  await roamPage.waitForFunction(() => window.__GAME__.mode === "walk" && !window.__GAME__.busy, undefined, { timeout: 60000 });
+  await roamPage.evaluate(() => {
+    const g = window.__GAME__;
+    const tick = Object.getPrototypeOf(g).tick;
+    g.tick = () => {};
+    window.__run = (n, stop) => {
+      for (let i = 0; i < n; i++) {
+        tick.call(g, 1 / 30, false);
+        if (stop?.()) return i;
+      }
+      return n;
+    };
+    window.__run(5);
+  });
+  const free = await roamPage.evaluate(() => {
+    const g = window.__GAME__;
+    g.persist();
+    return { free: g.free, target: g.target(), dollars: g.save.dollars, saved: Object.keys(localStorage).filter((k) => k.startsWith("sack-v2-save")) };
+  });
+  check(free.free && free.target === null && free.dollars >= 2500 && free.saved.length === 0, "Free Roam: no mission, money in his pocket, and nothing written over the story", free);
+  const dot = await roamPage.evaluate(() => {
+    const g = window.__GAME__;
+    for (let y = -0.75; y < -0.1; y += 0.05)
+      for (let x = -0.7; x < 0.7; x += 0.1) {
+        const a = g.pointer.at(x, y);
+        const d = a ? Math.hypot(a.x - g.pos.x, a.z - g.pos.z) : 0;
+        if (a?.kind === "ground" && d > 3 && d < 14 && g.steps.go(a)) {
+          g.steps.stop();
+          return { x: ((x + 1) / 2) * innerWidth, y: ((1 - y) / 2) * innerHeight, to: [a.x, a.z] };
+        }
+      }
+    return null;
+  });
+  if (dot) await roamPage.mouse.click(dot.x, dot.y);
+  const clicked = await roamPage.evaluate((to) => {
+    const g = window.__GAME__;
+    const set = g.steps.on;
+    window.__run(400, () => !g.steps.on);
+    return { set, arrived: g.steps.arrived, off: to ? Math.hypot(g.pos.x - to[0], g.pos.z - to[1]) : 99 };
+  }, dot?.to);
+  check(clicked.set && clicked.arrived && clicked.off < 0.8, "Mouse: a click on the ground walks him there", { dot, clicked });
+  const door = await roamPage.evaluate(() => {
+    const g = window.__GAME__;
+    const s = g.spots.find((s) => s.place === "street" && /^Enter SackReligious HQ|^Go in(side)? .*HQ|HQ/.test(s.label()) && Math.hypot(s.x - g.pos.x, s.z - g.pos.z) < 40);
+    if (!s) return null;
+    // From round the corner of the building, so a straight line will not do.
+    g.warp(s.x + 9, s.z + 6, 0);
+    window.__run(3);
+    const ok = g.steps.go(s, 0.6, () => g.use(s));
+    window.__run(600, () => g.place !== "street" && !g.busy);
+    return { ok, place: g.place };
+  });
+  check(door?.ok && door.place === "hq", "Mouse: sent to a door, he walks round to it and goes in", door);
+  const day = await roamPage.evaluate(() => {
+    const g = window.__GAME__;
+    g.watch(true);
+    const seen = new Set();
+    const places = new Set();
+    let still = 0;
+    let longest = 0;
+    let last = "";
+    for (let i = 0; i < 9000; i++) {
+      window.__run(1);
+      seen.add(g.roam.doing);
+      places.add(g.place + ":" + g.mode);
+      const now = `${g.roam.doing}|${g.pos.x.toFixed(1)}|${g.pos.z.toFixed(1)}|${g.driver.x.toFixed(1)}|${g.driver.z.toFixed(1)}|${g.place}`;
+      if (now === last && !g.activity) longest = Math.max(longest, ++still);
+      else still = 0;
+      last = now;
+    }
+    return { on: g.roam.on, seen: [...seen], places: [...places], longest: longest / 30 };
+  });
+  check(day.on && day.seen.length >= 6 && day.places.length >= 2 && day.longest < 45, "Watch Benji: five minutes by himself, always up to something", day);
+  await roamPage.evaluate(() => {
+    const g = window.__GAME__;
+    if (g.activity) g.activity.quit();
+    if (g.overlay) g.close();
+    window.__run(60);
+  });
+  await roamPage.keyboard.down("KeyW");
+  const taken = await roamPage.evaluate(() => (window.__run(3), window.__GAME__.roam.on));
+  await roamPage.keyboard.up("KeyW");
+  check(taken === false, "Watch Benji: a hand on the controls takes him back", taken);
+  const games = await roamPage.evaluate(() => {
+    const g = window.__GAME__;
+    const out = {};
+    const go = (place, re, n, read) => {
+      g.roam.stop(true);
+      if (g.activity) g.activity.quit();
+      if (g.overlay) g.close();
+      window.__run(60, () => !g.busy);
+      if (g.place !== place) {
+        if (place === "street") g.leave();
+        else g.enter(place);
+        window.__run(120, () => g.place === place && !g.busy);
+      }
+      const s = g.spots.find((s) => s.place === place && (!s.when || s.when()) && re.test(s.label()));
+      g.warp(s.x, s.z, 0);
+      g.use(s);
+      window.__run(5);
+      if (g.overlay === "court") g.playLive(1);
+      window.__run(60, () => !!g.activity && !g.busy);
+      const a = g.activity;
+      g.roam.start();
+      window.__run(n);
+      return a ? read(a) : null;
+    };
+    out.dance = go("street", /^Jump in the cypher/, 900, (a) => a.score);
+    out.bags = go("street", /^Cornhole/, 900, (a) => a.score[0] + a.score[1]);
+    out.skate = go("rink", /^Rent skates and hit/, 700, (a) => a.speed);
+    g.roam.stop(true);
+    return out;
+  });
+  check(games.dance > 500 && games.bags > 0 && games.skate > 2, "Watch Benji: he dances, throws bags and skates for himself", games);
+  await roamPage.close();
+
   // ---- A headset: the game in VR and on a table, through an emulated one.
   const xrPage = await browser.newPage({ viewport: { width: 1000, height: 625 } });
   xrPage.on("pageerror", (e) => errors.push(`headset: ${e.message}`));

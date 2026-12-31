@@ -295,6 +295,18 @@ export class Jook implements Activity {
     this.beat = b - this.origin;
   }
 
+  /** Benji dancing for himself. He is good. He is not perfect. */
+  solo() {
+    if (this.phase !== "dance") return;
+    for (const n of this.notes) {
+      if (n.state !== 0 || n.beat - this.beat > 0.05 || this.beat - n.beat > GOOD || n === this.tried) continue;
+      this.tried = n;
+      if (Math.random() < 0.9) this.g.input.tap(LANES[n.lane]!);
+      return;
+    }
+  }
+  private tried: Note | null = null;
+
   private press(lane: number) {
     const g = this.g;
     g.live.jookTap[lane] = 1;

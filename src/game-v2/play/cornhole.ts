@@ -362,6 +362,23 @@ export class Cornhole implements Activity {
     return n;
   }
 
+  /** Benji throwing for himself: near enough straight, near enough the right weight. */
+  solo() {
+    const i = this.g.input;
+    i.bot.x = 0;
+    if (this.phase !== "aim") {
+      this.want = { aim: (Math.random() - 0.5) * 0.24, power: (SWEET[0] + SWEET[1]) / 2 + (Math.random() - 0.5) * 0.12 };
+      return i.grip("action", false);
+    }
+    const off = this.want.aim - this.aim;
+    if (!this.charging && Math.abs(off) > 0.03) {
+      i.bot.x = Math.sign(off) * 0.7;
+      return i.grip("action", false);
+    }
+    i.grip("action", this.t > 1 && !(this.charging && this.power >= this.want.power));
+  }
+  private want = { aim: 0, power: 0.65 };
+
   update(dt: number) {
     const g = this.g;
     const input = g.input;

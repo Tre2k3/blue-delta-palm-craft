@@ -1,7 +1,7 @@
 import { clamp } from "./util";
 
 /** What the game asks for. Keys, touch buttons and pads all land on these. */
-export type Action = "interact" | "action" | "run" | "map" | "pause" | "time" | "back" | "brake" | "left" | "right" | "up" | "down" | "horn" | "camera" | "aim" | "reload" | "ride" | "radio";
+export type Action = "interact" | "action" | "run" | "map" | "pause" | "time" | "back" | "brake" | "left" | "right" | "up" | "down" | "horn" | "camera" | "aim" | "reload" | "ride" | "radio" | "watch";
 
 const KEYMAP: Record<string, Action> = {
   KeyE: "interact",
@@ -30,6 +30,7 @@ const KEYMAP: Record<string, Action> = {
   KeyR: "reload",
   KeyB: "ride",
   KeyT: "radio",
+  KeyV: "watch",
 };
 
 /**
@@ -76,6 +77,9 @@ const PAD_CAR: Partial<Record<number, Action>> = {
   11: "time",
 };
 
+/** Taking hold of him: the presses that mean somebody wants to play. */
+const OWN = new Set<Action>(["interact", "action", "run", "back", "brake", "left", "right", "up", "down", "aim", "reload", "ride"]);
+
 /** What a pad sends to a menu. */
 export type Nav = "up" | "down" | "left" | "right" | "accept" | "back" | "init";
 const DIRS = ["up", "down", "left", "right"] as const;
@@ -121,6 +125,10 @@ export class Input {
   padOff = false;
   /** True once the player has touched the screen: the HUD shows touch controls. */
   touch = false;
+  /** Goes up each time somebody at the controls moves, presses or steers. Looking about does not count. */
+  touched = 0;
+  /** What Benji does with the controls when he is looking after himself. */
+  readonly bot = { x: 0, y: 0, held: new Set<Action>() };
   private off: (() => void)[] = [];
 
   constructor(target: Window = window) {
@@ -131,6 +139,7 @@ export class Input {
       if (!this.held.has(a)) this.queued.add(a);
       this.held.add(a);
       this.pad = false;
+      if (OWN.has(a)) this.touched++;
     };
     const up = (e: KeyboardEvent) => {
       const a = KEYMAP[e.code];
@@ -158,6 +167,7 @@ export class Input {
     this.held.clear();
     this.queued.clear();
     this.edges.clear();
+    this.letGo();
     this.stickX = 0;
     this.stickY = 0;
   }
@@ -170,11 +180,31 @@ export class Input {
   }
 
   down(a: Action) {
-    return !this.locked && (this.held.has(a) || this.padHeld.has(a));
+    return !this.locked && (this.held.has(a) || this.padHeld.has(a) || this.bot.held.has(a));
   }
 
   hit(a: Action) {
     return !this.locked && this.edges.has(a);
+  }
+
+  /** He presses a button himself: it counts this frame. */
+  tap(a: Action) {
+    this.edges.add(a);
+  }
+
+  /** He holds one down, or lets it go. */
+  grip(a: Action, on: boolean) {
+    if (!on) this.bot.held.delete(a);
+    else if (!this.bot.held.has(a)) {
+      this.bot.held.add(a);
+      this.edges.add(a);
+    }
+  }
+
+  /** His hands come off everything. */
+  letGo() {
+    this.bot.held.clear();
+    this.bot.x = this.bot.y = 0;
   }
 
   /** Menus read edges even while the game is locked out. */
@@ -185,8 +215,8 @@ export class Input {
   /** Movement, right and forward positive, length capped at 1. */
   move() {
     if (this.locked) return { x: 0, y: 0 };
-    let x = (this.held.has("right") ? 1 : 0) - (this.held.has("left") ? 1 : 0) + this.stickX + this.padX;
-    let y = (this.held.has("up") ? 1 : 0) - (this.held.has("down") ? 1 : 0) + this.stickY + this.padY;
+    let x = (this.held.has("right") ? 1 : 0) - (this.held.has("left") ? 1 : 0) + this.stickX + this.padX + this.bot.x;
+    let y = (this.held.has("up") ? 1 : 0) - (this.held.has("down") ? 1 : 0) + this.stickY + this.padY + this.bot.y;
     const len = Math.hypot(x, y);
     if (len > 1) {
       x /= len;
@@ -247,16 +277,19 @@ export class Input {
   // Touch and UI entry points.
   setStick(x: number, y: number) {
     this.touch = true;
+    if (Math.hypot(x, y) > 0.2) this.touched++;
     this.stickX = clamp(x, -1, 1);
     this.stickY = clamp(y, -1, 1);
   }
 
   press(a: Action) {
+    if (OWN.has(a)) this.touched++;
     this.queued.add(a);
   }
 
   hold(a: Action, on: boolean) {
     this.touch = true;
+    if (on && OWN.has(a)) this.touched++;
     if (on) {
       if (!this.held.has(a)) this.queued.add(a);
       this.held.add(a);
@@ -371,7 +404,12 @@ export class Input {
       if (a && !this.aWas) this.nav.push("accept");
       this.aWas = a;
     }
-    for (const a of now) if (!this.padHeld.has(a)) this.queued.add(a);
+    for (const a of now)
+      if (!this.padHeld.has(a)) {
+        this.queued.add(a);
+        if (OWN.has(a)) this.touched++;
+      }
+    if (this.padX || this.padY || this.gas > 0.1) this.touched++;
     this.padHeld = now;
   }
 

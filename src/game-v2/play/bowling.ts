@@ -440,6 +440,26 @@ export class Bowling implements Activity {
     );
   }
 
+  /** Benji bowling for himself: picks his spot, and lets the arrow and the meter come to him. */
+  solo() {
+    const i = this.g.input;
+    const m = this.mind;
+    if (m.phase !== this.phase) {
+      m.phase = this.phase;
+      m.at = (Math.random() - 0.5) * (this.phase === "position" ? 0.3 : 0.16);
+      m.wait = 0.7 + Math.random() * 1.2;
+    }
+    i.bot.x = 0;
+    if (this.phase === "position") {
+      const off = m.at - this.px;
+      if (Math.abs(off) > 0.03) i.bot.x = Math.sign(off);
+      else if (this.t > m.wait) i.tap("action");
+    } else if (this.phase === "aim") {
+      if (this.t > m.wait && Math.abs(this.aim - m.at) < 0.09) i.tap("action");
+    } else if (this.phase === "power" && this.t > m.wait * 0.6 && this.power > 0.74 && this.power < 0.9) i.tap("action");
+  }
+  private mind = { phase: "", at: 0, wait: 1 };
+
   update(dt: number) {
     const g = this.g;
     const input = g.input;

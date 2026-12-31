@@ -244,6 +244,12 @@ export class Shopping {
     g.push();
   }
 
+  /** Something off the shelf he is stood at, his own pick. */
+  grab(shelf: string) {
+    const wares = this.at.shelves.find((s) => s.name === shelf)?.wares;
+    if (wares) this.pick(wares[Math.floor(Math.random() * wares.length)]!);
+  }
+
   putBack(id: string) {
     const i = this.basket.findIndex((w) => w.id === id);
     if (i < 0) return;

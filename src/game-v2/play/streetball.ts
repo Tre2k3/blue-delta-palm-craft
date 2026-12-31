@@ -463,7 +463,9 @@ export class Streetball implements Activity {
           this.dead((1 - this.poss) as 0 | 1, 0.9);
         }
       }
-      this.play(dt);
+      // Left to himself he plays with the same head as everybody else out here.
+      this.me.human = !g.roam.on;
+      if (this.me.human) this.play(dt);
       for (const m of this.men) if (!m.human) this.think(m, dt);
     }
     if (this.phase === "dead" && this.t > this.deadFor) {

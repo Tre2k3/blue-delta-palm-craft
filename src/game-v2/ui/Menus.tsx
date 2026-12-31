@@ -58,21 +58,61 @@ export function Sheet({
   );
 }
 
+// ---------------------------------------------------------------- free roam
+
+const STARTS = ["hq", "bealestage", "tomlee", "zoo", "campus", "court", "fun", "bowl", "palace"];
+
+/** Off the title screen and into the city with no story on: where to start, and who has the controls. */
+function FreeRoam({ game, onClose }: { game: Game; onClose: () => void }) {
+  const places = STARTS.flatMap((id) => POIS.filter((p) => p.id === id));
+  const [at, setAt] = useState(places[0]!.id);
+  return (
+    <Sheet title="Free Roam" sub="No missions. Money in your pocket. Your story stays saved right where you left it." onClose={onClose}>
+      <div className="mb-2 text-xs font-bold uppercase tracking-widest text-white/50">Start at</div>
+      <div className="mb-5 flex flex-wrap gap-2">
+        {places.map((p) => (
+          <button
+            key={p.id}
+            aria-pressed={at === p.id}
+            onClick={() => setAt(p.id)}
+            className={`sr-btn !px-3.5 !py-2 !text-sm !normal-case ${at === p.id ? "sr-btn-gold" : "sr-btn-ghost"}`}
+          >
+            {p.name}
+          </button>
+        ))}
+      </div>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <button data-primary data-roam-play className="sr-btn sr-btn-green py-3 text-lg" onClick={() => game.freeRoam(at, false)}>
+          Play it myself
+        </button>
+        <button data-roam-watch className="sr-btn sr-btn-ghost py-3 text-lg" onClick={() => game.freeRoam(at, true)}>
+          Watch Benji
+        </button>
+      </div>
+      <p className="mt-4 text-sm font-semibold text-white/60">
+        Watch Benji and he runs his own day: walks, drives, talks to people, shops, hoops, bowls, fishes and dances. Touch the controls any time to take over.
+      </p>
+    </Sheet>
+  );
+}
+
 // ---------------------------------------------------------------- title
 
 export function Title({ game, hud }: { game: Game; hud: HudState }) {
+  const [roam, setRoam] = useState(false);
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       // Not while a screen is open over the title: Enter there belongs to its form.
-      if (hud.overlay) return;
+      if (hud.overlay || roam) return;
       if (e.code === "Enter" || e.code === "Space") game.raiseCurtain(!hud.hasSave);
     };
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
-  }, [game, hud.hasSave, hud.overlay]);
+  }, [game, hud.hasSave, hud.overlay, roam]);
   const acct = hud.account;
   const canSignIn =
     acct.status === "in" || (acct.status === "out" && (acct.email || acct.social.length > 0));
+  if (roam) return <FreeRoam game={game} onClose={() => setRoam(false)} />;
   return (
     <div
       data-menu
@@ -95,7 +135,7 @@ export function Title({ game, hud }: { game: Game; hud: HudState }) {
           <div className="sr-title mt-1 text-4xl text-[#f4d77a] drop-shadow-[0_2px_10px_rgba(0,0,0,0.9)] sm:text-6xl">
             Memphis
           </div>
-          <p className="mt-3 max-w-md text-sm font-semibold text-white/85 drop-shadow sm:text-base">
+          <p className="[@media(max-height:430px)]:hidden mt-3 max-w-md text-sm font-semibold text-white/85 drop-shadow sm:text-base">
             Run the Drop Day. Hoop on the river, bowl, fish the Mississippi, race downtown, and win
             big at the Fun House. Every piece in the boutique is real.
           </p>
@@ -127,6 +167,9 @@ export function Title({ game, hud }: { game: Game; hud: HudState }) {
               onClick={() => game.raiseCurtain(true)}
             >
               {hud.hasSave ? "New game" : "Play"}
+            </button>
+            <button data-free-roam className="sr-btn sr-btn-ghost px-6 py-3" onClick={() => setRoam(true)}>
+              Free Roam
             </button>
             <button
               className="sr-btn sr-btn-gold px-6 py-3"
@@ -342,6 +385,16 @@ export function Pause({ game, hud }: { game: Game; hud: HudState }) {
       >
         Back to Memphis
       </button>
+      {hud.free && (
+        <div className="mb-3 grid gap-3 sm:grid-cols-2">
+          <button className="sr-btn sr-btn-gold py-2.5" onClick={() => game.watch()}>
+            {hud.roam === null ? "Watch Benji" : "Take over from Benji"}
+          </button>
+          <button data-leave-roam className="sr-btn sr-btn-ghost py-2.5" onClick={() => location.reload()}>
+            Leave Free Roam
+          </button>
+        </div>
+      )}
       <HeadsetButtons game={game} headset={hud.headset} className="mb-3 w-full py-2.5" />
       {hud.headset?.on && (
         <button className="sr-btn sr-btn-ghost mb-3 w-full py-2.5" onClick={() => game.open("map")}>

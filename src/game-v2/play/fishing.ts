@@ -267,6 +267,22 @@ export class Fishing implements Activity {
     g.emit("fish", f.lb, g.fishTrip);
   }
 
+  /** Benji fishing for himself: a long cast, a quick strike, and never reeling against a run. */
+  solo() {
+    const i = this.g.input;
+    i.bot.x = 0;
+    let hold = false;
+    if (this.phase === "ready") hold = this.t > 1.1;
+    else if (this.phase === "charge") hold = this.power < 0.88;
+    else if (this.phase === "bite") {
+      if (this.t > 0.35) i.tap("action");
+    } else if (this.phase === "reel") {
+      hold = this.running ? this.tension < 0.3 : this.tension < 0.85;
+      if (this.running) i.bot.x = -this.side;
+    }
+    i.grip("action", hold);
+  }
+
   update(dt: number) {
     const g = this.g;
     const input = g.input;

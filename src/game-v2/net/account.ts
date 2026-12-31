@@ -176,6 +176,8 @@ export class Account {
    * has moved on yet again, this device finds out when it next saves, and he is asked then.
    */
   private async reconcile(stored: Stored | null, mayTake: boolean) {
+    // Free Roam runs on money of its own: the story waits, on this device and on the account.
+    if (this.game.free) return;
     const local = this.game.save;
     if (!stored) {
       await this.store(true);
@@ -237,6 +239,7 @@ export class Account {
    * last saw; `over` puts it over whatever is there, once he has said that is what he wants.
    */
   private async store(force = false, over = false) {
+    if (this.game.free) return;
     if (this.status !== "in" || this.sending || this.choice || this.leaving || !this.settled || (!force && !this.dirty)) return;
     const save = this.game.save;
     const sig = signature(save);

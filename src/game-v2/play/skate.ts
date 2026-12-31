@@ -353,6 +353,18 @@ export class Skate implements Activity {
     return true;
   }
 
+  /** Benji on his own eight wheels: round the way the floor goes, pushing in time, with a spin when he feels it. */
+  solo() {
+    const { input, pos } = this.g;
+    const f = this.floor;
+    const a = Math.atan2(-(pos.z - f.z), pos.x - f.x) + 0.55;
+    const off = wrapAngle(Math.atan2(f.x + Math.cos(a) * f.halfX * 0.68 - pos.x, f.z - Math.sin(a) * f.halfZ * 0.68 - pos.z) - this.heading);
+    input.bot.x = clamp(-off * 2, -1, 1);
+    input.bot.y = 1;
+    if (this.cool <= 0 && this.pushLeft <= 0 && Math.random() < 0.09) input.tap("action");
+    if (this.spin <= 0 && Math.random() < 0.0025) input.tap("interact");
+  }
+
   update(dt: number) {
     const g = this.g;
     const input = g.input;

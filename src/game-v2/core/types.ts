@@ -398,6 +398,9 @@ export type HudState = {
   account: AccountHud;
   /** A friend is asking for a game. */
   invite: TableInvite | null;
+  /** Free Roam: no story on. And what Benji is up to, while he is being left to it. */
+  free: boolean;
+  roam: string | null;
   mission: MissionCard | null;
   prompt: string;
   /** Key hints for the mode, "key label" pairs. */

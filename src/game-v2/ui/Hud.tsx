@@ -234,7 +234,25 @@ export function Hud({ game, hud }: { game: Game; hud: HudState }) {
   });
 
   // Drag anywhere on the scene to look around.
-  const drag = useRef<{ id: number; x: number; y: number } | null>(null);
+  const drag = useRef<{ id: number; x: number; y: number; x0: number; y0: number; at: number } | null>(null);
+  const scene = useRef<HTMLDivElement>(null);
+  const tip = useRef<HTMLDivElement>(null);
+  const looked = useRef(0);
+  /** With a mouse: what it is on, said beside it. */
+  const hover = (x: number, y: number) => {
+    const now = performance.now();
+    if (now - looked.current < 90 || !scene.current || !tip.current) return;
+    looked.current = now;
+    const on = x >= 0 && !game.overlay && !game.activity && !game.busy && game.mode === "walk" && !hudRef.current.eyes;
+    const p = on ? game.pointer.at((x / window.innerWidth) * 2 - 1, 1 - (y / window.innerHeight) * 2) : null;
+    const label = p?.label ?? "";
+    scene.current.style.cursor = label ? "pointer" : "";
+    tip.current.style.display = label ? "block" : "none";
+    if (!label) return;
+    tip.current.textContent = label;
+    tip.current.style.left = `${Math.min(x + 16, window.innerWidth - 260)}px`;
+    tip.current.style.top = `${y + 18}px`;
+  };
   // Through his own eyes with a mouse: a click takes hold of it, then it looks about and a click uses what is in front of him.
   const eyes = hud.eyes && !hud.film?.watching && !hud.overlay;
   useEffect(() => {
@@ -266,6 +284,8 @@ export function Hud({ game, hud }: { game: Game; hud: HudState }) {
     <div className="sr-root pointer-events-none absolute inset-0 overflow-hidden" data-game-page data-landing={landing ? "1" : undefined} data-pad={hud.pad ? "1" : "0"}>
       <div
         data-xr="hide"
+        data-scene
+        ref={scene}
         className="sr-touch pointer-events-auto absolute inset-0"
         onPointerDown={(e) => {
           game.sound.unlock();
@@ -274,19 +294,32 @@ export function Hud({ game, hud }: { game: Game; hud: HudState }) {
             if (document.pointerLockElement !== document.body) void Promise.resolve(document.body.requestPointerLock?.()).catch(() => undefined);
             return;
           }
-          drag.current = { id: e.pointerId, x: e.clientX, y: e.clientY };
+          drag.current = { id: e.pointerId, x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, at: performance.now() };
+          hover(-1, 0);
           (e.target as HTMLElement).setPointerCapture?.(e.pointerId);
         }}
         onPointerMove={(e) => {
           const d = drag.current;
+          if (!d && e.pointerType === "mouse") hover(e.clientX, e.clientY);
           if (!d || d.id !== e.pointerId) return;
           game.input.look((e.clientX - d.x) * 0.0055, (e.clientY - d.y) * 0.0042);
           d.x = e.clientX;
           d.y = e.clientY;
         }}
-        onPointerUp={() => (drag.current = null)}
+        onPointerLeave={() => hover(-1, 0)}
+        onPointerUp={(e) => {
+          const d = drag.current;
+          drag.current = null;
+          // A click and not a drag: he goes there. While he is being watched the first click only takes him back.
+          if (!d || e.pointerType !== "mouse" || e.button !== 0 || !playing) return;
+          if (Math.hypot(e.clientX - d.x0, e.clientY - d.y0) > 7 || performance.now() - d.at > 450) return;
+          if (game.roam.on) game.watch(false);
+          game.pointer.click((e.clientX / window.innerWidth) * 2 - 1, 1 - (e.clientY / window.innerHeight) * 2);
+        }}
         onPointerCancel={() => (drag.current = null)}
       />
+
+      <div ref={tip} data-hover className="absolute z-30 hidden max-w-[244px] rounded-lg bg-black/80 px-2.5 py-1 text-xs font-extrabold text-white" />
 
       {playing && (
         <>
@@ -328,7 +361,30 @@ export function Hud({ game, hud }: { game: Game; hud: HudState }) {
                 <span className="pl-1 text-white/55" title={PHASE_LABEL[hud.phase]}>{hud.clock}</span>
               </span>
             )}
-            {hud.buff && <span className="sr-chip !py-1 !text-[11px] !text-[#39ff14]">{hud.buff}</span>}
+          {hud.free && !hud.overlay && (
+            <div data-roam={hud.roam === null ? "off" : "on"} className="pointer-events-auto flex items-center gap-2 whitespace-nowrap rounded-full border border-[#39ff14]/45 bg-black/75 py-1.5 pl-3.5 pr-1.5 text-sm font-extrabold text-white max-sm:max-w-[94vw]">
+              {hud.roam === null ? (
+                <>
+                  <span className="text-white/75">Free Roam</span>
+                  <button className="sr-btn sr-btn-green !px-3.5 !py-1.5 !text-xs" onClick={() => game.watch(true)}>
+                    Watch Benji
+                  </button>
+                </>
+              ) : (
+                <>
+                  <span className="h-2 w-2 shrink-0 animate-pulse rounded-full bg-[#39ff14]" />
+                  <span data-roam-doing className="min-w-0 max-w-[300px] truncate max-sm:max-w-[42vw]">{hud.roam}</span>
+                  <button className="sr-btn sr-btn-ghost !px-3 !py-1.5 !text-xs" onClick={() => game.roam.skip()}>
+                    Next
+                  </button>
+                  <button className="sr-btn sr-btn-green !px-3 !py-1.5 !text-xs" onClick={() => game.watch(false)}>
+                    Take over
+                  </button>
+                </>
+              )}
+            </div>
+          )}
+            {hud.buff && <span className={`sr-chip !py-1 !text-[11px] !text-[#39ff14] ${hud.free ? "max-sm:hidden" : ""}`}>{hud.buff}</span>}
             {touch && outdoors && !activity && <canvas ref={mini} width={150} height={150} className="mt-1 h-[104px] w-[104px] rounded-xl border border-white/20 opacity-90" />}
           </div>
 
@@ -372,7 +428,7 @@ export function Hud({ game, hud }: { game: Game; hud: HudState }) {
           )}
 
           {/* Toast, talk, prompt. */}
-          <div className="absolute inset-x-0 top-16 z-20 flex flex-col items-center gap-2 px-3 sm:top-20">
+          <div className={`absolute inset-x-0 z-20 flex flex-col items-center gap-2 px-3 sm:top-20 ${hud.free ? "top-[176px]" : "top-16"}`}>
             {hud.toast && (
               <div key={hud.toast} className="sr-panel sr-rise max-w-[92vw] px-4 py-2 text-center text-sm font-extrabold text-[#f4d77a]">
                 {hud.toast}
@@ -418,7 +474,7 @@ export function Hud({ game, hud }: { game: Game; hud: HudState }) {
                 </div>
               </div>
             )}
-            {hud.prompt && (
+            {hud.prompt && hud.roam === null && (
               <button className="sr-card sr-prompt sr-rise pointer-events-auto flex items-center gap-3 px-6 py-2 text-[16px] font-medium text-white" onClick={() => game.input.press("interact")}>
                 <span className="sr-key">{hud.pad ? "A" : "E"}</span>
                 {hud.prompt}
@@ -486,7 +542,7 @@ export function Hud({ game, hud }: { game: Game; hud: HudState }) {
             )}
           </div>
 
-          {hud.auto && (
+          {hud.auto && hud.roam === null && (
             <div data-autopilot className={`absolute left-1/2 z-20 -translate-x-1/2 ${touch ? "bottom-4" : "bottom-24"}`}>
               <div className="flex items-center gap-2 rounded-full border border-[#39ff14]/50 bg-black/75 px-4 py-2 text-sm font-extrabold text-white">
                 <span className="h-2 w-2 animate-pulse rounded-full bg-[#39ff14]" />
@@ -544,7 +600,7 @@ export function Hud({ game, hud }: { game: Game; hud: HudState }) {
           {/* Keys. */}
           {!touch && (
             <div key={hud.mode} data-xr="hide" className="sr-hints absolute bottom-4 right-4 z-20 flex flex-col items-end gap-1">
-              {hud.hints.map(([k, v]) => {
+              {(hud.roam === null ? hud.hints : ([["V", "Take over"], ["Mouse", "Look around"], ["M", "Map"], ["P", "Pause"]] as [string, string][])).map(([k, v]) => {
                 const label = hud.pad ? padKey(k, hud.driving || !!hud.race, !!activity) : k;
                 if (!label) return null;
                 return (
