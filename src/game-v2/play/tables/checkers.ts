@@ -30,6 +30,9 @@ export class Checkers implements TableGame<Hop, CheckersView> {
   private last: Hop | null = null;
   /** Hops since the last capture or crowning: eighty with neither is a draw. */
   private quiet = 0;
+  /** How often each position has stood on the board since something last changed for good. */
+  private seen = new Map<string, number>();
+  private again = false;
 
   constructor(private rand: () => number = Math.random) {
     for (let r = 0; r < 8; r++) {
@@ -98,6 +101,7 @@ export class Checkers implements TableGame<Hop, CheckersView> {
   }
 
   outcome(): Outcome | null {
+    if (this.again) return { winner: -1, text: "The same board three times over: a draw." };
     if (this.quiet >= 80) return { winner: -1, text: "Forty moves each with nothing taken: a draw." };
     if (!this.hops().length) return { winner: 1 - this.side, text: this.count()[this.side] ? "No move left on the board." : "Every piece taken." };
     return null;
@@ -144,6 +148,11 @@ export class Checkers implements TableGame<Hop, CheckersView> {
     const h = this.hops().find((x) => x.from === move.from && x.to === move.to);
     if (!h) return false;
     this.apply(h);
+    if (!this.quiet) this.seen.clear();
+    const at = `${this.cells.join("")}:${this.side}:${this.chain}`;
+    const times = (this.seen.get(at) ?? 0) + 1;
+    this.seen.set(at, times);
+    this.again = times >= 3;
     return true;
   }
 
