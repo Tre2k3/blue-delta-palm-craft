@@ -39,17 +39,17 @@ export type Hole = {
   /** A gate in a wall that a turning wheel shuts: the gap's two ends, how many paddles, and radians a second. */
   wheel?: { gap: Seg; paddles: number; speed: number };
   /** What stands on it, for whoever builds it. */
-  theme: "plain" | "dogleg" | "bumpers" | "pyramid" | "bridge" | "wheel" | "hill" | "sand" | "bag";
+  theme: "plain" | "dogleg" | "bumpers" | "pyramid" | "bridge" | "wheel" | "hill" | "sand" | "bag" | "train" | "mill" | "clown" | "rocket";
 };
 
-const box = (minX: number, minZ: number, maxX: number, maxZ: number): [number, number][] => [
+export const box = (minX: number, minZ: number, maxX: number, maxZ: number): [number, number][] => [
   [minX, minZ],
   [maxX, minZ],
   [maxX, maxZ],
   [minX, maxZ],
 ];
 /** A block standing on the felt, as four walls. */
-const block = (x: number, z: number, w: number, d: number): Seg[] => [
+export const block = (x: number, z: number, w: number, d: number): Seg[] => [
   [x - w / 2, z - d / 2, x + w / 2, z - d / 2],
   [x + w / 2, z - d / 2, x + w / 2, z + d / 2],
   [x + w / 2, z + d / 2, x - w / 2, z + d / 2],
@@ -61,7 +61,7 @@ const NORTH = 90.6 + OM;
 const SOUTH = 101.6 + OM;
 
 /** The same hole played the other way: everything north of its middle goes south. */
-function turned(h: Hole): Hole {
+export function turned(h: Hole): Hole {
   const seg = ([x0, z0, x1, z1]: Seg): Seg => [x0, -z0, x1, -z1];
   return {
     ...h,

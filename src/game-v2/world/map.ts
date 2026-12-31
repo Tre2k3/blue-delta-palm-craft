@@ -85,7 +85,7 @@ export const RIVER_Z = -200;
 export const FAR_BANK_Z = -332;
 
 /** Where Benji may stand. The river and the pier are handled by their own solids. */
-export const WORLD = { minX: -418, maxX: 600, minZ: -230, maxZ: 852 };
+export const WORLD = { minX: -418, maxX: 600, minZ: -230, maxZ: 936 };
 
 export type Rect = { minX: number; maxX: number; minZ: number; maxZ: number };
 
@@ -146,6 +146,22 @@ export const TRUCKS = { x: 104, z: -158 };
 export const BOWL = { ...rect(79, 113, 3, 31), doorX: 96, frontZ: 31 };
 export const ARENA = { cx: 32, cz: 20, r: 19 };
 
+/**
+ * Celebration Station, off Mt. Moriah: the building on the road, the kart oval behind it, bumper boats and the
+ * batting cages past that, and eight holes of golf at the back.
+ */
+export const STATION = {
+  ...lot(6, 8),
+  hall: rect(199.5, 231, 612.6, 626.6),
+  door: { x: 215, z: 628.2 },
+  karts: { cx: 215, cz: 598.6, halfX: 14.5, halfZ: 8.2, width: 5.2 },
+  pond: rect(197.6, 214, 565.4, 581.4),
+  cages: rect(217.4, 233, 565, 582),
+  golf: rect(195.4, 234.6, 536.4, 561.6),
+};
+/** The video game lounge on the next block over: an old warehouse with a patio out back. */
+export const LOUNGE = { ...lot(5, 8), hall: rect(141.5, 173.5, 600, 625.6), door: { x: 157.5, z: 627.2 } };
+
 export const HOME = { x: -34, z: 74 + OM, w: 11, d: 8.5 };
 /** The Fun House takes the whole block: the hall on Lamar, the kart track behind it. */
 export const FUN = { ...rect(75, 117, 63 + OM, 84 + OM), doorX: 96, frontZ: 63 + OM };
@@ -201,6 +217,8 @@ export const ROOM = {
   cinema: { x: 2200, z: 1000 },
   shop: { x: 2400, z: 1000 },
   forum: { x: 2600, z: 1000 },
+  lounge: { x: 2800, z: 1000 },
+  station: { x: 3000, z: 1000 },
 };
 
 /** Street circuit. Clockwise from the grid on Riverside Drive. */
@@ -333,6 +351,26 @@ export const FAIR = {
   shows: { x: 182, z: 730, r: 8 },
   krystal: { x: 80, z: 722 },
 } as const;
+
+/**
+ * The back of Libertyland, on past the end of the midway: the promenade across the front, a row of
+ * rides along it, a second row behind, the Revolution at the west end and Casey's Cannonball
+ * steaming round the lot of it. Behind the campus and the gardens either side there is nothing.
+ */
+export const LIBERTY = { ...rect(-130, 250, 832, 934), cx: 60, walk: rect(-122, 242, 845, 857), back: rect(-36, 242, 886, 893) } as const;
+/** What else there is to eat, along the promenade. */
+export const LIBERTY_FOOD = [
+  { id: "corn", name: "Roasted Corn", price: 4, x: -92 },
+  { id: "oreo", name: "Deep-Fried Oreos", price: 5, x: -81 },
+  { id: "nachos", name: "BBQ Nachos", price: 6, x: -70 },
+  { id: "snow", name: "Snow Cones", price: 2, x: -59 },
+  { id: "pickle", name: "Fried Pickles", price: 4, x: 86 },
+  { id: "kettle", name: "Kettle Corn", price: 4, x: 97 },
+  { id: "chop", name: "Pork Chop on a Stick", price: 6, x: 168 },
+  { id: "custard", name: "Frozen Custard", price: 3, x: 179 },
+] as const;
+/** The land past the old edge of the map that is only Libertyland's. */
+export const OLD_EDGE = 852;
 
 /**
  * The Memphis Zoo in Overton Park, out north-east of downtown (up and to the right with the river
@@ -1155,6 +1193,30 @@ export const POIS: Poi[] = [
     color: "#e8e6de",
     arrive: { x: STREETS_X[0] - 7, z: 74, heading: -2.5 },
   },
+  {
+    id: "libertyland",
+    name: "Libertyland",
+    x: LIBERTY.cx,
+    z: LIBERTY.walk.minZ + 6,
+    color: "#ff5a5a",
+    arrive: { x: LIBERTY.cx, z: LIBERTY.walk.minZ + 7, heading: 0 },
+  },
+  {
+    id: "station",
+    name: "Celebration Station",
+    x: STATION.door.x,
+    z: STATION.door.z,
+    color: "#ffd23a",
+    arrive: { x: STATION.door.x + 2.4, z: STATION.door.z + 2.6, heading: Math.PI },
+  },
+  {
+    id: "lounge",
+    name: "Player Two Lounge",
+    x: LOUNGE.door.x,
+    z: LOUNGE.door.z,
+    color: "#b48cff",
+    arrive: { x: LOUNGE.door.x + 2.2, z: LOUNGE.door.z + 3, heading: Math.PI },
+  },
   ...SITE_LIST.map((s): Poi => {
     const at = plaqueSpot(s);
     const look = siteFrame(s).yaw + Math.PI;
@@ -1200,6 +1262,8 @@ export function districtAt(x: number, z: number) {
   if (inRect(SHELL, x, z, 1)) return "Overton Park";
   if (inRect(SHELBY, x, z, 1)) return "Shelby Farms";
   if (inRect(ZOO, x, z, 1)) return "Memphis Zoo · Overton Park";
+  if (inRect(LIBERTY, x, z, 1)) return "Libertyland";
+  if (inRect(STATION, x, z, 2)) return "Celebration Station";
   if (inRect(FAIR, x, z, 1)) return x < 40 ? "Libertyland" : "Mid-South Fair";
   if (z > STREETS_Z[8] + ROAD_HALF && x < STREETS_X[3]) return "Mt. Moriah";
   if (x < STREETS_X[1] && z > STREETS_Z[3] && z < STREETS_Z[6]) return "South Memphis";

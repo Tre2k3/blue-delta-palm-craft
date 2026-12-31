@@ -97,10 +97,10 @@ export type RideKind = "pippin" | "flume" | "ferris" | "carousel" | "drop";
 
 const RIDE_NAMES: Record<RideKind, string> = {
   pippin: "Zippin Pippin",
-  flume: "Log Flume",
+  flume: "Old Hickory",
   ferris: "Ferris Wheel",
   carousel: "Grand Carousel",
-  drop: "Free Fall",
+  drop: "Rebellion",
 };
 
 /**
@@ -435,7 +435,7 @@ export class FairRide extends FairThing {
       if (cm > best) g.save.best[`${k}_top`] = cm;
       g.showResults(
         {
-          title: k === "pippin" ? "YOU RODE THE PIPPIN" : "FREE FALL",
+          title: k === "pippin" ? "YOU RODE THE PIPPIN" : "REBELLION",
           sub: `Mid-South Fair · ${RIDE_NAMES[k]}`,
           rows: [
             ["Top speed", kmh(this.top)],

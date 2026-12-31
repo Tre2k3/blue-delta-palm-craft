@@ -112,7 +112,8 @@ const feltMat = () => once("felt", () => {
 });
 const POST_COLORS = [0xff5ad1, 0x35e0d0, 0xffd23a, 0x39ff14];
 
-function hole(ctx: BuildCtx, h: Hole, n: number) {
+/** One hole of a putting course, felt, kerbs, flag and all. */
+export function hole(ctx: BuildCtx, h: Hole, n: number) {
   const [ox, oz] = h.at;
   const felt = feltMat();
   const kerb = std(0xf4f1ea, 0.7);

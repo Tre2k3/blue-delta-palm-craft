@@ -87,8 +87,13 @@ import {
   TalentShow,
   type RideKind,
 } from "./play/fair";
+import { LibertyDay, littleRides } from "./play/liberty";
 import { HISTORY, readSpot } from "./world/markers";
+import { FunDay } from "./play/station";
+import { LoungeNight } from "./play/bigscreen";
 import { buildForumRoom, type ForumRoom } from "./world/forumroom";
+import { LOUNGE_STOPS, SEAT_Y, buildLoungeRoom, type LoungeRoom } from "./world/lounge";
+import { STATION_STOPS, buildStationRoom, type StationRoom } from "./world/station";
 import { buildPalaceRoom, type PalaceRoom } from "./world/palaceroom";
 import { PARK_STOPS } from "./world/parks";
 import { GROUND_EPSILON, standHeight } from "./world/ground";
@@ -475,6 +480,8 @@ export class Game {
     cinema: CinemaRoom;
     shop: ShopRoom;
     forum: ForumRoom;
+    station: StationRoom;
+    lounge: LoungeRoom;
   };
   readonly live: Live = {
     fp: {
@@ -763,6 +770,11 @@ export class Game {
   private floaters!: Floaters;
   /** The Mid-South Fair: the rides, and the games and shows. */
   readonly fairRide: FairRide;
+  /** Libertyland's own rides, the stalls, and the rest of a day at the fair. */
+  readonly libertyDay: LibertyDay;
+  /** Celebration Station, and the video game lounge. */
+  readonly funDay: FunDay;
+  readonly loungeNight: LoungeNight;
   readonly bumper: BumperCars;
   readonly bull: BullRide;
   readonly pigRace: PigRace;
@@ -773,6 +785,8 @@ export class Game {
   private zooFolk!: Troupe;
   private parkFolk!: Troupe;
   private campusFolk!: Troupe;
+  /** At Celebration Station and on the lounge patio. */
+  private funFolk!: Troupe;
   /** People in the middle of something: bikes, dogs, ropes, kites, a grill. */
   doings!: Doings;
   private shellBand!: StageBand;
@@ -878,6 +892,8 @@ export class Game {
       cinema: buildCinemaRoom(),
       shop: buildShopRoom(),
       forum: buildForumRoom(),
+      station: buildStationRoom(),
+      lounge: buildLoungeRoom(),
     };
     for (const r of Object.values(this.rooms)) this.scene.add(r.group);
 
@@ -959,6 +975,15 @@ export class Game {
     this.raft = new RaftRide(this, this.city.waterpark);
     const fairWorld = this.city.fair;
     this.fairRide = new FairRide(this, fairWorld);
+    this.libertyDay = new LibertyDay(this, this.city.liberty, fairWorld.group, littleRides(fairWorld), {
+      hold: (id) => {
+        for (const k of ["cups", "swing", "kiddie"] as const) if (k !== id) fairWorld.power[k] = null;
+      },
+    });
+    const funLot = new THREE.Group();
+    this.city.exterior.add(funLot);
+    this.funDay = new FunDay(this, funLot, this.rooms.station);
+    this.loungeNight = new LoungeNight(this, this.rooms.lounge);
     this.bumper = new BumperCars(this, fairWorld);
     this.bull = new BullRide(this, fairWorld);
     this.pigRace = new PigRace(this, fairWorld);
@@ -1701,7 +1726,7 @@ export class Game {
     // The fair: folks in every booth, a crowd at every ride, the stands at the rodeo, a lawn in front of the stage.
     const ff = (this.fairFolk = new Troupe(this.city.exterior, this.city.solids, null, 61));
     const fairStops: Stop[] = [];
-    for (const st of this.city.fair.stops) {
+    for (const st of [...this.city.fair.stops, ...this.city.liberty.stops]) {
       const stop = at(
         st.x,
         st.z,
@@ -1716,7 +1741,7 @@ export class Game {
       } else fairStops.push(stop);
     }
     ff.stops(fairStops);
-    for (let i = 0; i < (few ? 14 : 30); i++) {
+    for (let i = 0; i < (few ? 26 : 74); i++) {
       const w = pick();
       ff.roam(w.art, w.height, fairStops);
     }
@@ -1761,6 +1786,47 @@ export class Game {
     for (let i = 0; i < (few ? 2 : 4); i++) {
       const w = pick();
       fr.roam(w.art, w.height, lobby);
+    }
+    // Celebration Station: watchers round the karts, the boats and the cages, and somebody in every hut.
+    const xf = (this.funFolk = new Troupe(this.city.exterior, this.city.solids, null, 191));
+    for (const [list, n] of [[STATION_STOPS, few ? 6 : 14], [LOUNGE_STOPS, few ? 3 : 7]] as const) {
+      const open: Stop[] = [];
+      for (const st of list) {
+        const stop = at(st.x, st.z, st.fx, st.fz, st.act, st.act === "serve" ? {} : { stay: [9, 24] });
+        if (st.act !== "serve") open.push(stop);
+        else {
+          const w = pick();
+          xf.post(w.art, w.height, stop);
+        }
+      }
+      xf.stops(open);
+      for (let i = 0; i < n; i++) {
+        const w = pick();
+        xf.roam(w.art, w.height, open);
+      }
+    }
+    const hallway = this.rooms.station;
+    const hf = (this.troupes.station = new Troupe(hallway.group, hallway.solids, hallway.floorY + 0.03, 193));
+    hf.paths = new Paths(hallway.bounds, hallway.solids);
+    hallway.staff.forEach((p, i) => hf.post(PEDS[(7 + i * 4) % PEDS.length]!.art, PEDS[(7 + i * 4) % PEDS.length]!.height, at(p.x, p.z, p.fx, p.fz, "serve")));
+    const party = hf.stops(hallway.stops.map((p) => at(p.x, p.z, p.fx, p.fz, p.act, { stay: [8, 20] })));
+    for (let i = 0; i < (few ? 6 : 13); i++) {
+      const w = pick();
+      hf.roam(w.art, w.height, party);
+    }
+    // The lounge: somebody on every couch with room for one more, a crowd behind them, a line at the bar.
+    const den = this.rooms.lounge;
+    const lf = (this.troupes.lounge = new Troupe(den.group, den.solids, den.floorY + 0.03, 197));
+    lf.paths = new Paths(den.bounds, den.solids);
+    lf.post(PEDS[3]!.art, PEDS[3]!.height, at(den.bar.keepX, den.bar.keepZ, den.bar.x, den.bar.z, "serve"));
+    den.bays.forEach((b, i) => {
+      const w = SITTERS[(i * 4 + 1) % SITTERS.length]!;
+      lf.post(w.art, w.height, at(b.mate.x, b.mate.z, b.screen.x, b.screen.z, "sit", { lift: SEAT_Y }));
+    });
+    const den2 = lf.stops(den.stops.map((p) => at(p.x, p.z, p.fx, p.fz, p.act, { stay: [10, 26] })));
+    for (let i = 0; i < (few ? 6 : 12); i++) {
+      const w = pick();
+      lf.roam(w.art, w.height, den2);
     }
     // The university: students between classes.
     const cf = (this.campusFolk = new Troupe(this.city.exterior, this.city.solids, null, 171));
@@ -1904,6 +1970,16 @@ export class Game {
     this.push();
   }
 
+  /** Whoever is behind the counter in this room hands it over. */
+  serve(x: number, z: number) {
+    if (this.place !== "street") this.troupes[this.place]?.serveAt(x, z);
+  }
+
+  playCabinet(id: string) {
+    this.cabinet = id;
+    this.open("arcade");
+  }
+
   private spot(
     place: Place,
     x: number,
@@ -1995,15 +2071,18 @@ export class Game {
     const fs = this.city.fair.spots;
     const rides: [RideKind, string][] = [
       ["pippin", "Ride the Zippin Pippin"],
-      ["flume", "Ride the Log Flume"],
+      ["flume", "Ride the Old Hickory log flume"],
       ["ferris", "Ride the Ferris wheel"],
       ["carousel", "Ride the Grand Carousel"],
-      ["drop", "Ride the Free Fall"],
+      ["drop", "Ride the Rebellion"],
     ];
     for (const [k, label] of rides)
-      this.spot("street", fs[k]!.x, fs[k]!.z, 2.4, `${label} · $${PRICE[k]}`, () =>
+      this.spot("street", fs[k]!.x, fs[k]!.z, 2.4, () => `${label} · ${this.libertyDay.price(PRICE[k])}`, () =>
         this.rideFair(k),
       );
+    this.libertyDay.spots();
+    this.funDay.spots();
+    this.loungeNight.spots();
     this.spot("street", fs.bumper!.x, fs.bumper!.z, 2.6, "Bumper cars · $3", () =>
       this.playFair("bumper"),
     );
@@ -2950,6 +3029,8 @@ export class Game {
   nextView() {
     if (this.headset.on) return this.headset.recentre();
     if (this.activity === this.fairRide && !this.overlay) return this.fairRide.flip();
+    if (this.activity === this.libertyDay.thrill && !this.overlay) return this.libertyDay.thrill.flip();
+    if (this.activity === this.loungeNight.screen && !this.overlay) return this.loungeNight.screen.flip();
     // Games that put the lens where the game needs it (a shot, a lane, a first-person arena) keep it there.
     const follows =
       !this.activity || this.mode === "race" || this.mode === "kart" || this.activity === this.boat;
@@ -4376,7 +4457,7 @@ export class Game {
 
   /** A ticket for a ride at the fair, and on. */
   rideFair(kind: RideKind) {
-    if (!this.spend(PRICE[kind])) return;
+    if (!this.libertyDay.ticket(PRICE[kind])) return;
     this.transition(() => {
       this.begin(this.fairRide, "whack");
       this.fairRide.start(kind);
@@ -4620,6 +4701,18 @@ export class Game {
   }
 
   /** Fair food: paid for, eaten, and good for a while. */
+  /** Whoever is behind the nearest counter hands it over. */
+  serveFair() {
+    this.fairFolk.serveAt(this.pos.x, this.pos.z);
+  }
+
+  /** Three rockets, wherever he is looking. */
+  sky3() {
+    if (this.room) return;
+    this.camera.getWorldDirection(_v);
+    this.fireworks.show(this.camera.position, _v, this.stage.quality === "low" ? 2 : 3);
+  }
+
   eatFair(id: string) {
     const f = FAIR.food.find((q) => q.id === id);
     if (!f || !this.spend(f.price)) return;
@@ -5503,7 +5596,12 @@ export class Game {
   /** He is looking out of his own eyes: on foot, or sat at the pictures. */
   get eyes() {
     if (this.headset?.on === "ar") return false;
-    return this.theater.eyes || !!this.shopping?.rest || this.fairRide.seeing || (this.view === EYES && this.mode === "walk" && !this.activity && !this.intro && !this.rides.kind && !this.show.watching && this.overlay !== "photo");
+    return this.theater.eyes || !!this.shopping?.rest || this.fairRide.seeing || this.libertyDay.thrill.seeing || (this.view === EYES && this.mode === "walk" && !this.activity && !this.intro && !this.rides.kind && !this.show.watching && this.overlay !== "photo");
+  }
+
+  /** Strapped in to something, and looking out of it. */
+  get seated() {
+    return (this.fairRide.seeing && this.activity === this.fairRide) || (this.libertyDay.thrill.seeing && this.activity === this.libertyDay.thrill);
   }
 
   /** On foot, through his own eyes. */
@@ -6080,6 +6178,7 @@ export class Game {
       }
       if (this.place === "shop") this.shopping.update(dt);
       if (this.place === "forum") this.rooms.forum.pulse(dt, this.time);
+      if (this.place === "lounge") this.loungeNight.update(dt);
       if (this.place === "hq") this.reflect(dt, cam);
       if (this.place === "mall") {
         this.iceCrowd.update(dt, cam, this.tint);
@@ -6222,6 +6321,9 @@ export class Game {
             this.toast("WAVE HORN! Big waves in the wave pool for ten seconds.", 3);
         }
         this.fairFolk.update(dt, cam, this.tint, afoot, this.time, -1, reach, wheels);
+        this.libertyDay.update(dt);
+        this.funFolk.update(dt, cam, this.tint, afoot, this.time, -1, reach, wheels);
+        this.funDay.update(dt, cam);
         this.zooFolk.update(dt, cam, this.tint, afoot, this.time, -1, reach, wheels);
         this.zooSounds(dt);
         this.parkFolk.update(dt, cam, this.tint, afoot, this.time, -1, reach, wheels);
@@ -6479,6 +6581,8 @@ export class Game {
             cinema: SITES[this.house].name,
             shop: this.shopping.at.name,
             forum: "FedExForum",
+            station: "Celebration Station",
+            lounge: "Player Two Lounge",
           }[this.room.id as Exclude<Place, "street">]
         : districtAt(this.pos.x, this.pos.z),
       street: this.room || this.deck ? "" : nearestStreet(this.pos.x, this.pos.z),

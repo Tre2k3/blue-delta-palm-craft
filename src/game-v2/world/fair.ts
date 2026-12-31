@@ -40,7 +40,7 @@ export function upAt(track: Track, u: number, out: THREE.Vector3) {
   return out.lerpVectors(track.bank[i]!, track.bank[(i + 1) % n]!, f - Math.floor(f)).normalize();
 }
 /** How far the track leans at each of `n` places: more the tighter the turn, eased in and out. */
-function banking(curve: THREE.CatmullRomCurve3, len: number, n = 600) {
+export function banking(curve: THREE.CatmullRomCurve3, len: number, n = 600) {
   const roll = Array.from({ length: n }, (_, i) => {
     const a = curve.getTangentAt((i / n + 1 - 3 / len) % 1);
     const b = curve.getTangentAt((i / n + 3 / len) % 1);
@@ -121,13 +121,17 @@ export type Fair = {
   /** Where each thing is started from. */
   spots: Record<string, { x: number; z: number }>;
   stops: FairStop[];
+  /** His eyes in a teacup and on the swings, looking the way it goes. */
+  seats: { cup: THREE.Object3D; chair: THREE.Object3D; kiddie: THREE.Object3D };
+  /** How hard the teacups, the swings and the little train are going; null leaves them to the fair. */
+  power: Record<"cups" | "swing" | "kiddie", number | null>;
   /** Rides that the player is on are moved by the ride, not by the fair. */
   held: Set<string>;
   update(dt: number, time: number): void;
 };
 
 /** A string of bulbs between two posts, lit at night. */
-function bulbs(ctx: BuildCtx, a: THREE.Vector3, b: THREE.Vector3, sag: number, colors: number[]) {
+export function bulbs(ctx: BuildCtx, a: THREE.Vector3, b: THREE.Vector3, sag: number, colors: number[]) {
   const n = Math.max(4, Math.round(a.distanceTo(b) / 1.4));
   for (let i = 0; i <= n; i++) {
     const t = i / n;
@@ -144,7 +148,7 @@ function bulbs(ctx: BuildCtx, a: THREE.Vector3, b: THREE.Vector3, sag: number, c
   }
 }
 
-function striped(c1: string, c2: string) {
+export function striped(c1: string, c2: string) {
   return new THREE.MeshStandardMaterial({
     map: tex(64, 32, (g, w, h) => {
       for (let i = 0; i < 8; i++) {
@@ -158,7 +162,7 @@ function striped(c1: string, c2: string) {
 }
 
 /** A booth: counter, posts, a striped awning, and its name over it. Faces `yaw`. */
-function booth(
+export function booth(
   ctx: BuildCtx,
   x: number,
   z: number,
@@ -212,7 +216,7 @@ function booth(
 }
 
 /** A white wooden bent under a coaster: two posts, cross ties and a brace. */
-function bent(ctx: BuildCtx, p: THREE.Vector3, side: THREE.Vector3, wood: THREE.Material, wide = false) {
+export function bent(ctx: BuildCtx, p: THREE.Vector3, side: THREE.Vector3, wood: THREE.Material, wide = false) {
   const h = p.y - Y0;
   if (h < 0.6) return;
   for (const s of [-1.1, 1.1])
@@ -238,7 +242,7 @@ function bent(ctx: BuildCtx, p: THREE.Vector3, side: THREE.Vector3, wood: THREE.
 }
 
 /** The rails, two tubes either side of the line. */
-function rails(
+export function rails(
   curve: THREE.CatmullRomCurve3,
   half: number,
   steps: number,
@@ -263,7 +267,7 @@ function rails(
 }
 
 /** A coaster car: a tub with two seats, a lap bar, wheels. */
-function coasterCar(color: number, front = false) {
+export function coasterCar(color: number, front = false) {
   const g = new THREE.Group();
   const paint = new THREE.MeshStandardMaterial({ color, roughness: 0.3, metalness: 0.25 });
   const gold = new THREE.MeshStandardMaterial({ color: 0xe0b030, metalness: 0.7, roughness: 0.3 });
@@ -373,7 +377,9 @@ export function buildFair(ctx: BuildCtx): Fair {
   run(F.gate.x + 12, F.minZ, F.maxX, F.minZ);
   run(F.minX, F.minZ, F.minX, F.maxZ);
   run(F.maxX, F.minZ, F.maxX, F.maxZ);
-  run(F.minX, F.maxZ, F.maxX, F.maxZ);
+  // The back fence, open where the midway goes on into the rest of Libertyland.
+  run(F.minX, F.maxZ, M.minX - 2, F.maxZ);
+  run(M.maxX + 2, F.maxZ, F.maxX, F.maxZ);
 
   // The gate: a big arch with the name in lights, ticket booths, flags.
   const G = F.gate;
@@ -543,14 +549,6 @@ export function buildFair(ctx: BuildCtx): Fair {
   puck.position.set(S.x + 2.6, Y0 + 0.8, S.z - 0.2);
   group.add(puck);
   booth(ctx, M.maxX + 3, 700, YAW.west, "Balloon Darts", "#ff4fd8", "#ff4fd8", "#f4f1ea");
-  for (let i = 0; i < 18; i++)
-    ctx.solid.add(
-      new THREE.SphereGeometry(0.22, 8, 6),
-      std([0xff3b3b, 0xffd23a, 0x2a8aff, 0x39ff14][i % 4]!, 0.3),
-      M.maxX + 3.8,
-      Y0 + 1.6 + Math.floor(i / 6) * 0.5,
-      698 + (i % 6) * 0.7,
-    );
   booth(ctx, M.maxX + 3, 742, YAW.west, "Ring Toss", "#5ae0ff", "#2a4ad0", "#f4f1ea");
   booth(ctx, M.maxX + 3, 758, YAW.west, "Duck Pond", "#ffd23a", "#e0b030", "#f4f1ea");
   // The Krystal tent: the eating contest.
@@ -973,7 +971,7 @@ export function buildFair(ctx: BuildCtx): Fair {
     fx0 + 20,
     Y0 + 3,
     fz0 - 3.2,
-    neon(ctx, "LOG FLUME", "#5ae0ff", { w: 640, h: 112, border: false }),
+    neon(ctx, "OLD HICKORY", "#5ae0ff", { sub: "LOG FLUME", w: 640, h: 112, border: false }),
     YAW.north,
   );
   spots.flume = { x: fx0 + 16, z: fz0 - 3.4 };
@@ -1232,7 +1230,7 @@ export function buildFair(ctx: BuildCtx): Fair {
     D.x,
     Y0 + 1.6,
     D.z - 3.2,
-    neon(ctx, "FREE FALL", "#ff3b3b", { w: 512, h: 112, border: false }),
+    neon(ctx, "REBELLION", "#ff3b3b", { w: 512, h: 112, border: false }),
     YAW.north,
   );
   spots.drop = { x: D.x - 4, z: D.z - 3.4 };
@@ -1778,6 +1776,30 @@ export function buildFair(ctx: BuildCtx): Fair {
   bench(ctx, M.minX + 2, 790, YAW.east, Y0);
   bench(ctx, M.maxX - 2, 800, YAW.west, Y0);
 
+  // Where he looks out from in a cup, and off a swing.
+  const cupEye = new THREE.Object3D();
+  cupEye.position.set(0, 1.75, -0.35);
+  cups[0]!.add(cupEye);
+  const chairEye = new THREE.Object3D();
+  chairEye.position.set(0, -4.15, 0);
+  chairEye.rotation.y = Math.PI;
+  chairs[0]!.add(chairEye);
+
+  const kiddieEye = new THREE.Object3D();
+  kiddieEye.position.set(0, 1.6, -0.1);
+  kTrain.children[0]!.add(kiddieEye);
+  // How far the three little ones have gone, and how fast somebody riding wants them.
+  const turned = { cups: 0, swing: 0, kiddie: 0 };
+  const rate = { cups: 1, swing: 0.9, kiddie: 1 };
+  const power: Record<keyof typeof rate, number | null> = { cups: null, swing: null, kiddie: null };
+  const ease = (dt: number) => {
+    for (const k of ["cups", "swing", "kiddie"] as const) {
+      const want = power[k] ?? (k === "swing" ? 0.9 : 1);
+      rate[k] += (want - rate[k]) * Math.min(1, dt * 0.9);
+      turned[k] += rate[k] * dt;
+    }
+  };
+
   // ---- What moves, and how.
   const wheelSeat = (a: number, out: THREE.Vector3) =>
     out.set(W.x + Math.sin(a) * W.r, Y0 + W.hub - Math.cos(a) * W.r - 1.6, W.z + 0.7);
@@ -1833,6 +1855,8 @@ export function buildFair(ctx: BuildCtx): Fair {
     horseAt: (out: THREE.Vector3) => horses[0]!.getWorldPosition(out),
     spots,
     stops,
+    seats: { cup: cupEye, chair: chairEye, kiddie: kiddieEye },
+    power,
     held,
     update(dt: number, time: number) {
       // The wheel turns slowly; the gondolas hang level.
@@ -1860,11 +1884,11 @@ export function buildFair(ctx: BuildCtx): Fair {
         placeTrain({ ...flume, car: l }, flumeS[i]!);
       });
       // Cups spin on a turning floor; the swings fly out.
-      teacups.rotation.y = time * 0.5;
-      cups.forEach((c, i) => (c.rotation.y = time * (1.2 + i * 0.2)));
-      const spin = 0.9 + Math.sin(time * 0.05) * 0.3;
-      swingTop.rotation.y = time * spin;
-      chairs.forEach((c) => (c.rotation.z = -0.55 * spin));
+      ease(dt);
+      teacups.rotation.y = turned.cups * 0.5;
+      cups.forEach((c, i) => (c.rotation.y = turned.cups * (1.2 + i * 0.2)));
+      swingTop.rotation.y = turned.swing;
+      chairs.forEach((c) => (c.rotation.z = 0.62 * Math.min(1, rate.swing)));
       // The drop tower: up slowly, a wait, then down.
       if (!held.has("drop")) {
         const k = (time % 20) / 20;
@@ -1878,7 +1902,7 @@ export function buildFair(ctx: BuildCtx): Fair {
               : Math.max(0, (D.h - 4) * (1 - Math.pow((k - 0.6) / 0.1, 2))));
       }
       // The kiddie train.
-      const ku = (time * 0.04) % 1;
+      const ku = (turned.kiddie * 0.04) % 1;
       kOval.getPointAt(ku, _p);
       kOval.getTangentAt(ku, _t);
       kTrain.position.copy(_p);
@@ -1957,7 +1981,7 @@ export function buildFair(ctx: BuildCtx): Fair {
   };
 }
 
-function chainLink() {
+export function chainLink() {
   return new THREE.MeshStandardMaterial({
     map: tex(32, 32, (g, w, h) => {
       g.clearRect(0, 0, w, h);
@@ -1979,7 +2003,7 @@ function chainLink() {
 }
 
 /** A carved horse: body, neck, head, legs, a saddle. */
-function horseMesh(color: number) {
+export function horseMesh(color: number) {
   const g = new THREE.Group();
   const m = std(color, 0.5);
   const body = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.55, 1.4), m);

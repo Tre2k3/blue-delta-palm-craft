@@ -40,6 +40,16 @@ export const MOVIE_CABINETS: Cabinet[] = [
   { id: "marquee", name: "Marquee Breaker", tag: "MARQUEE", color: "#b48cff", accent: "#ffd23a", blurb: "Knock every light off the sign. Gold ones split the ball.", how: "A and D or drag to slide, Space or tap to serve." },
 ];
 
+/** The old-school row: in the lounge on Broad, and some of them at Celebration Station. */
+export const RETRO_CABINETS: Cabinet[] = [
+  { id: "skeeter", name: "Skeeter Maze", tag: "SKEETER", color: "#5ab8ff", accent: "#ffd23a", blurb: "You're a hungry catfish. The mosquitoes are hungrier.", how: "W A S D or drag to steer. The big ones turn the skeeters blue: go get them." },
+  { id: "duckdash", name: "Duck Dash", tag: "DUCK DASH", color: "#ffb03a", accent: "#7dff6a", blurb: "Across Union Avenue, over the logs, home to the fountain.", how: "W A S D to hop. Tap to hop forward, drag to hop another way." },
+  { id: "meteor", name: "Meteor Memphis", tag: "METEOR", color: "#dfe8ff", accent: "#39ff14", blurb: "Big rocks make little rocks. Little rocks are worth more.", how: "A and D to turn, W to thrust, hold Space to fire. Or drag to fly, and it fires itself." },
+  { id: "kudzu", name: "Kudzu", tag: "KUDZU", color: "#7dff6a", accent: "#ffd23a", blurb: "A foot a day, they say. Don't grow into yourself.", how: "W A S D or drag to turn. Follow the sun." },
+  { id: "lander", name: "Moon Over Memphis", tag: "MOON", color: "#e8e0c8", accent: "#39ff14", blurb: "Set the Pyramid down on the moon. Gently.", how: "W or Space for the engine, A and D to lean. Land slow, level, and on the green." },
+  { id: "hawk", name: "River Hawk", tag: "HAWK", color: "#ff8a5a", accent: "#ffe04a", blurb: "Seventy-five seconds down the Mississippi at sundown.", how: "W A S D or drag to fly. It fires by itself. Notes make it louder." },
+];
+
 export type TruckId = "catch" | "velis" | "brothers";
 
 /**

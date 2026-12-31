@@ -115,6 +115,20 @@ const ROOMS: Partial<Record<Place, string[]>> = {
     "Get out on that floor. Nobody in here is judging.",
     "This room used to show pictures. Now it shows you what the blues is.",
   ],
+  station: [
+    "I had my tenth birthday right at that table. Same pizza, too.",
+    "Fast cage throws seventy-five. I seen grown men back out of there.",
+    "Squirt 'em in the boats, then bump 'em. In that order.",
+    "Karts are out back. Lean on the green strips, they give you a push.",
+    "Save them tickets up. The big bear is worth it.",
+  ],
+  lounge: [
+    "Winner stays on. House rules.",
+    "I been on this couch since noon. Don't tell my job.",
+    "Kudzu will humble you. That vine don't sleep.",
+    "Grab a friend for the big screen. Same keyboard, no excuses.",
+    "Bar does a drink called Extra Life. It works, too.",
+  ],
 };
 
 /** Where they are, out of doors. */

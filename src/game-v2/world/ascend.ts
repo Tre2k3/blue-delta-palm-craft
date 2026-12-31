@@ -35,6 +35,8 @@ export const VISTAS: { name: string; x: number; z: number; y: number; say: strin
   { name: "Halle Stadium", x: -203, z: 584, y: 4, say: "Track and field out on Mt. Moriah" },
   { name: "The Big Shoe", x: 376, z: 490, y: 4, say: "Lamar Avenue's biggest size" },
   { name: "The Lamar Theatre", x: 219, z: 484, y: 7, say: "Look for the marquee" },
+  { name: "Libertyland", x: 60, z: 880, y: 14, say: "Every ride they ever had, and the ones you forgot" },
+  { name: "Celebration Station", x: 215, z: 584, y: 8, say: "Karts, boats, cages and a slice" },
   { name: "Mall of Memphis", x: 35, z: 570, y: 8, say: "The ice is still down" },
   { name: "The Tower on Lamar", x: -366, z: 488, y: 38, say: "United Equipment, and a roof deck" },
 ];

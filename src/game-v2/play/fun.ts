@@ -5,8 +5,8 @@ import { PEDS } from "../assets/cast";
 import type { HudState } from "../core/types";
 import { clamp, damp, dampAngle, formatClock } from "../core/util";
 import type { Activity, Game } from "../game";
-import { KART_LENGTH, KART_PADS, kartAt, kartNearest } from "../world/funhouse";
-import { CURB, KART_TRACK } from "../world/map";
+import { KART as FUN_OVAL, type KartCourse } from "../world/funhouse";
+import { CURB } from "../world/map";
 
 function payTickets(
   g: Game,
@@ -30,7 +30,6 @@ function payTickets(
 // ------------------------------------------------------------------ go-karts
 
 const KART: DriveTune = { top: 14.2, accel: 12.5, boostTop: 19.5, grip: 9.8 };
-const KART_LAPS = 5;
 
 function makeKart(color: number) {
   const g = new THREE.Group();
@@ -89,13 +88,29 @@ type Bot = {
   z: number;
 };
 
-/** Five laps of the oval behind the Fun House. Tickets for where you finish. */
+/** Where a race is run, and what happens when he climbs out. The Fun House's own oval if nothing is said. */
+export type KartHouse = { course: KartCourse; best: string; first: string; out(g: Game): void };
+const FUN_HOUSE: KartHouse = {
+  course: FUN_OVAL,
+  best: "kart",
+  first: "Fastest kart in Orange Mound.",
+  out(g) {
+    g.setPlace("fun");
+    const door = g.rooms.fun.kartDoor;
+    g.pos.x = door.x;
+    g.pos.z = door.z - 0.6;
+    g.heading = Math.PI;
+    g.camYaw = Math.PI;
+  },
+};
+
+/** Laps of an oval against five others. Tickets for where you finish. */
 export class KartRace implements Activity {
   hints: [string, string][] = [
     ["W S", "Gas, brake"],
     ["A D", "Steer"],
     ["Space", "Slide"],
-    ["Q", "Back inside"],
+    ["Q", "Climb out"],
   ];
   private kart = makeKart(0x14592f);
   private bots: Bot[] = [];
@@ -117,7 +132,13 @@ export class KartRace implements Activity {
   private wrong = 0;
   private leaving = false;
 
-  constructor(private g: Game) {
+  private oval: KartCourse;
+
+  constructor(
+    private g: Game,
+    private house: KartHouse = FUN_HOUSE,
+  ) {
+    this.oval = house.course;
     this.d.radius = 0.6;
     this.kart.group.visible = false;
     g.city.exterior.add(this.kart.group);
@@ -178,7 +199,7 @@ export class KartRace implements Activity {
     });
     this.boost = 0;
     this.slide = 0;
-    const p = kartAt(5, -1.2);
+    const p = this.oval.at(5, -1.2);
     this.d.reset(p.x, p.z, p.heading);
     this.d.y = CURB;
     this.phase = "count";
@@ -191,7 +212,7 @@ export class KartRace implements Activity {
     this.bestLap = 0;
     this.place = this.bots.length + 1;
     this.wrong = 0;
-    this.say("Five laps. Stay off the tyres.", 3);
+    this.say(`${["", "One", "Two", "Three", "Four", "Five", "Six"][this.oval.laps]} laps. Stay off the tyres.`, 3);
     g.sound.countdown();
     g.benji.visible = true;
     this.sync(0);
@@ -205,7 +226,7 @@ export class KartRace implements Activity {
   }
 
   private poseBot(b: Bot, travel: number, dt: number) {
-    const p = kartAt(b.s, b.off);
+    const p = this.oval.at(b.s, b.off);
     b.x = p.x;
     b.z = p.z;
     b.kart.group.position.set(p.x, CURB, p.z);
@@ -290,9 +311,9 @@ export class KartRace implements Activity {
       );
       g.stage.setPunch(this.boost > 0 ? 0.6 : 0);
       // The tyre wall and the kerb.
-      const n = kartNearest(d.x, d.z);
-      for (const pad of KART_PADS) {
-        const ds = Math.abs(n.s - pad * KART_LENGTH);
+      const n = this.oval.nearest(d.x, d.z);
+      for (const pad of this.oval.pads) {
+        const ds = Math.abs(n.s - pad * this.oval.length);
         if (ds < 1.6 && Math.abs(n.off) < 1.5 && this.boost < 0.9 && !done) {
           this.boost = g.wearing("jersey_224") ? 2.3 : 1.5;
           this.say("BOOST", 0.8);
@@ -300,7 +321,7 @@ export class KartRace implements Activity {
           g.input.rumble(0.5, 160);
         }
       }
-      const limit = KART_TRACK.width / 2 - 0.55;
+      const limit = this.oval.width / 2 - 0.55;
       if (Math.abs(n.off) > limit) {
         const over = Math.abs(n.off) - limit;
         const sx = Math.sign(n.off);
@@ -325,26 +346,26 @@ export class KartRace implements Activity {
       g.sound.setEngine(true, 0.25 + (d.speed / KART.top) * 0.75);
 
       for (const b of this.bots) {
-        const here = b.s % KART_LENGTH;
-        const str = 2 * (KART_TRACK.halfX - KART_TRACK.halfZ);
-        const bend = Math.PI * KART_TRACK.halfZ;
+        const here = b.s % this.oval.length;
+        const str = 2 * (this.oval.halfX - this.oval.halfZ);
+        const bend = Math.PI * this.oval.halfZ;
         const onBend = (here > str - 2.5 && here < str + bend - 3) || here > 2 * str + bend - 2.5;
         let want =
-          b.done >= 0 && b.s > KART_LENGTH * KART_LAPS + 12 ? 0 : onBend ? b.top * (0.74 + clamp(-b.off, 0, 1.4) * 0.05 * b.iq) : b.top;
+          b.done >= 0 && b.s > this.oval.length * this.oval.laps + 12 ? 0 : onBend ? b.top * (0.74 + clamp(-b.off, 0, 1.4) * 0.05 * b.iq) : b.top;
         // The pack stays a pack: leaders ease up a touch, back markers push.
         const gap = b.s - this.prog;
         want *= gap > 30 ? 0.86 : gap > 12 ? 0.95 : gap < -30 ? 1.12 : gap < -12 ? 1.05 : 1;
         // A pad only pays the ones who drive over it.
         b.kick = Math.max(0, b.kick - dt);
-        for (const pad of KART_PADS) if (Math.abs(here - pad * KART_LENGTH) < 1.2 && Math.abs(b.off) < 1.1) b.kick = 0.75;
+        for (const pad of this.oval.pads) if (Math.abs(here - pad * this.oval.length) < 1.2 && Math.abs(b.off) < 1.1) b.kick = 0.75;
         if (b.kick > 0) want *= 1.17;
         b.speed += clamp(want - b.speed, -12 * dt, 7.5 * dt);
         // Each driver has a line of their own and wanders off it.
         b.drift += dt * (0.5 + (b.top % 1));
         // Tight to the inside through the bends, over the pads on the way, and round whoever is in front.
         let lane = onBend ? -1.4 : 0.9;
-        for (const pad of KART_PADS) {
-          const to = ((pad * KART_LENGTH - here) + KART_LENGTH) % KART_LENGTH;
+        for (const pad of this.oval.pads) {
+          const to = ((pad * this.oval.length - here) + this.oval.length) % this.oval.length;
           if (to < 9) lane = 0;
         }
         lane = lane * b.iq + Math.sin(b.drift + b.top * 3) * (1.1 - b.iq);
@@ -362,28 +383,28 @@ export class KartRace implements Activity {
         const travel = b.speed * dt;
         b.s += travel;
         this.poseBot(b, travel, dt);
-        if (b.done < 0 && b.s >= KART_LENGTH * KART_LAPS) b.done = this.time;
+        if (b.done < 0 && b.s >= this.oval.length * this.oval.laps) b.done = this.time;
       }
 
-      const lapS = ((this.prog % KART_LENGTH) + KART_LENGTH) % KART_LENGTH;
+      const lapS = ((this.prog % this.oval.length) + this.oval.length) % this.oval.length;
       let delta = n.s - lapS;
-      if (delta > KART_LENGTH / 2) delta -= KART_LENGTH;
-      if (delta < -KART_LENGTH / 2) delta += KART_LENGTH;
+      if (delta > this.oval.length / 2) delta -= this.oval.length;
+      if (delta < -this.oval.length / 2) delta += this.oval.length;
       if (delta > -12 && delta < 20) this.prog += delta;
-      const head = kartAt(n.s).heading;
+      const head = this.oval.at(n.s).heading;
       this.wrong = d.vx * Math.sin(head) + d.vz * Math.cos(head) < -2 ? this.wrong + dt : 0;
       if (this.phase === "go") {
-        const lap = Math.floor(Math.max(0, this.prog) / KART_LENGTH);
+        const lap = Math.floor(Math.max(0, this.prog) / this.oval.length);
         if (lap > this.lap) {
           const t = this.time - this.lapStart;
           this.lapStart = this.time;
           if (!this.bestLap || t < this.bestLap) this.bestLap = t;
           this.lap = lap;
-          if (lap < KART_LAPS) {
-            this.say(lap === KART_LAPS - 1 ? "Final lap!" : `Lap ${lap + 1}`, 1.6);
+          if (lap < this.oval.laps) {
+            this.say(lap === this.oval.laps - 1 ? "Final lap!" : `Lap ${lap + 1}`, 1.6);
             g.sound.ui();
           }
-          g.cheer(KART_TRACK.cx, KART_TRACK.cz, 40, 1.4);
+          g.cheer(this.oval.cx, this.oval.cz, 40, 1.4);
         }
         const was = this.place;
         this.place = 1 + this.bots.filter((b) => b.s > this.prog).length;
@@ -396,7 +417,7 @@ export class KartRace implements Activity {
             1.1,
           );
         }
-        if (this.prog >= KART_LENGTH * KART_LAPS) this.finish();
+        if (this.prog >= this.oval.length * this.oval.laps) this.finish();
       }
     }
     this.sync(dt);
@@ -408,9 +429,9 @@ export class KartRace implements Activity {
     this.phase = "finish";
     const place = 1 + this.bots.filter((b) => b.done >= 0).length;
     this.place = place;
-    const best = g.save.best.kart ?? 0;
+    const best = g.save.best[this.house.best] ?? 0;
     const record = !best || this.time < best;
-    if (record) g.save.best.kart = Math.round(this.time * 100) / 100;
+    if (record) g.save.best[this.house.best] = Math.round(this.time * 100) / 100;
     if (place === 1) g.moment(2);
     g.emit("kart", place);
     payTickets(
@@ -418,7 +439,7 @@ export class KartRace implements Activity {
       place === 1
         ? "CHECKERED FLAG"
         : `FINISHED ${["1ST", "2ND", "3RD", "4TH", "5TH", "6TH"][place - 1]}`,
-      place === 1 ? "Fastest kart in Orange Mound." : "Brake before the bend, gas out of it.",
+      place === 1 ? this.house.first : "Brake before the bend, gas out of it.",
       [
         ["Place", `${place} of ${this.bots.length + 1}`],
         ["Time", formatClock(this.time)],
@@ -444,12 +465,7 @@ export class KartRace implements Activity {
       }
       g.sound.setEngine(false);
       g.benji.lift = 0;
-      g.setPlace("fun");
-      const door = g.rooms.fun.kartDoor;
-      g.pos.x = door.x;
-      g.pos.z = door.z - 0.6;
-      g.heading = Math.PI;
-      g.camYaw = Math.PI;
+      this.house.out(g);
       g.live.speed = 0;
       g.end("walk");
     });
@@ -463,12 +479,12 @@ export class KartRace implements Activity {
     h.race = {
       phase: this.phase,
       count: this.count,
-      lap: Math.min(KART_LAPS, this.lap + 1),
-      laps: KART_LAPS,
+      lap: Math.min(this.oval.laps, this.lap + 1),
+      laps: this.oval.laps,
       place: this.place,
       racers: this.bots.length + 1,
       time: this.time,
-      best: this.g.save.best.kart ?? 0,
+      best: this.g.save.best[this.house.best] ?? 0,
       call: this.call,
       wrongWay: this.wrong > 1,
       kart: true,

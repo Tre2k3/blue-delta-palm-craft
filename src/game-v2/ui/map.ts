@@ -4,7 +4,7 @@ import {
   BOWL,
   COURT,
   EAST_Z,
-  FAIR,
+  FAIR, LIBERTY, LOUNGE, STATION,
   FAR_BANK_Z,
   FUN,
   HOME,
@@ -125,6 +125,20 @@ export function drawMap(
     FAIR.pippin.area.maxZ,
     "#5a4a3a",
   );
+  // Libertyland's back half: the promenade, the two coasters' ground, the train line round it.
+  box(LIBERTY.minX, LIBERTY.minZ, LIBERTY.maxX, LIBERTY.maxZ, "#2a3a26");
+  box(LIBERTY.walk.minX, LIBERTY.walk.minZ, LIBERTY.walk.maxX, LIBERTY.walk.maxZ, "#4a4640");
+  box(LIBERTY.back.minX, LIBERTY.back.minZ, LIBERTY.back.maxX, LIBERTY.back.maxZ, "#4a4640");
+  box(54, LIBERTY.walk.maxZ, 66, LIBERTY.back.minZ, "#4a4640");
+  box(-126, 861, -43, 929, "#5a4a3a");
+  box(120, 898, 160, 924, "#8a4a3c");
+  box(66, 898, 92, 927, "#3a3442");
+  // Celebration Station and the lounge.
+  box(STATION.golf.minX, STATION.golf.minZ, STATION.golf.maxX, STATION.golf.maxZ, "#2c5a2c");
+  box(STATION.pond.minX, STATION.pond.minZ, STATION.pond.maxX, STATION.pond.maxZ, "#2a7ab0");
+  box(200, 590, 230, 607, "#4a4c54");
+  box(STATION.hall.minX, STATION.hall.minZ, STATION.hall.maxX, STATION.hall.maxZ, "#149a94");
+  box(LOUNGE.hall.minX, LOUNGE.hall.minZ, LOUNGE.hall.maxX, LOUNGE.hall.maxZ, "#6a3a5a");
   box(FAIR.rodeo.minX, FAIR.rodeo.minZ, FAIR.rodeo.maxX, FAIR.rodeo.maxZ, "#7a5a3a");
   // The zoo: its lawns, the plaza, the hippos' river and the sea lions' tank.
   box(ZOO.minX, ZOO.minZ, ZOO.maxX, ZOO.maxZ, "#2c4a26");

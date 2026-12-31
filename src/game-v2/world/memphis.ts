@@ -1,4 +1,6 @@
 import { buildShelby, buildShell } from "./parks";
+import { loungeLot } from "./lounge";
+import { stationLot } from "./station";
 import * as THREE from "three";
 import { tex } from "../gfx/tex";
 import { arcadeRestaurant, centralStation, commerceSquare, firstHorizon, insteadOf, lincolnAmerican, northFront, stJude, stax, sterick, streetPieces, sunStudio, trolleyLine } from "./downtown";
@@ -115,6 +117,9 @@ export function buildMemphis(ctx: BuildCtx) {
     // Memphis parks.
     "8,8": (L) => insteadOf(ctx, (c) => filler(c, L, 8, 8), () => buildShell(ctx, L)),
     "9,5": (L) => insteadOf(ctx, (c) => filler(c, L, 9, 5), () => buildShelby(ctx, L)),
+    // Off Mt. Moriah: the fun center, and the lounge a block over.
+    "6,8": (L) => insteadOf(ctx, (c) => filler(c, L, 6, 8), () => stationLot(ctx, L)),
+    "5,8": (L) => insteadOf(ctx, (c) => filler(c, L, 5, 8), () => loungeLot(ctx, L)),
     "7,8": (L) => insteadOf(ctx, (c) => filler(c, L, 7, 8), () => imperialLanes(ctx, L)),
   };
   for (let c = 0; c < STREETS_X.length - 1; c++) {

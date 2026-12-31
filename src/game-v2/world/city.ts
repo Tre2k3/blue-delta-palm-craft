@@ -10,12 +10,13 @@ import { BRIDGE, buildBridgeLights, type BridgeShow } from "./bridgelights";
 import { clearGround } from "./ground";
 import { Glow, makeCtx, resetKit, type Lamp } from "./kit";
 import { buildFarBank, buildHorizon, buildRiverboat, type Riverboat } from "./landmarks";
-import { CAMPUS, FAIR, FAR_BANK_Z, PYRAMID_WALK, RIVER_Z, WORLD, ZOO } from "./map";
+import { CAMPUS, FAIR, LIBERTY, OLD_EDGE, FAR_BANK_Z, PYRAMID_WALK, RIVER_Z, WORLD, ZOO } from "./map";
 import { buildOpenSpots } from "./openspots";
 import { buildRiverfront, type Riverfront } from "./riverfront";
 import { buildHalle, type Halle } from "./moriah";
 import { buildWaterpark, type Waterpark } from "./waterpark";
 import { buildRiverside, type Riverside } from "./riverside";
+import { buildLiberty, type Liberty } from "./liberty";
 import { buildFair, type Fair } from "./fair";
 import { buildZoo, type Zoo } from "./zoo";
 import { buildParks, type Parks } from "./parks";
@@ -51,6 +52,7 @@ export type City = {
   riverside: Riverside;
   /** The Mid-South Fair on the Fairgrounds. */
   fair: Fair;
+  liberty: Liberty;
   /** The Memphis Zoo in Overton Park. */
   zoo: Zoo;
   /** The Pink Palace grounds, the Botanic Garden, the Shell and Shelby Farms. */
@@ -70,6 +72,7 @@ export type City = {
 
 type Spot = { x: number; z: number };
 const fairNear = (e: Spot) => Math.hypot(e.x - (FAIR.minX + FAIR.maxX) / 2, e.z - (FAIR.minZ + FAIR.maxZ) / 2) < 420;
+const libertyNear = (e: Spot) => Math.hypot(e.x - LIBERTY.cx, e.z - 870) < 270;
 const zooNear = (e: Spot) => Math.hypot(e.x - (ZOO.minX + ZOO.maxX) / 2, e.z - (ZOO.minZ + ZOO.maxZ) / 2) < 260;
 const campusNear = (e: Spot) => Math.hypot(e.x - CAMPUS.fountain.x, e.z - CAMPUS.fountain.z) < 220;
 const parksNear = (e: Spot) => e.x > 220 && e.z > 60;
@@ -93,6 +96,7 @@ export function buildCity(): City {
   const waterpark = buildWaterpark(ctx);
   const riverside = buildRiverside(ctx);
   const fair = buildFair(ctx);
+  const liberty = buildLiberty(ctx);
   buildOpenSpots(ctx);
   buildFarBank(ctx);
   buildSkyline(ctx);
@@ -122,6 +126,7 @@ export function buildCity(): City {
     exterior.add(m);
   exterior.add(waterpark.group);
   exterior.add(fair.group);
+  exterior.add(liberty.group);
   exterior.add(zoo.group);
   exterior.add(parks.group);
   exterior.add(campus.group);
@@ -143,6 +148,9 @@ export function buildCity(): City {
   solids.push({ minX: WORLD.maxX, maxX: FAR, minZ: W.maxZ, maxZ: FAR });
   solids.push({ minX: W.maxX, maxX: FAR, minZ: W.minZ, maxZ: W.maxZ });
   solids.push({ minX: -FAR, maxX: FAR, minZ: WORLD.maxZ, maxZ: FAR });
+  // Past the old edge there is only the back of Libertyland.
+  solids.push({ minX: -FAR, maxX: LIBERTY.minX, minZ: OLD_EDGE, maxZ: FAR });
+  solids.push({ minX: LIBERTY.maxX, maxX: FAR, minZ: OLD_EDGE, maxZ: FAR });
   solids.push({ minX: -FAR, maxX: FAR, minZ: -FAR, maxZ: WORLD.minZ });
   const carSolids = solids.filter((s) => s.maxX - s.minX > 0.9 && s.maxZ - s.minZ > 0.9);
   carSolids.push({ minX: -FAR, maxX: FAR, minZ: -FAR, maxZ: RIVER_Z + 1.2 });
@@ -168,6 +176,7 @@ export function buildCity(): City {
     waterpark,
     riverside,
     fair,
+    liberty,
     zoo,
     parks,
     campus,
@@ -189,6 +198,7 @@ export function buildCity(): City {
       cullFar(small, eye.x, eye.z, city.reach);
       culledAt = -1;
       fair.group.visible = fairNear(eye);
+      liberty.group.visible = libertyNear(eye);
       zoo.group.visible = zooNear(eye);
       parks.group.visible = parksNear(eye);
       campus.group.visible = campusNear(eye);
@@ -208,6 +218,9 @@ export function buildCity(): City {
       const near = !eye || fairNear(eye) || fair.held.size > 0;
       fair.group.visible = near;
       if (near) fair.update(dt, time);
+      const back = !eye || libertyNear(eye) || liberty.held !== null;
+      liberty.group.visible = back;
+      if (back) liberty.update(dt, time);
       const atZoo = !eye || zooNear(eye);
       zoo.group.visible = atZoo;
       if (atZoo) zoo.update(dt, time, eye ?? ZOO.gate);

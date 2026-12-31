@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import type { Game } from "../game";
-import { CABINETS, MOVIE_CABINETS, type Cabinet } from "../play/goods";
+import { CABINETS, MOVIE_CABINETS, RETRO_CABINETS, type Cabinet } from "../play/goods";
 import { H, W, rand, text, type Mini } from "./mini";
 import { catfish, marquee, popcorn, reelrun } from "./moviegames";
+import { duckdash, hawk, kudzu, lander, meteor, skeeter } from "./retrogames";
 import { WebCabinet } from "./WebCabinet";
 
 // ---------------------------------------------------------------- Drop Catcher
@@ -314,12 +315,12 @@ function dash(): Mini {
   return m;
 }
 
-const MAKERS: Record<string, () => Mini> = { catch: dropCatcher, stacker, dash, catfish, popcorn, reelrun, marquee };
+const MAKERS: Record<string, () => Mini> = { catch: dropCatcher, stacker, dash, catfish, popcorn, reelrun, marquee, skeeter, duckdash, meteor, kudzu, lander, hawk };
 
 // ---------------------------------------------------------------- cabinet
 
 export function Arcade({ game, id }: { game: Game; id: string }) {
-  const cab = [...CABINETS, ...MOVIE_CABINETS].find((c) => c.id === id) ?? CABINETS[0]!;
+  const cab = [...CABINETS, ...MOVIE_CABINETS, ...RETRO_CABINETS].find((c) => c.id === id) ?? CABINETS[0]!;
   // A web cabinet's screen is as big as the window allows: the game inside is 16:9.
   const web = !!cab.link;
   return (
@@ -367,9 +368,12 @@ function Playable({ game, cab }: { game: Game; cab: Cabinet }) {
     const readPad = () => {
       const pad = typeof navigator !== "undefined" && navigator.getGamepads ? [...navigator.getGamepads()].find((q) => q && q.connected) : null;
       const x = pad?.axes[0] ?? 0;
+      const y = pad?.axes[1] ?? 0;
       return {
         KeyA: !!pad && (x < -0.5 || !!pad.buttons[14]?.pressed),
         KeyD: !!pad && (x > 0.5 || !!pad.buttons[15]?.pressed),
+        KeyW: !!pad && (y < -0.5 || !!pad.buttons[12]?.pressed),
+        KeyS: !!pad && (y > 0.5 || !!pad.buttons[13]?.pressed),
         Space: !!pad && (!!pad.buttons[0]?.pressed || !!pad.buttons[2]?.pressed || !!pad.buttons[7]?.pressed),
       };
     };
@@ -379,7 +383,7 @@ function Playable({ game, cab }: { game: Game; cab: Cabinet }) {
       const dt = Math.min(0.05, (now - last) / 1000);
       last = now;
       const padNow = readPad();
-      for (const code of ["KeyA", "KeyD", "Space"] as const) if (padNow[code] !== padWas[code]) mini.key?.(code, padNow[code]);
+      for (const code of ["KeyA", "KeyD", "KeyW", "KeyS", "Space"] as const) if (padNow[code] !== padWas[code]) mini.key?.(code, padNow[code]);
       padWas = padNow;
       mini.update(dt);
       g.setTransform(el.width / W, 0, 0, el.height / H, 0, 0);

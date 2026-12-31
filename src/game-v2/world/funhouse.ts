@@ -10,59 +10,79 @@ const Y0 = CURB;
 const lerpN = (a: number, b: number, t: number) => a + (b - a) * t;
 const hot = (r: number, g: number, b: number) => new THREE.MeshBasicMaterial({ color: new THREE.Color(r, g, b), toneMapped: false });
 
-/** Speed pads, as a share of the way round the lap. */
-export const KART_PADS = [0.2, 0.52, 0.8];
+/** An oval to race karts round. `s` is metres along the centreline from the start of the north straight, `off` metres outside it. */
+export type KartCourse = {
+  cx: number;
+  cz: number;
+  halfX: number;
+  halfZ: number;
+  width: number;
+  laps: number;
+  /** Half a straight, and the radius of the bends. */
+  ks: number;
+  kr: number;
+  /** Lap length along the centreline. */
+  length: number;
+  /** Speed pads, as a share of the way round the lap. */
+  pads: number[];
+  at(s: number, off?: number): { x: number; z: number; heading: number };
+  /** Where a point sits against the oval: distance round, distance outside the centreline, outward normal. */
+  nearest(x: number, z: number): { s: number; off: number; nx: number; nz: number };
+};
 
-// ------------------------------------------------------------------ kart line
-
-const KR = KART_TRACK.halfZ;
-const KS = KART_TRACK.halfX - KART_TRACK.halfZ;
-/** Lap length along the centreline. */
-export const KART_LENGTH = 4 * KS + 2 * Math.PI * KR;
-
-/**
- * Point on the kart oval `s` metres round from the start of the north straight, `off` metres
- * outside the centreline. Runs east, then round to the south side and back.
- */
-export function kartAt(s: number, off = 0) {
-  const L = KART_LENGTH;
-  let t = ((s % L) + L) % L;
-  const r = KR + off;
-  const { cx, cz } = KART_TRACK;
-  if (t < 2 * KS) return { x: cx - KS + t, z: cz - r, heading: Math.PI / 2 };
-  t -= 2 * KS;
-  if (t < Math.PI * KR) {
-    const a = -Math.PI / 2 + t / KR;
-    return { x: cx + KS + r * Math.cos(a), z: cz + r * Math.sin(a), heading: Math.atan2(-Math.sin(a), Math.cos(a)) };
-  }
-  t -= Math.PI * KR;
-  if (t < 2 * KS) return { x: cx + KS - t, z: cz + r, heading: -Math.PI / 2 };
-  t -= 2 * KS;
-  const a = Math.PI / 2 + t / KR;
-  return { x: cx - KS + r * Math.cos(a), z: cz + r * Math.sin(a), heading: Math.atan2(-Math.sin(a), Math.cos(a)) };
+/** Runs east along the north straight, then round to the south side and back. */
+export function kartCourse(t: { cx: number; cz: number; halfX: number; halfZ: number; width: number }, laps: number, pads: number[]): KartCourse {
+  const { cx, cz } = t;
+  const kr = t.halfZ;
+  const ks = t.halfX - t.halfZ;
+  const length = 4 * ks + 2 * Math.PI * kr;
+  return {
+    ...t,
+    laps,
+    ks,
+    kr,
+    length,
+    pads,
+    at(s, off = 0) {
+      let u = ((s % length) + length) % length;
+      const r = kr + off;
+      if (u < 2 * ks) return { x: cx - ks + u, z: cz - r, heading: Math.PI / 2 };
+      u -= 2 * ks;
+      if (u < Math.PI * kr) {
+        const a = -Math.PI / 2 + u / kr;
+        return { x: cx + ks + r * Math.cos(a), z: cz + r * Math.sin(a), heading: Math.atan2(-Math.sin(a), Math.cos(a)) };
+      }
+      u -= Math.PI * kr;
+      if (u < 2 * ks) return { x: cx + ks - u, z: cz + r, heading: -Math.PI / 2 };
+      u -= 2 * ks;
+      const a = Math.PI / 2 + u / kr;
+      return { x: cx - ks + r * Math.cos(a), z: cz + r * Math.sin(a), heading: Math.atan2(-Math.sin(a), Math.cos(a)) };
+    },
+    nearest(x, z) {
+      const lx = x - cx;
+      const lz = z - cz;
+      if (Math.abs(lx) <= ks) {
+        if (lz < 0) return { s: lx + ks, off: -lz - kr, nx: 0, nz: -1 };
+        return { s: 2 * ks + Math.PI * kr + (ks - lx), off: lz - kr, nx: 0, nz: 1 };
+      }
+      if (lx > ks) {
+        const dx = lx - ks;
+        const d = Math.hypot(dx, lz) || 1e-4;
+        return { s: 2 * ks + (Math.atan2(lz, dx) + Math.PI / 2) * kr, off: d - kr, nx: dx / d, nz: lz / d };
+      }
+      const dx = lx + ks;
+      const d = Math.hypot(dx, lz) || 1e-4;
+      let a = Math.atan2(lz, dx);
+      if (a < 0) a += Math.PI * 2;
+      return { s: 4 * ks + Math.PI * kr + (a - Math.PI / 2) * kr, off: d - kr, nx: dx / d, nz: lz / d };
+    },
+  };
 }
 
-/** Where a point sits against the oval: distance round, distance outside the centreline, outward normal. */
-export function kartNearest(x: number, z: number) {
-  const lx = x - KART_TRACK.cx;
-  const lz = z - KART_TRACK.cz;
-  if (Math.abs(lx) <= KS) {
-    if (lz < 0) return { s: lx + KS, off: -lz - KR, nx: 0, nz: -1 };
-    return { s: 2 * KS + Math.PI * KR + (KS - lx), off: lz - KR, nx: 0, nz: 1 };
-  }
-  if (lx > KS) {
-    const dx = lx - KS;
-    const d = Math.hypot(dx, lz) || 1e-4;
-    return { s: 2 * KS + (Math.atan2(lz, dx) + Math.PI / 2) * KR, off: d - KR, nx: dx / d, nz: lz / d };
-  }
-  const dx = lx + KS;
-  const d = Math.hypot(dx, lz) || 1e-4;
-  let a = Math.atan2(lz, dx);
-  if (a < 0) a += Math.PI * 2;
-  return { s: 4 * KS + Math.PI * KR + (a - Math.PI / 2) * KR, off: d - KR, nx: dx / d, nz: lz / d };
-}
+/** The oval behind the Fun House. */
+export const KART = kartCourse(KART_TRACK, 5, [0.2, 0.52, 0.8]);
 
-function stadium(r: number) {
+function stadium(KS: number, r: number) {
   const s = new THREE.Shape();
   s.moveTo(-KS, -r);
   s.lineTo(KS, -r);
@@ -170,21 +190,22 @@ export function buildFunExterior(ctx: BuildCtx) {
   f.lamp(11.5, Y0 + 3.4, 1.6, 0x39ff14);
   f.solid(-W / 2, W / 2, -D, 0.3);
 
-  buildKartTrack(ctx);
+  buildKartTrack(ctx, KART);
 }
 
-function buildKartTrack(ctx: BuildCtx) {
-  const { cx, cz, width } = KART_TRACK;
+/** `reach` is how far outside the tarmac the light towers stand. */
+export function buildKartTrack(ctx: BuildCtx, course: KartCourse, color = "#39ff14", reach = 2.2) {
+  const { cx, cz, width, ks: KS, kr: KR } = course;
   const y = Y0 + 0.014;
   const off = { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 };
   // Light asphalt with a glow of its own: this is a floodlit track, never a dark one.
   const road = new THREE.MeshStandardMaterial({ color: 0x5a5d66, roughness: 0.82, emissive: 0x30333a, emissiveIntensity: 0.32, ...off });
-  const outer = stadium(KR + width / 2);
-  outer.holes.push(stadium(KR - width / 2));
+  const outer = stadium(KS, KR + width / 2);
+  outer.holes.push(stadium(KS, KR - width / 2));
   const rg = new THREE.ShapeGeometry(outer, 20);
   rg.rotateX(-Math.PI / 2);
   ctx.ground.add(rg, road, cx, y, cz);
-  const ig = new THREE.ShapeGeometry(stadium(KR - width / 2 - 0.35), 20);
+  const ig = new THREE.ShapeGeometry(stadium(KS, KR - width / 2 - 0.35), 20);
   ig.rotateX(-Math.PI / 2);
   const infield = (MAT.grass() as THREE.MeshStandardMaterial).clone();
   Object.assign(infield, off);
@@ -197,16 +218,16 @@ function buildKartTrack(ctx: BuildCtx) {
   const lampMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(3, 2.8, 2.3), toneMapped: false });
   const towers = 12;
   for (let i = 0; i < towers; i++) {
-    const p = kartAt((i / towers) * KART_LENGTH + 2, width / 2 + 2.2);
+    const p = course.at((i / towers) * course.length + 2, width / 2 + reach);
     ctx.solid.cyl(0.1, 0.14, 7.2, p.x, y + 3.6, p.z, MAT.black(), 8);
     ctx.flat.box(1.3, 0.5, 0.3, p.x, y + 7.3, p.z, lampMat, p.heading);
     ctx.lamps.push({ x: p.x, y: y + 6.6, z: p.z, color: 0xfff2d8 });
   }
   for (let i = 0; i < 60; i++) {
-    const p = kartAt((i / 60) * KART_LENGTH, 0);
+    const p = course.at((i / 60) * course.length, 0);
     ctx.flat.add(new THREE.SphereGeometry(0.1, 6, 4), i % 3 === 0 ? lampMat : new THREE.MeshBasicMaterial({ color: i % 3 === 1 ? 0x39ff14 : 0xff5ad1, toneMapped: false }), p.x, y + 5.2 - Math.abs(Math.sin(i * 0.9)) * 0.5, p.z);
   }
-  ctx.flat.flat((KS + KR + 7) * 2, (KR + 7) * 2, cx, y + 0.02, cz, poolMat(ctx, 0xfff2d8, 0.42));
+  ctx.flat.flat((KS + KR + 7) * 2, (KR + 7) * 2, cx, y + 0.02, cz, poolMat(ctx, 0xfff2d8, KR < 10 ? 0.24 : 0.42));
   ctx.flat.flat((KS + KR + 7) * 2, (KR + 7) * 2, cx, y + 0.024, cz, new THREE.MeshBasicMaterial({ color: 0xfff2d8, transparent: true, opacity: 0.035, blending: THREE.AdditiveBlending, depthWrite: false }));
   // Speed pads: drive over the arrows.
   const arrow = new THREE.MeshBasicMaterial({
@@ -231,19 +252,19 @@ function buildKartTrack(ctx: BuildCtx) {
     polygonOffsetFactor: -4,
     polygonOffsetUnits: -4,
   });
-  for (const pad of KART_PADS) {
-    const p = kartAt(pad * KART_LENGTH, 0);
+  for (const pad of course.pads) {
+    const p = course.at(pad * course.length, 0);
     ctx.flat.flat(2.6, 2.6, p.x, y + 0.012, p.z, arrow, p.heading + Math.PI);
   }
   const tyre = std(0x141416, 0.9);
-  const inner = Math.floor((KART_LENGTH - Math.PI * width) / 0.9);
+  const inner = Math.floor((course.length - Math.PI * width) / 0.9);
   for (let i = 0; i < inner; i++) {
-    const p = kartAt((i / inner) * KART_LENGTH, -width / 2 - 0.16);
+    const p = course.at((i / inner) * course.length, -width / 2 - 0.16);
     ctx.solid.box(0.34, 0.07, 0.9 * ((KR - width / 2) / KR) + 0.1, p.x, y + 0.035, p.z, i % 2 ? red : white, p.heading);
   }
-  const outerN = Math.floor((KART_LENGTH + Math.PI * width) / 1.05);
+  const outerN = Math.floor((course.length + Math.PI * width) / 1.05);
   for (let i = 0; i < outerN; i++) {
-    const p = kartAt((i / outerN) * KART_LENGTH, width / 2 + 0.4);
+    const p = course.at((i / outerN) * course.length, width / 2 + 0.4);
     ctx.solid.cyl(0.4, 0.4, 0.5, p.x, y + 0.25, p.z, i % 5 === 0 ? red : i % 5 === 1 ? white : tyre, 10);
   }
 
@@ -264,7 +285,7 @@ function buildKartTrack(ctx: BuildCtx) {
   ctx.flat.flat(1.1, width, sx, y + 0.004, sz, check, 0, 1.1);
   for (const s of [-1, 1]) ctx.solid.cyl(0.12, 0.12, 4.4, sx, y + 2.2, sz + s * (width / 2 + 0.25), MAT.black(), 8);
   ctx.solid.box(0.5, 0.9, width + 0.9, sx, y + 4.3, sz, MAT.black());
-  ctx.flat.wall(width, 0.76, sx - 0.27, y + 4.3, sz, neon(ctx, "GO-KARTS", "#39ff14", { w: 512, h: 96 }), YAW.west);
+  ctx.flat.wall(width, 0.76, sx - 0.27, y + 4.3, sz, neon(ctx, "GO-KARTS", color, { w: 512, h: 96 }), YAW.west);
   for (const [lx, lz] of [
     [-KS, -KR - 3.4],
     [KS, -KR - 3.4],

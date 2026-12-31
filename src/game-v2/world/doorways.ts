@@ -6,7 +6,7 @@ import { tex } from "../gfx/tex";
 import { standHeight } from "./ground";
 import { Frame, MAT, YAW, emissiveMat, once, sign, std, type BuildCtx } from "./kit";
 import { CINEMA_DOORS, MALL_DOOR } from "./lost";
-import { FAIR, FORUM_DOOR, FUN, GARDEN, MEMPHIAN, NEW_DAISY, PALACE_DOOR, PYRAMID_DOOR, RINK, SITES, TOWER_DOOR, WATERPARK, ZOO, sitePoint } from "./map";
+import { FAIR, FORUM_DOOR, FUN, GARDEN, LOUNGE, MEMPHIAN, NEW_DAISY, PALACE_DOOR, PYRAMID_DOOR, RINK, SITES, STATION, TOWER_DOOR, WATERPARK, ZOO, sitePoint } from "./map";
 
 /**
  * A way in. `x, z` is where he stands to use it; `out` is the way the door faces; `wall` how far
@@ -61,6 +61,8 @@ export const waysIn = (a: { hqDoor: { x: number; z: number }; homeDoor: { x: num
   shop("graceland", south, 6.6, { own: true, gold: true, arch: 3.4 }),
   shop("woodruff", east, 3.18, { own: true, gold: true, step: 2.4, arch: 5.2 }),
   shop("slavehaven", south, 4.98, { own: true, gold: true, arch: 3.4 }),
+  { ...STATION.door, out: south, wall: 1.3 },
+  { ...LOUNGE.door, out: south, wall: 1.38 },
   // The ones with a fence round them, or no walls at all.
   { x: ZOO.gate.x, z: ZOO.gate.z, out: north, wall: 0, gate: true, gold: true, arch: 3 },
   { ...FAIR.gate, out: north, wall: 0, gate: true, arch: 3 },

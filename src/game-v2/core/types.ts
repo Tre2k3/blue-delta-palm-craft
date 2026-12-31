@@ -9,7 +9,7 @@ import type { RadioHud } from "./radio";
 
 export type Facing = "front" | "back" | "left" | "right";
 
-export type Place = "street" | "home" | "hq" | "bowl" | "fun" | "laser" | "club" | "rink" | "mall" | "tower" | "pyramid" | "palace" | "cinema" | "shop" | "forum";
+export type Place = "street" | "home" | "hq" | "bowl" | "fun" | "laser" | "club" | "rink" | "mall" | "tower" | "pyramid" | "palace" | "cinema" | "shop" | "forum" | "station" | "lounge";
 
 export type Solid = {
   minX: number;

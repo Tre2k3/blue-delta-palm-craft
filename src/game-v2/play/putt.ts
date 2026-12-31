@@ -24,6 +24,10 @@ const _at = new THREE.Vector3();
 
 const NAMES: Record<string, string> = { "-2": "EAGLE", "-1": "BIRDIE", "0": "PAR", "1": "BOGEY", "2": "DOUBLE BOGEY" };
 
+/** A course to putt: its holes, where he signs up, and what it is called. */
+export type PuttCourse = { name: string; holes: Hole[]; par: number; stand: { x: number; z: number; heading: number }; best: string; again: string; line: string };
+const SACK_PUTT: PuttCourse = { name: "Sack Putt", holes: HOLES, par: PUTT_PAR, stand: { ...PUTT_STAND, heading: Math.PI }, best: "putt", again: "Another nine", line: "The man in the hut wants to know who taught you." };
+
 /**
  * Sack Putt: nine holes behind Benji's house. Left and right turn the putter, holding fills the
  * meter, letting go putts. The ball rolls on felt, dies in sand, comes back down a hill it did not
@@ -78,7 +82,10 @@ export class Putt implements Activity {
   private on = false;
   private knock = 0;
 
-  constructor(private g: Game) {
+  constructor(
+    private g: Game,
+    private course: PuttCourse = SACK_PUTT,
+  ) {
     this.ball = new THREE.Mesh(new THREE.SphereGeometry(BALL_R, 16, 12), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.35, emissive: 0x39ff14, emissiveIntensity: 0.25 }));
     this.ball.castShadow = true;
     this.ball.visible = false;
@@ -101,9 +108,9 @@ export class Putt implements Activity {
     this.arm.add(this.head, this.shaft);
     this.club.add(this.arm);
     this.club.visible = false;
-    // The paddle wheel on the sixth: it never stops, played or not.
+    // The paddle wheel: it never stops, played or not.
     this.wheel = new THREE.Group();
-    const wh = HOLES.find((h) => h.wheel);
+    const wh = this.course.holes.find((h) => h.wheel);
     if (wh?.wheel) {
       const red = new THREE.MeshStandardMaterial({ color: 0xb5262a, roughness: 0.6 });
       const cream = new THREE.MeshStandardMaterial({ color: 0xf2ead6, roughness: 0.7 });
@@ -129,14 +136,14 @@ export class Putt implements Activity {
 
   /** The wheel turns whether anyone is playing or not. */
   idle(dt: number) {
-    const w = HOLES.find((h) => h.wheel)?.wheel;
+    const w = this.course.holes.find((h) => h.wheel)?.wheel;
     if (!w) return;
     this.turn += w.speed * dt;
     this.wheel.rotation.x = this.turn;
   }
 
   private get hole(): Hole {
-    return HOLES[this.at]!;
+    return this.course.holes[this.at]!;
   }
 
   /** Is the wheel's gate shut right now? */
@@ -335,7 +342,7 @@ export class Putt implements Activity {
     } else if (this.phase === "sunk") {
       this.ball.scale.setScalar(Math.max(0.01, 1 - this.t * 4));
       if (this.t > 2.1) {
-        if (this.at + 1 >= HOLES.length) this.finish();
+        if (this.at + 1 >= this.course.holes.length) this.finish();
         else {
           this.tee(this.at + 1);
           this.frame(0, true);
@@ -471,7 +478,7 @@ export class Putt implements Activity {
     if (this.strokes === 1) {
       this.aces++;
       this.say("HOLE IN ONE!", 2);
-      g.moment(this.at === HOLES.length - 1 ? 3 : 2);
+      g.moment(this.at === this.course.holes.length - 1 ? 3 : 2);
     } else {
       this.say(NAMES[String(over)] ?? `${this.strokes} strokes`, 1.8);
       if (over < 0) g.sound.cheer();
@@ -492,7 +499,7 @@ export class Putt implements Activity {
 
   /** Strokes against par over the holes played so far, the way a card shows it. */
   private against() {
-    const par = HOLES.slice(0, this.card.length).reduce((n, h) => n + h.par, 0);
+    const par = this.course.holes.slice(0, this.card.length).reduce((n, h) => n + h.par, 0);
     const d = this.card.reduce((n, s) => n + s, 0) - par;
     return d === 0 ? "E" : d > 0 ? `+${d}` : String(d);
   }
@@ -502,20 +509,20 @@ export class Putt implements Activity {
     this.phase = "over";
     this.ball.visible = false;
     const total = this.card.reduce((n, s) => n + s, 0);
-    const best = g.save.best.putt ?? 0;
+    const best = g.save.best[this.course.best] ?? 0;
     const record = best === 0 || total < best;
-    if (record) g.save.best.putt = total;
-    const under = PUTT_PAR - total;
+    if (record) g.save.best[this.course.best] = total;
+    const under = this.course.par - total;
     const got = g.earn(clamp(60 + under * 14 + this.aces * 15, 20, 220), clamp(3 + under, 1, 12));
     if (under >= 0) g.moment(under >= 3 ? 2 : 1);
     g.emit("putt", total, this.aces);
     g.showResults(
       {
         title: under > 0 ? `${under} UNDER PAR` : under === 0 ? "LEVEL PAR" : `${-under} OVER PAR`,
-        sub: under >= 0 ? "The man in the hut wants to know who taught you." : "Par is 23. The meter's green stretch is the weight to the cup.",
+        sub: under >= 0 ? this.course.line : `Par is ${this.course.par}. The meter's green stretch is the weight to the cup.`,
         rows: [
           ["Card", this.card.join("  ")],
-          ["Strokes", `${total}  (par ${PUTT_PAR})`],
+          ["Strokes", `${total}  (par ${this.course.par})`],
           ["Holes in one", String(this.aces)],
           ["Best round", String(record ? total : best)],
         ],
@@ -524,7 +531,7 @@ export class Putt implements Activity {
         tickets: 0,
         record: record && best !== 0,
         win: under >= 0,
-        again: "Another nine",
+        again: this.course.again,
       },
       () => this.start(),
       () => this.quit(),
@@ -560,10 +567,10 @@ export class Putt implements Activity {
     this.ball.visible = false;
     this.guide.visible = false;
     this.club.visible = false;
-    g.pos.x = PUTT_STAND.x;
-    g.pos.z = PUTT_STAND.z;
-    g.heading = Math.PI;
-    g.camYaw = Math.PI;
+    g.pos.x = this.course.stand.x;
+    g.pos.z = this.course.stand.z;
+    g.heading = this.course.stand.heading;
+    g.camYaw = this.course.stand.heading;
     g.live.meter = 0;
     g.end("walk");
   }
@@ -571,9 +578,9 @@ export class Putt implements Activity {
   hud(h: HudState) {
     const hole = this.hole;
     h.machine = {
-      name: "Sack Putt",
+      name: this.course.name,
       stats: [
-        ["Hole", `${this.at + 1} of ${HOLES.length}`, "#39ff14"],
+        ["Hole", `${this.at + 1} of ${this.course.holes.length}`, "#39ff14"],
         ["Par", String(hole.par)],
         ["Strokes", String(Math.min(this.strokes, LIMIT + 1))],
         ["Round", this.against(), "#f4d77a"],

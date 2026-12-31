@@ -6209,6 +6209,135 @@ try {
     "Adventure River: a tube on the lazy river goes round with the current",
     { ...added.lazy, off: added.lazyOff },
   );
+  // Libertyland: every ride goes, and the parade comes by. Then Celebration Station and the lounge, each game played.
+  const funday = await page.evaluate(() => {
+    const g = window.__GAME__;
+    const draw = g.stage.render;
+    g.stage.render = () => {};
+    const run = (s, each) => {
+      for (let i = 0; i < s * 30; i++) {
+        each?.();
+        g.tick(1 / 30, false);
+      }
+    };
+    const until = (fn, s, each) => {
+      for (let i = 0; i < s * 30 && !fn(); i++) {
+        each?.();
+        g.tick(1 / 30, false);
+      }
+    };
+    const blocked = (list, solids) => list.filter((p) => solids.some((q) => p.x > q.minX && p.x < q.maxX && p.z > q.minZ && p.z < q.maxZ)).length;
+    const out = {};
+    const money = g.save.dollars;
+    g.save.dollars = 500;
+    const L = g.city.liberty;
+    const went = [];
+    for (const r of L.rides) {
+      g.begin(g.libertyDay.thrill, "whack");
+      g.libertyDay.thrill.start(r);
+      const a = [g.camera.position.x, g.camera.position.y, g.camera.position.z];
+      run(7);
+      const c = g.camera.position;
+      if (Math.hypot(c.x - a[0], c.y - a[1], c.z - a[2]) > 0.05) went.push(r.id);
+      g.libertyDay.thrill.quit();
+    }
+    out.rides = { n: L.rides.length, went: went.length, walk: g.mode, stuck: blocked(L.rides.map((r) => r.spot), g.city.solids) };
+    g.warp(60, 846, 0);
+    L.parade();
+    run(6);
+    out.parade = L.parading();
+
+    const F = g.funDay;
+    g.warp(215, 630, Math.PI);
+    g.enter("station");
+    until(() => g.place === "station" && !g.busy, 4);
+    out.station = { place: g.place, stuck: blocked([g.rooms.station.pizza, g.rooms.station.prizes, g.rooms.station.back, ...g.rooms.station.cabinets], g.rooms.station.solids) };
+    g.leave(215, 630, 0);
+    until(() => g.place === "street" && !g.busy, 4);
+    const shut = () => {
+      if (g.overlay) g.close();
+    };
+    F.bat(0);
+    until(() => g.activity === F.bats && !g.busy, 4);
+    const hits = { n: 0 };
+    until(() => g.activity !== F.bats, 60, () => {
+      if (F.bats.due < 0.15 && F.bats.due > 0) g.input.tap("action");
+      const d = F.bats.due;
+      if (d < 0.16 && d > 0.1) g.input.queued.add("action");
+      hits.n = Math.max(hits.n, F.bats.state.hits);
+    });
+    shut();
+    out.bat = { hits: hits.n, mode: g.mode };
+    F.sail();
+    until(() => g.activity === F.boats && !g.busy, 4);
+    let wet = 0;
+    until(() => g.activity !== F.boats, 70, () => {
+      F.boats.solo();
+      wet = Math.max(wet, F.boats.state.score);
+    });
+    g.input.letGo();
+    shut();
+    out.boats = { score: wet, mode: g.mode };
+    F.drive();
+    until(() => g.activity === F.karts && !g.busy, 4);
+    const kx = g.pos.x;
+    g.input.held.add("up");
+    run(6);
+    g.input.held.clear();
+    out.kart = { moved: Math.abs(g.pos.x - kx), z: g.pos.z };
+    F.karts.quit();
+    until(() => !g.activity && !g.busy, 4);
+    out.kart.mode = g.mode;
+    g.begin(F.putt, "whack");
+    F.putt.start();
+    run(1);
+    out.putt = { x: g.pos.x, z: g.pos.z };
+    F.putt.quit();
+    until(() => !g.activity && !g.busy, 4);
+
+    const N = g.loungeNight.screen;
+    g.enter("lounge");
+    until(() => g.place === "lounge" && !g.busy, 4);
+    g.begin(N, "whack");
+    N.start(3);
+    run(0.5);
+    out.menu = N.state;
+    g.input.queued.add("action");
+    run(0.3);
+    until(() => N.state.stage === "over", 90);
+    out.solo = N.state;
+    N.quit();
+    N.two = true;
+    N.pick = 2;
+    N.menu();
+    N.go();
+    window.dispatchEvent(new KeyboardEvent("keydown", { code: "ArrowUp" }));
+    out.keys = N.pads[1].u;
+    window.dispatchEvent(new KeyboardEvent("keyup", { code: "ArrowUp" }));
+    run(1);
+    out.two = N.state;
+    N.quit();
+    N.quit();
+    out.up = { on: N.on, mode: g.mode, seen: g.benji.visible };
+    g.playCabinet("skeeter");
+    out.cab = g.overlay;
+    shut();
+    g.leave(157.5, 630, 0);
+    until(() => g.place === "street" && !g.busy, 4);
+    g.save.dollars = money;
+    g.stage.render = draw;
+    return out;
+  });
+  check(funday.rides.went === funday.rides.n && funday.rides.n >= 18 && funday.rides.stuck === 0, "Libertyland: every ride runs with Benji on it", funday.rides);
+  check(funday.parade, "Libertyland: the parade comes down the walk", funday);
+  check(funday.station.place === "station" && funday.station.stuck === 0, "Celebration Station: you can walk in and reach every counter and cabinet", funday.station);
+  check(funday.bat.hits >= 6 && funday.bat.mode === "walk", "Celebration Station: on time in the cage is a hit", funday.bat);
+  check(funday.boats.score > 60 && funday.boats.mode === "walk", "Celebration Station: bumper boats bump and squirt", funday.boats);
+  check(funday.kart.moved > 4 && funday.kart.mode === "walk", "Celebration Station: the karts drive", funday.kart);
+  check(Math.abs(funday.putt.x - 201) < 3 && Math.abs(funday.putt.z - 545) < 3, "Celebration Station: the golf starts on the first tee", funday.putt);
+  check(funday.menu.stage === "menu" && funday.solo.stage === "over", "The lounge: a big-screen game plays to the end", { ...funday.menu, end: funday.solo });
+  check(funday.keys && funday.two.two && !funday.up.on && funday.up.mode === "walk" && funday.up.seen, "The lounge: two players on one keyboard, then off the couch", { ...funday.two, up: funday.up });
+  check(funday.cab === "arcade", "The lounge: the old-school cabinets open", funday);
   // The Mid-South Fair: a ride to the end, the games and the shows, the food, and the fair hidden from across town.
   const fair = await page.evaluate(() => {
     const g = window.__GAME__;

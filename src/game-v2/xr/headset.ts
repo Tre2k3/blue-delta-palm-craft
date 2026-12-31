@@ -614,7 +614,7 @@ export class Headset {
     } else {
       const cam = g.camera;
       if (this.free) _q.setFromAxisAngle(UP, this.turn + Math.PI);
-      else if (g.fairRide.seeing && g.activity === g.fairRide) _q.copy(cam.quaternion).multiply(new THREE.Quaternion().setFromAxisAngle(UP, this.extra));
+      else if (g.seated) _q.copy(cam.quaternion).multiply(new THREE.Quaternion().setFromAxisAngle(UP, this.extra));
       else _q.setFromAxisAngle(UP, yawOf(cam.quaternion) + Math.PI + this.extra);
       // Whatever way he was facing when he last faced front is the way the seat faces.
       _q.multiply(new THREE.Quaternion().setFromAxisAngle(UP, -(this.front.yaw + Math.PI)));
