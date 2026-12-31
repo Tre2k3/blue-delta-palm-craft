@@ -1634,7 +1634,7 @@ export function towerOnLamar(ctx: BuildCtx, L: Rect, plaza: Rect) {
   const f = frameOf(ctx, s);
   const T = TOWER_YARD.tower;
   const skin = new THREE.MeshStandardMaterial({ map: towerSkin(), roughness: 0.95, emissive: 0xffffff, emissiveMap: towerLights() });
-  ctx.glow.emissive(skin, 0, 0.85);
+  ctx.glow.emissive(skin, 0, 0.6);
   const tw = T.half * 2;
   f.box(tw, T.height, tw, T.lx, Y0 + T.height / 2, T.lz, skin);
   f.box(tw + 0.5, 1.6, tw + 0.5, T.lx, Y0 + T.height - 3.2, T.lz, std(0xe4dcc8, 0.8));
@@ -1643,7 +1643,7 @@ export function towerOnLamar(ctx: BuildCtx, L: Rect, plaza: Rect) {
   // The painted sign, floodlit after dark: it is what everybody knows the place by.
   const paint = unitedEquipment();
   const ue = new THREE.MeshStandardMaterial({ map: paint, roughness: 0.9, emissive: 0xffffff, emissiveMap: paint });
-  ctx.glow.emissive(ue, 0.12, 0.95);
+  ctx.glow.emissive(ue, 0.04, 0.42);
   const bulb = new THREE.MeshBasicMaterial({ color: 0xffe2a8, toneMapped: false });
   ctx.glow.basic(bulb, 0.7, 1.8);
   // Floodlights on brackets under both of them, a line of light round the crown, and the red lamp on the roof.
