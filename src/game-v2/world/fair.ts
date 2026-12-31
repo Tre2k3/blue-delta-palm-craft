@@ -1,3 +1,4 @@
+import { Part } from "./parts";
 import * as THREE from "three";
 import { tex } from "../gfx/tex";
 import {
@@ -753,6 +754,15 @@ export function buildFair(ctx: BuildCtx): Fair {
   core.position.y = 2.6;
   carousel.add(core);
   const horses: THREE.Object3D[] = [];
+  // Everybody else on the rides, and the ones who get off when Benji wants the seat.
+  const spare: { ride: string; who: THREE.Object3D }[] = [];
+  const crew = (into: THREE.Object3D, build: (p: Part) => void, ride?: string) => {
+    const p = new Part();
+    build(p);
+    const who = p.into(new THREE.Group(), false);
+    into.add(who);
+    if (ride) spare.push({ ride, who });
+  };
   const horseCols = [0xf4f1ea, 0x3a2a22, 0xc9a24a, 0x8a5a3a];
   for (let ring = 0; ring < 2; ring++)
     for (let i = 0; i < 10; i++) {
@@ -768,6 +778,7 @@ export function buildFair(ctx: BuildCtx): Fair {
       pole.position.set(Math.cos(a) * r, 2.5, Math.sin(a) * r);
       carousel.add(pole, h);
       horses.push(h);
+      if (i || ring) crew(h, (p) => p.rider(i * 3 + ring, 0, 0.36, -0.02, 0, false).legs(i * 3 + ring, 0, 0.36, -0.02, 0, "astride"));
     }
   group.add(carousel);
   spots.carousel = { x: C.x, z: C.z - C.r - 2.2 };
@@ -903,7 +914,11 @@ export function buildFair(ctx: BuildCtx): Fair {
     { x: st.x + 9.2, z: st.z + 6, fx: st.x, fz: st.z + 20, act: "cheer" },
   );
   const train = new THREE.Group();
-  for (let i = 0; i < 5; i++) train.add(coasterCar([0xc0262a, 0x2a4ad0, 0xe0b030][i % 3]!, i === 0));
+  for (let i = 0; i < 5; i++) {
+    const c = coasterCar([0xc0262a, 0x2a4ad0, 0xe0b030][i % 3]!, i === 0);
+    crew(c, (p) => p.rider(i * 2 + 1, -0.36, 0.66, -0.55, 0, i % 2 === 1).rider(i * 2 + 6, 0.36, 0.66, -0.55, 0, i !== 2), i ? undefined : "pippin");
+    train.add(c);
+  }
   group.add(train);
 
   // ---- The log flume at the back of Libertyland.
@@ -983,7 +998,10 @@ export function buildFair(ctx: BuildCtx): Fair {
   const logs = [new THREE.Group(), new THREE.Group()];
   logs[0]!.add(logBoat);
   logs[1]!.add(logBoat.clone());
-  for (const l of logs) group.add(l);
+  logs.forEach((l, i) => {
+    group.add(l);
+    crew(l.children[0]!, (p) => p.rider(i * 3 + 2, 0, 0.98, 0.9, 0, true).rider(i * 3 + 7, 0, 0.98, -0.3, 0, i === 0), i ? undefined : "flume");
+  });
 
   // ---- The Ferris wheel, facing the gate.
   const W = F.ferris;
@@ -1022,12 +1040,21 @@ export function buildFair(ctx: BuildCtx): Fair {
   const gCols = [0xc0262a, 0xffd23a, 0x2a4ad0, 0x39c86a, 0xff7ad8, 0xff7a2a];
   for (let i = 0; i < 12; i++) {
     const gnd = new THREE.Group();
-    const cab = new THREE.Mesh(new THREE.BoxGeometry(1.8, 1.2, 1.4), std(gCols[i % 6]!, 0.5));
-    cab.position.y = -1;
+    const cab = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.72, 1.4), std(gCols[i % 6]!, 0.5));
+    cab.position.y = -1.24;
     const roof = new THREE.Mesh(new THREE.ConeGeometry(1.3, 0.6, 4), std(0xf4f1ea, 0.6));
-    roof.position.y = -0.1;
+    roof.position.y = 0.5;
     roof.rotation.y = Math.PI / 4;
     gnd.add(cab, roof);
+    crew(gnd, (p) => {
+      for (const x of [-0.8, 0.8]) for (const z of [-0.6, 0.6]) p.box(0.06, 1.14, 0.06, 0xf4f1ea, x, -0.34, z);
+    });
+    // Two to a car, across from each other.
+    if (i % 4 !== 3)
+      crew(gnd, (p) => {
+        p.rider(i * 2 + 3, -0.42, -0.92, 0, Math.PI / 2, i % 5 === 1);
+        if (i % 3) p.rider(i * 2 + 10, 0.42, -0.92, 0, -Math.PI / 2, false);
+      }, i ? undefined : "ferris");
     group.add(gnd);
     gondolas.push(gnd);
   }
@@ -1136,6 +1163,8 @@ export function buildFair(ctx: BuildCtx): Fair {
     car.userData = { vx: 0, vz: 0, heading: i, turn: 0 };
     group.add(car);
     bumperCars.push(car);
+    crew(car, (p) => p.box(1.1, 0.5, 0.12, 0x20242a, 0, 0.92, -0.72).bar(0.03, 0x20242a, [0, 0.7, 0.5], [0, 1, 0.2]).cyl(0.17, 0.17, 0.03, 0x20242a, 0, 1.02, 0.18, 12, 0.6));
+    crew(car, (p) => p.rider(i * 3 + 4, 0, 0.7, -0.35, 0, false), i ? undefined : "bumper");
   }
 
   // ---- Teacups.
@@ -1163,6 +1192,14 @@ export function buildFair(ctx: BuildCtx): Fair {
     cup.add(bowl, handle);
     cup.position.set(Math.cos(a) * (T.r - 2.4), 0, Math.sin(a) * (T.r - 2.4));
     teacups.add(cup);
+    // Round the wheel in the middle, laughing at each other.
+    crew(cup, (p) => {
+      p.cyl(0.28, 0.28, 0.05, 0xe0b030, 0, 1.12, 0, 16).cyl(0.05, 0.05, 0.6, 0xe0b030, 0, 0.85, 0, 8);
+      for (let k = 0; k < 3; k++) {
+        const b = (k / 3) * Math.PI * 2 + 0.2;
+        if (i || k === 0) p.rider(i * 4 + k * 3, Math.sin(b) * 0.62, 0.86, Math.cos(b) * 0.62, b + Math.PI, (i + k) % 3 === 0, 0.92);
+      }
+    });
     cups.push(cup);
   }
   group.add(teacups);
@@ -1197,6 +1234,7 @@ export function buildFair(ctx: BuildCtx): Fair {
     const seat = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.1, 0.6), std(cols[i % 5]!, 0.5));
     seat.position.y = -5;
     arm.add(chain, seat);
+    if (i % 5 !== 4) crew(arm, (p) => p.rider(i * 3 + 1, 0, -4.95, 0, Math.PI, i % 3 === 0).legs(i * 3 + 1, 0, -4.95, 0, Math.PI), i ? undefined : "swing");
     swingTop.add(arm);
     chairs.push(arm);
   }
@@ -1222,6 +1260,14 @@ export function buildFair(ctx: BuildCtx): Fair {
     new THREE.MeshStandardMaterial({ color: 0xffd23a, roughness: 0.4, side: THREE.DoubleSide }),
   );
   dropCar.add(ring);
+  // Backs to the tower, all the way round, with the front of it left for Benji while he is on.
+  crew(dropCar, (p) => {
+    for (let i = 1; i < 10; i++) {
+      const a = Math.PI + (i / 10) * Math.PI * 2;
+      if (i !== 4) p.rider(i * 3, Math.sin(a) * 2.25, 0.32, Math.cos(a) * 2.25, a, i % 2 === 0);
+    }
+  });
+  crew(dropCar, (p) => p.rider(5, 0, 0.32, -2.25, Math.PI, true), "drop");
   dropCar.position.set(D.x, Y0 + 1.2, D.z);
   group.add(dropCar);
   ctx.flat.wall(
@@ -1254,6 +1300,7 @@ export function buildFair(ctx: BuildCtx): Fair {
     const c = new THREE.Mesh(new THREE.BoxGeometry(1, 0.8, 1.4), std(gCols[i]!, 0.5));
     c.position.set(0, 0.6, -i * 1.6);
     kTrain.add(c);
+    crew(c, (p) => p.rider(i * 4 + 3, 0, 0.34, -0.1, 0, i === 2, 0.78), i ? undefined : "kiddie");
   }
   group.add(kTrain);
   ctx.flat.wall(
@@ -1859,6 +1906,7 @@ export function buildFair(ctx: BuildCtx): Fair {
     power,
     held,
     update(dt: number, time: number) {
+      for (const s of spare) s.who.visible = !(held.has(s.ride) || (s.ride in power && power[s.ride as keyof typeof power] !== null));
       // The wheel turns slowly; the gondolas hang level.
       wheelA += dt * 0.12 * speed.wheel;
       wheel.rotation.z = wheelA;

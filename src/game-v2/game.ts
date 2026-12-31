@@ -1,3 +1,4 @@
+import { riderTint } from "./world/riders";
 import * as THREE from "three";
 import { Card } from "./actors/card";
 import { StageBand } from "./actors/stageband";
@@ -6072,6 +6073,7 @@ export class Game {
     const out = !this.room;
     const target = out ? TINT[this.sky.phase] : INDOOR_TINT;
     this.tint.lerp(target, damp(2, dt));
+    riderTint.copy(this.tint);
     // His fist: held for the camera, or up for a moment after a win while he is standing about.
     if (this.fistLeft > 0) this.fistLeft -= dt;
     if (!this.activity) {

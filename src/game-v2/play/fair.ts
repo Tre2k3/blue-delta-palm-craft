@@ -2,8 +2,6 @@ import * as THREE from "three";
 import type { HudState } from "../core/types";
 import { clamp, damp, rng, wrapAngle } from "../core/util";
 import type { Activity, Game } from "../game";
-import { Card } from "../actors/card";
-import { EVERYONE } from "../assets/cast";
 import { coast, placeTrain, upAt, type Fair, type Track } from "../world/fair";
 import { CURB, FAIR } from "../world/map";
 import { seatIn } from "./waterslide";
@@ -125,7 +123,6 @@ export class FairRide extends FairThing {
   private link = 0;
   private hands = 0;
   private dive = false;
-  private riders: Card[] = [];
   kind: RideKind = "pippin";
   private t = 0;
   private s = 0;
@@ -152,7 +149,6 @@ export class FairRide extends FairThing {
     this.dive = false;
     this.lean.set(0, 1, 0);
     this.fair.held.add(kind);
-    if (kind === "pippin") this.fillTrain();
     if (kind === "ferris") {
       this.fair.speed.wheel = 3;
       this.start0 = this.fair.wheelAngle();
@@ -181,18 +177,6 @@ export class FairRide extends FairThing {
     this.eyes = !this.eyes;
     this.place(0, true);
     this.g.push();
-  }
-
-  /** Somebody in every car behind him. */
-  private fillTrain() {
-    if (!this.riders.length)
-      this.riders = [2, 9, 15, 21].map((i) => {
-        const w = EVERYONE[i % EVERYONE.length]!;
-        const c = new Card(w.art, w.height);
-        this.fair.group.add(c.group);
-        return c;
-      });
-    for (const c of this.riders) c.visible = c.group.visible = true;
   }
 
   private track(): Track {
@@ -350,17 +334,8 @@ export class FairRide extends FairThing {
       _p.copy(front.position);
       this.sit(_p, Math.atan2(_t.x, _t.z), k === "pippin" ? 1 : 0.8);
       // Down in the car or the log: the side hides him from the waist.
-      seatIn(g.benji, _p.y + (k === "pippin" ? 0.86 : 0.6), Y0);
+      seatIn(g.benji, _p.y + (k === "pippin" ? 0.86 : 1.05), Y0);
       if (k === "pippin") {
-        this.riders.forEach((c, i) => {
-          const car = tr.car.children[i + 1]!;
-          c.place(car.position.x, car.position.z);
-          c.heading = car.rotation.y;
-          tr.curve.getTangentAt((((this.s - (i + 1) * 2.6) / tr.len) % 1 + 1) % 1, _at);
-          c.heading = Math.atan2(_at.x, _at.z);
-          seatIn(c, car.position.y + 0.86, Y0);
-          c.update(dt, g.camera.position, g.tint, Y0);
-        });
         g.live.meter = clamp(this.v / 24, 0, 1);
         if (this.seeing) return this.seat(dt, snap, tr, u);
       }
@@ -377,28 +352,33 @@ export class FairRide extends FairThing {
       const a = this.fair.wheelAngle();
       this.fair.wheelSeat(a, _p);
       this.sit(_p.setY(_p.y - 0.4), Math.PI);
-      if (this.seeing) return this.view(_p.clone().add(V3(0, 1.75, -0.35)), _at.set(-0.15, -0.16, -1), dt, snap);
+      // Out past the rim, which would go by right in front of his nose.
+      if (this.seeing) return this.view(_p.clone().add(V3(0, 1.62, -1.05)), _at.set(-0.15, -0.16, -1), dt, snap);
       const W = FAIR.ferris;
-      _eye.set(_p.x, _p.y + 1.6, _p.z + 3.4);
-      _at.set(W.x + Math.sin(g.time * 0.15) * 30, Y0 + 4, W.z - 80);
+      // From out in front of the car, with the wheel and the fair behind him.
+      _eye.set(_p.x + 2.4 + Math.sin(g.time * 0.15) * 1.4, _p.y + 2.1, _p.z - 5.2);
+      _at.set(_p.x + (W.x - _p.x) * 0.06, _p.y + 1.1, _p.z);
       this.aim(_eye, _at, dt, snap, 60, 3);
     } else if (k === "carousel") {
       this.fair.horseAt(_p);
       const C = FAIR.carousel;
-      const heading = Math.atan2(_p.z - C.z, -(_p.x - C.x));
-      this.sit(_p.clone().setY(_p.y + 0.4), heading, 0.6);
+      // The way the horse is going.
+      const heading = Math.atan2(C.z - _p.z, _p.x - C.x);
+      this.sit(_p.clone().setY(_p.y - 0.2), heading, 0.6);
       if (this.seeing) return this.view(_p.clone().add(V3(0, 1.6, 0)), _at.set(Math.sin(heading), -0.08, Math.cos(heading)), dt, snap);
       _eye.set(C.x + (_p.x - C.x) * 2.1, Y0 + 3.2, C.z + (_p.z - C.z) * 2.1);
       _at.set(_p.x, _p.y + 1, _p.z);
       this.aim(_eye, _at, dt, snap, 56, 4);
     } else {
       const D = FAIR.drop;
-      _p.set(D.x, Y0 + this.y, D.z - 2.9);
+      _p.set(D.x, Y0 + this.y, D.z - 2.25);
       this.sit(_p, Math.PI, 0.4);
+      seatIn(g.benji, _p.y + 0.36, Y0);
       g.live.meter = clamp(this.y / (D.h - 4), 0, 1);
-      if (this.seeing) return this.view(_p.clone().add(V3(0, 1.5, -0.45)), _at.set(-0.1, -0.28 - clamp(this.v / 20, 0, 1) * 0.3, -1), dt, snap, 68 + clamp(this.v / 18, 0, 1) * 14);
-      _eye.set(D.x + 1.6, Y0 + this.y + 1.8, D.z - 5.4);
-      _at.set(D.x - 6, Y0 + Math.max(0, this.y - 14), D.z - 30);
+      if (this.seeing) return this.view(_p.clone().add(V3(0, 1.5, -1.1)), _at.set(-0.1, -0.28 - clamp(this.v / 20, 0, 1) * 0.3, -1), dt, snap, 68 + clamp(this.v / 18, 0, 1) * 14);
+      // Face on, so the look on everybody is what falls past.
+      _eye.set(D.x + 3, Y0 + this.y + 2, D.z - 8);
+      _at.set(D.x, Y0 + this.y + 0.7, D.z - 2.6);
       this.aim(_eye, _at, dt, snap, 64, 8);
       g.live.meter = clamp(this.y / (D.h - 4), 0, 1);
     }
@@ -414,7 +394,6 @@ export class FairRide extends FairThing {
     const k = this.kind;
     this.fair.held.delete(k);
     this.g.sound.setWind(0);
-    for (const c of this.riders) c.visible = c.group.visible = false;
     this.fair.speed.wheel = 1;
     const sp = this.fair.spots[k]!;
     this.off(sp.x, sp.z - 1.2, Math.PI);

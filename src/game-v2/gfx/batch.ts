@@ -139,7 +139,8 @@ export class Batch {
       let verts = 0;
       for (const g of list) verts += g.attributes.position!.count;
       if (!opts.chunk || verts < 2400 || list.length < 2) {
-        emit(mat, list);
+        // Left whole, but if it all stands in one place it can still go when that place is far off.
+        emit(mat, list, opts.chunk ? together(list, opts.chunk) : Infinity);
         continue;
       }
       const cells = new Map<string, THREE.BufferGeometry[]>();
@@ -147,9 +148,8 @@ export class Batch {
         g.computeBoundingBox();
         const b = g.boundingBox!;
         const wide = Math.max(b.max.x - b.min.x, b.max.z - b.min.z) > opts.chunk * 1.4;
-        // How far off a thing can be before nobody would miss it: by its size.
         const size = b.max.distanceTo(b.min);
-        const reach = size < 1.1 ? 85 : size < 2.6 ? 150 : size < 12 ? 300 : Infinity;
+        const reach = reachOf(size);
         const key = wide
           ? "wide:Infinity"
           : `${Math.floor((b.min.x + b.max.x) / 2 / opts.chunk)},${Math.floor((b.min.z + b.max.z) / 2 / opts.chunk)}:${reach}`;
@@ -162,6 +162,21 @@ export class Batch {
     this.buckets.clear();
     return out;
   }
+}
+
+/** How far off something this many metres across can be before nobody would miss it. */
+const reachOf = (size: number) => (size < 1.1 ? 85 : size < 2.6 ? 150 : size < 12 ? 300 : Infinity);
+
+/** The same for a handful of things that all stand within one patch of ground: as far as the biggest of them needs. */
+function together(list: THREE.BufferGeometry[], patch: number) {
+  const all = new THREE.Box3();
+  let reach = 0;
+  for (const g of list) {
+    g.computeBoundingBox();
+    all.union(g.boundingBox!);
+    reach = Math.max(reach, reachOf(g.boundingBox!.max.distanceTo(g.boundingBox!.min)));
+  }
+  return Math.max(all.max.x - all.min.x, all.max.z - all.min.z) > patch * 1.4 ? Infinity : reach;
 }
 
 /** Hides chunks of small things that are too far off to see. `k` stretches or shrinks every distance. */

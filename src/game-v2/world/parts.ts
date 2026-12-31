@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { Batch } from "../gfx/batch";
+import { legsOf, seatRiders, type Seat } from "./riders";
 
 /** One coat for everything that moves on a ride: the colour is in the shape, so a whole car is one draw. */
 let coat: THREE.MeshStandardMaterial | null = null;
@@ -7,9 +8,6 @@ let bright: THREE.MeshBasicMaterial | null = null;
 const paint = () => (coat ??= new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.42, metalness: 0.08, side: THREE.DoubleSide }));
 const glow = () => (bright ??= new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }));
 
-const SKIN = [0x5a3824, 0x8a5a3a, 0xc68a62, 0x3e261a, 0xe0ac84];
-const SHIRT = [0xd8322a, 0x2a6cd8, 0xffc93a, 0x2fb84a, 0xf4f1ea, 0x8a4ad0, 0xff7a2a, 0x20242a];
-const HAIR = [0x17110e, 0x2a1c14, 0x4a2e1c, 0x101010];
 const _c = new THREE.Color();
 
 /** Something built out of painted shapes, merged into one mesh (and one more for its lights). */
@@ -17,6 +15,7 @@ export class Part {
   private solid = new Batch();
   private any = { solid: false, lit: false };
   private lit = new Batch();
+  private folk: Seat[] = [];
   private put(b: Batch, m: THREE.Material, g: THREE.BufferGeometry, color: number, gain: number, x: number, y: number, z: number, yaw: number, pitch: number, roll: number) {
     _c.set(color).multiplyScalar(gain);
     const n = g.attributes.position!.count;
@@ -57,28 +56,32 @@ export class Part {
     return this.add(g, color, from.x, from.y, from.z);
   }
   /** Somebody strapped in, from the waist up, arms in the air or on the bar. `y` is the seat. */
-  rider(i: number, x: number, y: number, z: number, yaw = 0, up = i % 3 === 0) {
-    const g = new THREE.Object3D();
-    g.position.set(x, y, z);
-    g.rotation.y = yaw;
-    g.updateMatrix();
-    const skin = SKIN[(i * 7 + 3) % SKIN.length]!;
-    const shirt = SHIRT[(i * 5 + 1) % SHIRT.length]!;
-    const at = (geo: THREE.BufferGeometry, color: number, px: number, py: number, pz: number, rx = 0, rz = 0) => {
-      geo.rotateX(rx).rotateZ(rz).translate(px, py, pz).applyMatrix4(g.matrix);
-      this.add(geo, color);
-    };
-    at(new THREE.CapsuleGeometry(0.17, 0.3, 3, 9).scale(1.15, 1, 0.8), shirt, 0, 0.32, 0);
-    at(new THREE.SphereGeometry(0.135, 11, 9).scale(0.92, 1.12, 1), skin, 0, 0.77, 0.02);
-    at(new THREE.SphereGeometry(0.15, 10, 7, 0, Math.PI * 2, 0, 1.7).scale(1, 1.05, 1), HAIR[i % HAIR.length]!, 0, 0.8, -0.03);
-    for (const s of [-1, 1])
-      if (up) at(new THREE.CapsuleGeometry(0.045, 0.42, 2, 6), skin, s * 0.24, 0.78, 0.04, 0, -s * 0.18);
-      else at(new THREE.CapsuleGeometry(0.045, 0.34, 2, 6), skin, s * 0.2, 0.36, 0.2, 1.2);
+  rider(i: number, x: number, y: number, z: number, yaw = 0, up = i % 3 === 0, size = 1) {
+    this.folk.push({ i, x, y, z, yaw, up, size });
+    return this;
+  }
+  /** The same person's legs, where the seat hides nothing: over the edge of a chair, either side of a saddle, or out in front on a mat. */
+  legs(i: number, x: number, y: number, z: number, yaw = 0, how: "chair" | "astride" | "flat" = "chair") {
+    const { cloth, shoe } = legsOf(i);
+    const s = Math.sin(yaw);
+    const c = Math.cos(yaw);
+    const at = (a: number, b: number, d: number): [number, number, number] => [x + a * c + d * s, y + b, z - a * s + d * c];
+    for (const k of [-1, 1]) {
+      const hip = at(k * 0.1, 0.06, 0);
+      const astride = how === "astride";
+      const flat = how === "flat";
+      const knee = astride ? at(k * 0.36, -0.16, 0.24) : at(k * 0.13, flat ? 0.12 : 0.05, 0.4);
+      const foot = astride ? at(k * 0.37, -0.52, 0.06) : flat ? at(k * 0.14, 0.05, 0.78) : at(k * 0.12, -0.38, 0.46);
+      this.bar(0.085, cloth, hip, knee, 8).ball(0.087, cloth, ...knee, 9).bar(0.07, cloth, knee, foot, 8);
+      const toe = astride ? at(k * 0.37, -0.57, 0.12) : flat ? at(k * 0.14, 0.1, 0.84) : at(k * 0.12, -0.43, 0.52);
+      this.box(0.12, 0.1, 0.27, shoe, ...toe, yaw);
+    }
     return this;
   }
   into(group: THREE.Object3D, cast = true) {
     if (this.any.solid) this.solid.build(group, { cast, receive: true });
     if (this.any.lit) this.lit.build(group, { cast: false, receive: false });
+    if (this.folk.length) group.add(seatRiders(this.folk));
     return group;
   }
 }

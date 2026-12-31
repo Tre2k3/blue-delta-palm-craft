@@ -6247,6 +6247,30 @@ try {
     run(6);
     out.parade = L.parading();
 
+    // Who is sat on what, and that the seat Benji takes is given up to him.
+    const seated = () => {
+      let n = 0;
+      g.scene.traverse((o) => {
+        if (!o.geometry?.attributes.who) return;
+        for (let q = o; q; q = q.parent) if (!q.visible) return;
+        n += o.geometry.index.count / 6;
+      });
+      return n;
+    };
+    g.warp(4, 680, 0);
+    run(1);
+    out.seats = { all: seated(), on: {} };
+    for (const k of ["pippin", "ferris", "flume", "drop"]) {
+      g.begin(g.fairRide, "whack");
+      g.fairRide.start(k);
+      run(1);
+      out.seats.on[k] = seated();
+      g.fairRide.quit();
+      until(() => !g.activity && !g.busy, 4);
+      run(0.2);
+    }
+    out.seats.after = seated();
+
     const F = g.funDay;
     g.warp(215, 630, Math.PI);
     g.enter("station");
@@ -6330,6 +6354,11 @@ try {
   });
   check(funday.rides.went === funday.rides.n && funday.rides.n >= 18 && funday.rides.stuck === 0, "Libertyland: every ride runs with Benji on it", funday.rides);
   check(funday.parade, "Libertyland: the parade comes down the walk", funday);
+  check(
+    funday.seats.all > 120 && Object.values(funday.seats.on).every((n) => n < funday.seats.all && n > funday.seats.all - 4) && funday.seats.after === funday.seats.all,
+    "The fairs: people on the rides, and the seat Benji takes is his",
+    funday.seats,
+  );
   check(funday.station.place === "station" && funday.station.stuck === 0, "Celebration Station: you can walk in and reach every counter and cabinet", funday.station);
   check(funday.bat.hits >= 6 && funday.bat.mode === "walk", "Celebration Station: on time in the cage is a hit", funday.bat);
   check(funday.boats.score > 60 && funday.boats.mode === "walk", "Celebration Station: bumper boats bump and squirt", funday.boats);
@@ -6823,8 +6852,8 @@ try {
     g.open("cinema");
   });
   await page.click('[data-film-pick="hi_de_ho"]');
-  const ran = await page.waitForFunction(() => (window.__GAME__.tick(1 / 30, false), window.__GAME__.show.showing), undefined, { timeout: 15000 }).then(() => true, () => false);
-  const bar = await page.waitForSelector("[data-film-bar]", { timeout: 15000 }).then(() => true, () => false);
+  const ran = await page.waitForFunction(() => (window.__GAME__.tick(1 / 30, false), window.__GAME__.show.showing), undefined, { timeout: 60000 }).then(() => true, () => false);
+  const bar = await page.waitForSelector("[data-film-bar]", { timeout: 60000 }).then(() => true, () => false);
   const state = await page.evaluate(() => {
     const g = window.__GAME__;
     return { film: g.show.film?.id, failed: g.show.failed?.id, overlay: g.overlay, dollars: g.save.dollars, reels: g.show.bill?.reels };

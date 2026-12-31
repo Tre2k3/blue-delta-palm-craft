@@ -685,7 +685,7 @@ export function buildLiberty(ctx: BuildCtx): Liberty {
       s.add(h);
       s.position.set(Math.cos(a) * 5.4, 0, Math.sin(a) * 5.4);
       s.rotation.y = -a + Math.PI;
-      if (i) new Part().rider(i * 3, 0, 1.2, -0.1, 0, false).into(s);
+      if (i) new Part().rider(i * 3, 0, 1.22, -0.05, 0, false).legs(i * 3, 0, 1.22, -0.05, 0, "astride").into(s);
       new Part().bar(0.04, 0x6b4a2e, [0.2, 1.4, 0.7], [5.2, 1.9, 0], 6).into(s);
       g.add(s);
       return { s, h };
@@ -1043,7 +1043,7 @@ export function buildLiberty(ctx: BuildCtx): Liberty {
     const mats = [0, 1, 2, 3].map((i) => {
       const g = new THREE.Group();
       const p = new Part().box(0.8, 0.07, 1.3, 0xb08a5a, 0, 0.05, 0);
-      if (i !== 1) p.rider(i * 5 + 2, 0, 0.1, -0.2, 0);
+      if (i !== 1) p.rider(i * 5 + 2, 0, 0.1, -0.3, 0).legs(i * 5 + 2, 0, 0.1, -0.3, 0, "flat");
       p.into(g);
       group.add(g);
       return { g, k: i * 0.3, v: 0 };
@@ -1661,10 +1661,13 @@ export function buildLiberty(ctx: BuildCtx): Liberty {
     chair.castShadow = true;
     group.add(chair);
     const folk = new THREE.Group();
-    new Part().rider(5, 0.36, -2, 0, 0, false).rider(12, -0.36, -2, 0, 0, false).into(folk);
-    const pairs = new THREE.InstancedMesh((folk.children[0] as THREE.Mesh).geometry, (folk.children[0] as THREE.Mesh).material, n);
-    pairs.frustumCulled = false;
-    group.add(pairs);
+    new Part().rider(5, 0.36, -2, 0, 0, false).rider(12, -0.36, -2, 0, 0, false).legs(5, 0.36, -2, 0).legs(12, -0.36, -2, 0).into(folk);
+    const pairs = folk.children.map((c) => {
+      const m = new THREE.InstancedMesh((c as THREE.Mesh).geometry, (c as THREE.Mesh).material, n);
+      m.frustumCulled = false;
+      group.add(m);
+      return m;
+    });
     const o = new THREE.Object3D();
     let run = 0;
     const mine = new THREE.Object3D();
@@ -1688,10 +1691,11 @@ export function buildLiberty(ctx: BuildCtx): Liberty {
         }
         o.scale.setScalar((i * 7) % 5 < 3 && !(liberty.held === "sky" && i === seat) ? 1 : 0.0001);
         o.updateMatrix();
-        pairs.setMatrixAt(i, o.matrix);
+        for (const m of pairs) m.setMatrixAt(i, o.matrix);
         o.scale.setScalar(1);
       }
-      chair.instanceMatrix.needsUpdate = pairs.instanceMatrix.needsUpdate = true;
+      chair.instanceMatrix.needsUpdate = true;
+      for (const m of pairs) m.instanceMatrix.needsUpdate = true;
     };
     const both = (id: string, x: number, s0: number, name: string) =>
       rides.push({
