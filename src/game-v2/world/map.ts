@@ -650,7 +650,7 @@ export const SITES: Record<SiteId, Site> = {
     id: "victorian",
     name: "Victorian Village",
     kicker: "MILLIONAIRES' ROW",
-    text: "Adams Avenue, when cotton money built on it. The Woodruff-Fontaine House went up in 1870 for a carriage maker, Amos Woodruff. The Mallory-Neely House beside it is older, from about 1852, and has twenty-five rooms.",
+    text: "Adams Avenue, when cotton money built on it. The Woodruff-Fontaine House went up in the early 1870s for a carriage maker, Amos Woodruff. The Mallory-Neely House beside it is older, from about 1852, and has twenty-five rooms.",
     col: 8,
     row: 5,
     face: "north",

@@ -375,7 +375,7 @@ export const SHOPS: ShopDef[] = [
     shelves: [shelf("Hall table", w("Calling Cards", 2, "#f4ecd8", "#4a1f24", "flat", "Leave one. It was the text message of 1870."), w("Hand Fan", 3, "#b83a5a", "#ffe0e8", "flat", "The air conditioning."), w("Tin of Tea", 4, "#2a4a3a", "#f0d8a0", "can", "Pinky optional.", 60))],
     facts: [
       { title: "The village", text: SITES.victorian.text },
-      { title: "The carriage maker", text: "Amos Woodruff came to Memphis to build carriages and did very well. He finished this house in 1870, French Victorian, with a mansard roof and a tower. The Fontaines, cotton people, bought it in 1883." },
+      { title: "The carriage maker", text: "Amos Woodruff came to Memphis to build carriages and did very well. He finished this house in the early 1870s, French Victorian, with a mansard roof and a tower. The Fontaines, cotton people, had it from the 1880s on." },
       { title: "Who did the work", text: "Houses like these ran on cooks, maids, drivers and laundresses, nearly all of them Black, a few years out of slavery and paid very little. Their names are harder to find than the owners'. Museums are still looking." },
     ],
   },
