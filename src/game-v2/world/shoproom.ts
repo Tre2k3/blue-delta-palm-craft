@@ -947,6 +947,9 @@ function build(def: ShopDef): ShopInside {
     back.box(6, 2.8, 0.03, 0, 1.5, 2.1, new THREE.MeshBasicMaterial({ color: 0xcfe8ff, transparent: true, opacity: 0.1, depthWrite: false }), ctx.flat);
     back.solid(-3, 3, 0, 2.2);
     exhibit(back, 6.4, 6);
+    exhibit(west, 3.2, 7);
+    exhibit(west, -2.4, 8);
+    exhibit(west, -8, 9);
     counter(new Frame(ctx, C.x + 8.6, C.z + 8, YAW.west), 0, 0, 3);
     rack(new Frame(ctx, C.x + HW, C.z + 4.4, YAW.west), 0, 0, 0, 0.42, 2.2);
     for (const x of [-7, 0, 7]) for (const z of [-9, -2, 4, 10]) f.add(new THREE.CylinderGeometry(0.12, 0.16, 0.2, 12), glow, x, H - 0.1, z, ctx.flat);
@@ -1121,13 +1124,41 @@ function build(def: ShopDef): ShopInside {
         front.add(new THREE.TorusGeometry(0.16, 0.05, 8, 18), MAT.gold(), s * 5.2 - s * 0.9, 1 + i * 0.7, 0.08);
         front.box(2, 0.09, 0.05, s * 5.2 - s * 0, 1.15 + i * 0.7, 0.1, MAT.white(), ctx.solid);
       }
-    } else {
+    } else if (def.id === "mendenhall") {
       // A wall of glass, floor to ceiling, and the ceiling running up to the point.
       back.wall(W - 1, H - 0.5, 0, H / 2, 0.05, emissiveMat(ctx, 0xcfe4ff, 0.9, 1.1), ctx.flat);
       for (let i = -4; i <= 4; i++) back.box(0.1, H - 0.4, 0.14, i * 1.72, H / 2, 0.1, MAT.white());
       for (const y of [1.2, 2.5, 3.7]) back.box(W - 1, 0.08, 0.14, 0, y, 0.1, MAT.white());
       f.box(0.3, 0.3, D, -3, H - 0.16, 0, oak);
       f.box(0.3, 0.3, D, 3, H - 0.16, 0, oak);
+    } else {
+      // Somebody's front parlor: paper on the walls, portraits, a staircase, a piano.
+      const paper = std(look.trim, 0.9);
+      for (const s of [back, west, east]) {
+        const len = s === back ? W : D;
+        s.box(len, 1, 0.06, 0, 0.5, 0.04, def.id === "woodruff" ? oak : MAT.white());
+        s.box(len, 0.1, 0.1, 0, 1.02, 0.06, def.id === "woodruff" ? oak : MAT.white());
+        s.box(len, 0.2, 0.14, 0, H - 0.12, 0.08, MAT.white());
+      }
+      for (const [x, wide, tall] of [[-1.3, 1.1, 1.4], [1.3, 1.1, 1.4]] as const) {
+        back.box(wide + 0.2, tall + 0.2, 0.08, x, 2.3, 0.08, MAT.gold());
+        back.wall(wide, tall, x, 2.3, 0.13, def.id === "graceland" ? std(0xd8a93a, 0.25, 0.7) : paper, ctx.flat);
+        if (def.id === "graceland") back.add(new THREE.CylinderGeometry(0.42, 0.42, 0.03, 36).rotateX(Math.PI / 2), std(0xf0c860, 0.15, 0.9), x, 2.4, 0.16);
+      }
+      // The chandelier.
+      f.add(new THREE.CylinderGeometry(0.02, 0.02, 0.7, 6), MAT.gold(), 0, H - 0.35, 0.6);
+      f.add(new THREE.TorusGeometry(0.5, 0.03, 8, 28).rotateX(Math.PI / 2), MAT.gold(), 0, H - 0.75, 0.6);
+      for (let i = 0; i < 8; i++) f.add(new THREE.SphereGeometry(0.06, 10, 8), glow, Math.cos((i * Math.PI) / 4) * 0.5, H - 0.66, 0.6 + Math.sin((i * Math.PI) / 4) * 0.5, ctx.flat);
+      // A piano in the corner: white at Graceland, dark everywhere else.
+      const pc = def.id === "graceland" ? MAT.white() : oak;
+      f.box(1.7, 1.15, 0.6, 5.2, 0.58, 4.9, pc);
+      f.box(1.6, 0.08, 0.34, 5.2, 0.78, 4.46, pc);
+      f.box(1.45, 0.04, 0.2, 5.2, 0.84, 4.42, std(0xf8f6ee, 0.4));
+      for (let i = 0; i < 10; i++) f.box(0.05, 0.05, 0.12, 4.62 + i * 0.13, 0.87, 4.46, dark);
+      f.solid(4.3, 6.1, 4.2, 5.3);
+      extras.push({ id: "keys", label: "Play the piano", r: 1.2, ...at(5.2, 3.5) });
+      exhibit(back, -4.9, 2, 2);
+      if (def.facts[3]) exhibit(back, 4.9, 3, 2);
     }
     rack(west, -1, 0, 0, 0.42, 2.4);
     counter(new Frame(ctx, C.x - 5, C.z + 4.2, YAW.north), 0, 0, 1.8);

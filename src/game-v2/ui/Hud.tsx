@@ -1,3 +1,4 @@
+import { MarkerView } from "./Marker";
 import { TinyyLive } from "./TinyyLive";
 import { Party } from "./Party";
 import { Photo } from "./Photo";
@@ -623,6 +624,7 @@ export function Hud({ game, hud }: { game: Game; hud: HudState }) {
           </div>
         </div>
       )}
+      {hud.marker && !title && !hud.overlay && <MarkerView key={hud.marker.id} m={hud.marker} game={game} />}
       {hud.reveal && !title && <RevealCard key={hud.reveal.img} r={hud.reveal} />}
 
       <div ref={fade} data-still data-xr="hide" className="pointer-events-none absolute inset-0 z-50 bg-black" style={{ opacity: 1 }} />

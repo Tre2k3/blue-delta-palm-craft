@@ -27,6 +27,7 @@ import {
   TRUCKS,
   WORLD,
   ZOO,
+  CAMPUS,
   GARDEN,
   HYDE,
   PALACE,
@@ -126,7 +127,13 @@ export function drawMap(
   // The zoo: its lawns, the plaza, the hippos' river and the sea lions' tank.
   box(ZOO.minX, ZOO.minZ, ZOO.maxX, ZOO.maxZ, "#2c4a26");
   // The Pink Palace, the Botanic Garden and its pond, the Shell, Shelby Farms and Hyde Lake.
-  for (const r of [PALACE, GARDEN, SHELL, SHELBY]) box(r.minX, r.minZ, r.maxX, r.maxZ, "#2c4a26");
+  for (const r of [PALACE, GARDEN, SHELL, SHELBY, CAMPUS]) box(r.minX, r.minZ, r.maxX, r.maxZ, "#2c4a26");
+  // Campus: the walk, the three big buildings, the fountain.
+  box(CAMPUS.cx - 4, CAMPUS.minZ, CAMPUS.cx + 4, 768, "#4a4640");
+  box(CAMPUS.cx - 32, 780, CAMPUS.cx + 32, 806, "#8a4a3c");
+  box(CAMPUS.cx + 65, 757, CAMPUS.cx + 119, 783, "#8a4a3c");
+  box(CAMPUS.cx - 121, 755, CAMPUS.cx - 63, 783, "#2a4a8a");
+  box(CAMPUS.fountain.x - 6, CAMPUS.fountain.z - 6, CAMPUS.fountain.x + 6, CAMPUS.fountain.z + 6, "#2f7ea8");
   box(503, 705, 567, 720, "#d88a94");
   box(382, 617, 398, 627, "#d8c498");
   box(SHELBY.range.minX, SHELBY.range.minZ, SHELBY.range.maxX, SHELBY.range.maxZ, "#5a5a30");

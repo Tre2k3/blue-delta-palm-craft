@@ -3,7 +3,8 @@ import { LANDMARKS, SITES, sitePoint, siteFrame, type SiteId } from "../world/ma
 
 export type ShopId =
   | "ikes" | "superd" | "seessels" | "bigstar" | "gibsons" | "fourway" | "arcade" | "cherokee" | "imperial"
-  | "crosstown" | "clayborn" | "mason" | "museum" | "sun" | "stax" | "royal" | "peabody" | "shoe" | "mendenhall";
+  | "crosstown" | "clayborn" | "mason" | "museum" | "sun" | "stax" | "royal" | "peabody" | "shoe" | "mendenhall"
+  | "graceland" | "woodruff" | "slavehaven";
 
 /** How a place is laid out inside. */
 export type ShopStyle = "store" | "grocery" | "diner" | "lanes" | "hall" | "church" | "museum" | "studio" | "hotel" | "home";
@@ -266,6 +267,9 @@ export const SHOPS: ShopDef[] = [
       { title: "Tent City, 1960", text: "In Fayette County, just east of here, sharecroppers who registered to vote were thrown off the land. They lived in tents through the winter, and voted." },
       { title: "Memphis, 1968", text: "The sanitation workers' strike lasted 65 days. On April 16, 1968, the city recognized their union." },
       { title: "Room 306", text: "Dr. King was standing on the balcony outside it on April 4, 1968. The room is kept as it was. The museum opened round it in 1991." },
+      { title: "Little Rock, 1957", text: "Nine Black students enrolled at Central High, across the river in Arkansas. A mob met them, and the president sent the Army to walk them in. Ernest Green graduated that spring." },
+      { title: "Selma, 1965", text: "On March 7 marchers were beaten on the Edmund Pettus Bridge. Two weeks later they walked all the way to Montgomery. The Voting Rights Act was law by August." },
+      { title: "The silent march", text: "Mrs. King led a silent march through downtown Memphis on April 8, 1968, four days after she lost her husband. Tens of thousands walked with her. The strike was settled eight days later." },
     ],
   },
   {
@@ -346,6 +350,50 @@ export const SHOPS: ShopDef[] = [
     shelves: [shelf("Coffee table", w("Book: Odd Houses", 6, "#4a4e56", "#ffffff", "box", "This one gets four pages."), w("Paper Model", 4, "#c8ccd2", "#2a2e36", "flat", "Cut, fold, swear, glue."), w("Glass of Tea", 1, "#c87a2a", "#ffffff", "can", "On the house. Well, a dollar.", 60))],
     facts: [{ title: "The house", text: SITES.mendenhall.text }],
   },
+  {
+    id: "graceland",
+    name: "Graceland",
+    style: "home",
+    door: "Go in to Graceland",
+    look: { floor: ["#e8e2d2", "#ded6c4"], wall: 0xf4f0e4, trim: 0x24408a, neon: "#ffd23a" },
+    keeper: { name: "The Guide", art: "suit", hello: ["Welcome to Graceland. Everybody whispers at first. You don't have to.", "The piano still gets tuned.", "He'd come down those steps for breakfast at about supper time."] },
+    shelves: [shelf("Gift table", w("Peanut Butter and Banana", 3, "#e8c080", "#5a2a00", "bag", "Fried in butter. Don't tell your doctor.", 120), w("Gold Record", 8, "#d8a93a", "#2a1a00", "record", "It's a copy. It still shines."), w("Pink Car Model", 6, "#f2a8bc", "#ffffff", "box", "Fins and all."))],
+    facts: [
+      { title: "The house", text: SITES.graceland.text },
+      { title: "The name", text: "It was a farm first, named for Grace Toof. Her niece Ruth Moore and Dr. Thomas Moore built the house on it in 1939. The name was on it long before the singer was." },
+      { title: "The gates", text: "The music gates went up in 1957. Fans have been writing their names on the stone wall next to them ever since." },
+      { title: "Tupelo to Memphis", text: "Elvis came here from Tupelo at thirteen. He learned from gospel quartets, from Beale Street and from Black radio, and he said so. Memphis music was built by the people who were already singing it." },
+    ],
+  },
+  {
+    id: "woodruff",
+    name: "Woodruff-Fontaine House",
+    style: "home",
+    door: "Go in the Woodruff-Fontaine House",
+    look: { floor: ["#7a4a2a", "#6a3e22"], wall: 0xb88a8a, trim: 0x4a1f24, neon: "#ffd98a" },
+    keeper: { name: "The Docent", art: "floral", hello: ["Mind the rug. It's older than all of us put together.", "Three floors and a tower, for one family and the people who worked for them.", "Go look out the front window. That was all carriages once."] },
+    shelves: [shelf("Hall table", w("Calling Cards", 2, "#f4ecd8", "#4a1f24", "flat", "Leave one. It was the text message of 1870."), w("Hand Fan", 3, "#b83a5a", "#ffe0e8", "flat", "The air conditioning."), w("Tin of Tea", 4, "#2a4a3a", "#f0d8a0", "can", "Pinky optional.", 60))],
+    facts: [
+      { title: "The village", text: SITES.victorian.text },
+      { title: "The carriage maker", text: "Amos Woodruff came to Memphis to build carriages and did very well. He finished this house in 1870, French Victorian, with a mansard roof and a tower. The Fontaines, cotton people, bought it in 1883." },
+      { title: "Who did the work", text: "Houses like these ran on cooks, maids, drivers and laundresses, nearly all of them Black, a few years out of slavery and paid very little. Their names are harder to find than the owners'. Museums are still looking." },
+    ],
+  },
+  {
+    id: "slavehaven",
+    name: "Slave Haven",
+    style: "home",
+    door: "Go in to Slave Haven",
+    look: { floor: ["#8a6a4a", "#7a5c3e"], wall: 0xe4dac4, trim: 0x3a4a3a, neon: "#ffc070" },
+    keeper: { name: "Miss Elaine", art: "lavender", hello: ["Come in, baby. Watch your head by the cellar.", "Take your time with this one.", "They got this far. Think about that."] },
+    shelves: [shelf("Museum table", w("Quilt Square", 5, "#2a4a7a", "#f0e6d0", "flat", "One star. You sew the rest."), w("North Star Lantern", 7, "#3a3a3a", "#ffc070", "box", "For the window."), w("Book of Songs", 4, "#5a2a2a", "#ffe6b0", "box", "Sung low."))],
+    facts: [
+      { title: "The house", text: SITES.slavehaven.text },
+      { title: "The trade", text: "Before the Civil War Memphis was one of the big slave markets of the Mid-South. People were sold downtown, on Adams Avenue, a short walk from here." },
+      { title: "The river", text: "The Mississippi was a road. A person who could get to a boat going north might get free. A person sold down the river went the other way, to the cotton and sugar country." },
+      { title: "What we know", text: "Helping someone escape was a crime, so nobody wrote it down. Much of the story of this house comes from people telling it. That is how a lot of Black history was kept." },
+    ],
+  },
 ];
 
 export const shopOf = (id: ShopId) => SHOPS.find((s) => s.id === id)!;
@@ -372,4 +420,7 @@ export const SHOP_DOORS: Record<ShopId, { x: number; z: number; out: number }> =
   peabody: { x: 122.8, z: 85.4, out: Math.PI / 2 },
   shoe: site("shoe", -4, -9.2),
   mendenhall: site("mendenhall", 1.75, -14.4),
+  graceland: site("graceland", 0, -22.2),
+  woodruff: { x: 402.6, z: 282, out: Math.PI / 2 },
+  slavehaven: site("slavehaven", -4, -14),
 };

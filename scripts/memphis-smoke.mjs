@@ -6397,6 +6397,85 @@ try {
   check(street.cars === 8 && street.hop >= 60, "every car at the meet shows off, and the hop contest can be won", { cars: street.cars, hop: street.hop });
   check(street.claw >= 2, "a claw dropped dead centre brings the prize home", street.claw);
 
+  // The markers and boards, the campus, and a night at the Forum.
+  const learn = await page.evaluate(() => {
+    const g = window.__GAME__;
+    const run = (n) => {
+      for (let i = 0; i < n; i++) g.tick(1 / 30, false);
+    };
+    const clear = () => g.close();
+    clear();
+    if (g.place !== "street") g.leave(0, -150, 0);
+    run(30);
+    const missed = [];
+    const read = (place) => {
+      let n = 0;
+      for (const s of g.spots.filter((q) => q.place === place && /^Read the (marker|board)/.test(q.label()))) {
+        clear();
+        const want = s.label();
+        g.warp(s.x, s.z, 0);
+        run(3);
+        if (g.nearSpot?.label() !== want) {
+          missed.push([want, g.nearSpot?.label()]);
+          continue;
+        }
+        g.nearSpot.act();
+        if (g.reading?.card.text.length > 60 && want.endsWith(g.reading.card.title)) n++;
+        g.closeMarker();
+      }
+      return n;
+    };
+    const out = { outside: read("street") };
+    for (const s of g.spots.filter((q) => /^Look at the tiger/.test(q.label()))) {
+      clear();
+      g.warp(s.x, s.z, 0);
+      run(3);
+      g.nearSpot?.act();
+    }
+    out.tigers = Object.keys(g.save.flags).filter((k) => /^tiger_/.test(k)).length;
+    out.district = document.querySelector("canvas") && g.city.campus.group.visible;
+    clear();
+    g.enter("forum");
+    run(60);
+    out.place = g.place;
+    out.boards = read("forum");
+    const game = g.rooms.forum.game;
+    const start = game.score[0] + game.score[1];
+    let far = 0;
+    let quarters = 0;
+    let q = game.quarter;
+    for (let i = 0; i < 30 * 330; i++) {
+      game.update(1 / 30);
+      for (const m of game.players) if (!(Math.abs(m.x) < 16.5 && Math.abs(m.z) < 9.5)) far++;
+      if (game.quarter !== q) {
+        quarters++;
+        q = game.quarter;
+      }
+    }
+    out.points = game.score[0] + game.score[1] - start;
+    out.quarters = quarters;
+    out.far = far;
+    const seat = g.spots.find((s) => s.place === "forum" && /courtside/.test(s.label()));
+    clear();
+    g.warp(seat.x, seat.z, 0);
+    run(4);
+    g.nearSpot.act();
+    run(20);
+    out.sat = !!g.shopping.rest;
+    g.input.press("interact");
+    run(3);
+    out.stood = !g.shopping.rest;
+    g.warp(g.rooms.forum.exit.x, g.rooms.forum.exit.z, 0);
+    run(3);
+    g.nearSpot.act();
+    run(50);
+    out.back = g.place;
+    return { ...out, missed };
+  });
+  check(learn.missed.length === 0 && learn.outside >= 30 && learn.boards === 2, "every history marker and board can be walked up to and read", learn);
+  check(learn.tigers === 8, "all eight painted tigers on campus can be found", learn);
+  check(learn.place === "forum" && learn.quarters >= 1 && learn.far === 0 && learn.sat && learn.stood && learn.back === "street", "the Grizzlies game plays on by itself, on the floor, and he can sit down, stand up and go home", learn);
+
   for (const size of [1, 2]) {
     const ball = await page.evaluate((n) => {
       const g = window.__GAME__;
@@ -6753,7 +6832,7 @@ try {
     g.push();
     return { doors: been.size, wrong, shelf, ware: ware.id, price: ware.price };
   });
-  check(shops.doors === 19 && shops.wrong.length === 0, "every shop and landmark can be walked into off the street and left by the same door", shops);
+  check(shops.doors === 22 && shops.wrong.length === 0, "every shop and landmark can be walked into off the street and left by the same door", shops);
   await page.click("[data-pick]");
   const paid = await page.evaluate(() => {
     const g = window.__GAME__;

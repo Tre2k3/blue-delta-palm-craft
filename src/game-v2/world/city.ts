@@ -10,7 +10,7 @@ import { BRIDGE, buildBridgeLights, type BridgeShow } from "./bridgelights";
 import { clearGround } from "./ground";
 import { Glow, makeCtx, resetKit, type Lamp } from "./kit";
 import { buildFarBank, buildHorizon, buildRiverboat, type Riverboat } from "./landmarks";
-import { FAIR, FAR_BANK_Z, PYRAMID_WALK, RIVER_Z, WORLD, ZOO } from "./map";
+import { CAMPUS, FAIR, FAR_BANK_Z, PYRAMID_WALK, RIVER_Z, WORLD, ZOO } from "./map";
 import { buildOpenSpots } from "./openspots";
 import { buildRiverfront, type Riverfront } from "./riverfront";
 import { buildHalle, type Halle } from "./moriah";
@@ -19,6 +19,7 @@ import { buildRiverside, type Riverside } from "./riverside";
 import { buildFair, type Fair } from "./fair";
 import { buildZoo, type Zoo } from "./zoo";
 import { buildParks, type Parks } from "./parks";
+import { buildCampus, type Campus } from "./campus";
 import {
   applySignals,
   buildStreets,
@@ -54,6 +55,8 @@ export type City = {
   zoo: Zoo;
   /** The Pink Palace grounds, the Botanic Garden, the Shell and Shelby Farms. */
   parks: Parks;
+  /** The University of Memphis. */
+  campus: Campus;
   anchors: BlockAnchors & Omit<Riverfront, "hoops" | "nets" | "rims">;
   signals: SignalState;
   /** `eye` is where the camera is: the fair's moving parts are only drawn from nearby. */
@@ -68,6 +71,7 @@ export type City = {
 type Spot = { x: number; z: number };
 const fairNear = (e: Spot) => Math.hypot(e.x - (FAIR.minX + FAIR.maxX) / 2, e.z - (FAIR.minZ + FAIR.maxZ) / 2) < 420;
 const zooNear = (e: Spot) => Math.hypot(e.x - (ZOO.minX + ZOO.maxX) / 2, e.z - (ZOO.minZ + ZOO.maxZ) / 2) < 260;
+const campusNear = (e: Spot) => Math.hypot(e.x - CAMPUS.fountain.x, e.z - CAMPUS.fountain.z) < 220;
 const parksNear = (e: Spot) => e.x > 220 && e.z > 60;
 
 export function buildCity(): City {
@@ -96,6 +100,7 @@ export function buildCity(): City {
   buildHorizon(ctx);
   const zoo = buildZoo(ctx);
   const parks = buildParks(ctx);
+  const campus = buildCampus(ctx);
 
   const small: THREE.Mesh[] = [];
   const keepSmall = (list: THREE.Mesh[]) => {
@@ -119,6 +124,7 @@ export function buildCity(): City {
   exterior.add(fair.group);
   exterior.add(zoo.group);
   exterior.add(parks.group);
+  exterior.add(campus.group);
 
   const water = makeWater(-1000, 1100, FAR_BANK_Z - 4, RIVER_Z + 0.2, FAR_BANK_Z, BRIDGE);
   exterior.add(water.mesh);
@@ -164,6 +170,7 @@ export function buildCity(): City {
     fair,
     zoo,
     parks,
+    campus,
     anchors: {
       ...blocks,
       hqDoor: river.hqDoor,
@@ -184,6 +191,7 @@ export function buildCity(): City {
       fair.group.visible = fairNear(eye);
       zoo.group.visible = zooNear(eye);
       parks.group.visible = parksNear(eye);
+      campus.group.visible = campusNear(eye);
     },
     update(dt, time, eye) {
       // Not every frame: nobody walks far in an eighth of a second.
@@ -205,6 +213,8 @@ export function buildCity(): City {
       if (atZoo) zoo.update(dt, time, eye ?? ZOO.gate);
       const p = eye ?? ZOO.gate;
       parks.group.visible = parksNear(p);
+      campus.group.visible = campusNear(p);
+      if (campus.group.visible) campus.update(time);
       if (parks.group.visible) parks.update(dt, time, p, ctx.glow.level);
     },
   };

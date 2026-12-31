@@ -200,6 +200,7 @@ export const ROOM = {
   palace: { x: 2000, z: 1000 },
   cinema: { x: 2200, z: 1000 },
   shop: { x: 2400, z: 1000 },
+  forum: { x: 2600, z: 1000 },
 };
 
 /** Street circuit. Clockwise from the grid on Riverside Drive. */
@@ -350,6 +351,22 @@ export const ZOO = {
 export const PALACE = { ...rect(463, 599, 650, 742), cx: 535 } as const;
 export const PALACE_DOOR = { x: 535, z: 703.6 };
 export const GARDEN = { ...rect(463, 599, 742, 850), cx: 535, pond: { x: 535, z: 821 } } as const;
+/** The University of Memphis, on the open ground past Mt. Moriah. */
+export const CAMPUS = { ...rect(-409, -150, 650, 850), cx: -275, fountain: { x: -275, z: 716 } } as const;
+/** The big bronze tiger outside the University Center, and the painted ones down the mall. */
+export const CAMPUS_TOM = { x: -340, z: 732 };
+export const TIGERS = (
+  [
+    ["Tiger Blue", "Blue with grey stripes, the school colors. Students rub the nose before finals. It has not been proven to help."],
+    ["Night on the River", "The bridge with its lights on, painted right round the ribs."],
+    ["Blues Tiger", "Piano keys down both sides. If you growl low enough it is in B flat."],
+    ["Iris", "The Tennessee state flower, about two dozen of them."],
+    ["Quilt Tiger", "A star in every block, like the ones on somebody's grandmother's bed."],
+    ["Hardwood", "Painted like the floor of a gym, free-throw line and all."],
+    ["Mississippi", "The river from one bank to the other. It took a lot of blue."],
+    ["The Centennial Tiger", "1912 to 2012. The painted tigers were put out for the school's hundredth birthday, each one for a year of its history."],
+  ] as const
+).map(([name, say], i) => ({ name, say, x: -275 + (i % 2 ? 12 : -12), z: [664, 680, 742, 756][Math.floor(i / 2)]!, yaw: Math.PI }));
 /** The Overton Park Shell, across the street from the zoo. */
 export const SHELL = { ...lot(8, 8), cx: 390, stageZ: 617, w: 17, top: 1.25 } as const;
 /** Shelby Farms: the bison range up by the river side, Hyde Lake below it. */
@@ -400,7 +417,12 @@ export type SiteId =
   | "churchpark"
   | "mason"
   | "fourway"
-  | "drivein";
+  | "drivein"
+  | "graceland"
+  | "victorian"
+  | "slavehaven"
+  | "elmwood"
+  | "wells";
 export type Site = {
   id: SiteId;
   name: string;
@@ -613,6 +635,61 @@ export const SITES: Record<SiteId, Site> = {
     plaque: { lx: 0, lz: -0.9 },
     color: "#5ae0ff",
   },
+  graceland: {
+    id: "graceland",
+    name: "Graceland",
+    kicker: "WHITEHAVEN",
+    text: "Built in 1939 for Dr. Thomas Moore and Ruth Moore, on land named for her aunt, Grace Toof. Elvis Presley was twenty-two when he bought it in 1957, for about a hundred thousand dollars, and put up the music gates that spring. It opened to visitors in 1982.",
+    col: 0,
+    row: 3,
+    face: "south",
+    plaque: { lx: 9, lz: -0.3 },
+    color: "#f2a8bc",
+  },
+  victorian: {
+    id: "victorian",
+    name: "Victorian Village",
+    kicker: "MILLIONAIRES' ROW",
+    text: "Adams Avenue, when cotton money built on it. The Woodruff-Fontaine House went up in 1870 for a carriage maker, Amos Woodruff. The Mallory-Neely House beside it is older, from about 1852, and has twenty-five rooms.",
+    col: 8,
+    row: 5,
+    face: "north",
+    plaque: { lx: -12, lz: -0.6 },
+    color: "#d8b0c8",
+  },
+  slavehaven: {
+    id: "slavehaven",
+    name: "Slave Haven",
+    kicker: "BURKLE ESTATE",
+    text: "Jacob Burkle, a German immigrant who ran the stockyards, lived here on North Second. By tradition, handed down more than written down, people escaping slavery hid in the cellar until they could get to the river. It has been a museum since 1997.",
+    col: 9,
+    row: 2,
+    face: "south",
+    plaque: { lx: 6, lz: -0.3 },
+    color: "#c8923a",
+  },
+  elmwood: {
+    id: "elmwood",
+    name: "Elmwood Cemetery",
+    kicker: "SINCE 1852",
+    text: "Fifty citizens bought forty acres to make a garden of it. About 2,500 of the yellow fever dead are here, many in the open ground called No Man's Land. So are Robert Church, Shelby Foote, Maxine Smith and the photographer Ernest Withers.",
+    col: 1,
+    row: 5,
+    face: "north",
+    plaque: { lx: 9, lz: -0.4 },
+    color: "#c8ccc0",
+  },
+  wells: {
+    id: "wells",
+    name: "Ida B. Wells Plaza",
+    kicker: "BEALE AND FOURTH",
+    text: "She was born enslaved in Mississippi in 1862, taught school in Memphis, and owned a share of a newspaper here, the Free Speech. She used it to print the truth about lynching. In 2020 she was given a Pulitzer Prize, eighty-nine years after her death.",
+    col: 3,
+    row: 5,
+    face: "north",
+    plaque: { lx: 8, lz: -0.6 },
+    color: "#8a6038",
+  },
 };
 export const SITE_LIST = Object.values(SITES);
 
@@ -652,6 +729,9 @@ export const TOWER_YARD = {
 const towerSite = SITES.tower;
 /** The Tower's front doors, under the painted sign. */
 export const TOWER_DOOR = sitePoint(SITES.tower, TOWER_YARD.tower.lx, TOWER_YARD.tower.lz + TOWER_YARD.tower.half + 1.3);
+
+/** The glass corner of FedExForum on Beale: the way in to the game. */
+export const FORUM_DOOR = { x: -72.2, z: 134 };
 
 /** The way in at the Pyramid: the walk runs under the bridge to the doors in its south face. */
 export const PYRAMID_WALK = { minX: WORLD.maxX, maxX: 661, minZ: RIVER_Z + 0.6, maxZ: -134 };
@@ -1059,6 +1139,30 @@ export const POIS: Poi[] = [
     color: "#c2453a",
     arrive: { x: -95.4, z: STREETS_Z[2] + 7.6, heading: Math.PI },
   },
+  {
+    id: "campus",
+    name: "University of Memphis",
+    x: CAMPUS.cx,
+    z: CAMPUS.minZ + 6,
+    color: "#5a8cff",
+    arrive: { x: CAMPUS.cx, z: CAMPUS.minZ + 1.4, heading: 0 },
+  },
+  {
+    id: "forum",
+    name: "FedExForum",
+    x: FORUM_DOOR.x,
+    z: FORUM_DOOR.z,
+    color: "#7aa8ff",
+    arrive: { x: FORUM_DOOR.x + 1.8, z: FORUM_DOOR.z + 5, heading: -2.8 },
+  },
+  {
+    id: "armypark",
+    name: "Army Park · 1866 Marker",
+    x: STREETS_X[0] - 8,
+    z: 66,
+    color: "#e8e6de",
+    arrive: { x: STREETS_X[0] - 7, z: 74, heading: -2.5 },
+  },
   ...SITE_LIST.map((s): Poi => {
     const at = plaqueSpot(s);
     const look = siteFrame(s).yaw + Math.PI;
@@ -1083,6 +1187,13 @@ export const inRoad = (x: number, z: number, pad: number) => {
   return STREETS_Z.some((s) => Math.abs(z - s) < w) || STREETS_X.some((s) => Math.abs(x - s) < w);
 };
 
+/** Blocks that go by their own name. */
+const NAMED: [number, number, string][] = [
+  [0, 3, "Whitehaven"],
+  [8, 5, "Victorian Village"],
+  [1, 5, "Elmwood"],
+];
+
 export function districtAt(x: number, z: number) {
   const up = deckAt(x, z);
   if (up) return up.name;
@@ -1090,7 +1201,9 @@ export function districtAt(x: number, z: number) {
   if (inRect(WATERPARK.lot, x, z, 2)) return "Adventure River";
   if (x < STREETS_X[1] && z > STREETS_Z[5] - 8 && z < STREETS_Z[6]) return "Soulsville";
   if (x > STREETS_X[10] + 4 && z > STREETS_Z[5] - 6 && z < STREETS_Z[6]) return "St. Jude";
+  if (inRect(CAMPUS, x, z, 2)) return "University of Memphis";
   if (inRect(PALACE, x, z)) return "Pink Palace";
+  for (const [c, r, name] of NAMED) if (inRect(lot(c, r), x, z, 9)) return name;
   if (inRect(GARDEN, x, z)) return "Memphis Botanic Garden";
   if (inRect(SHELL, x, z, 1)) return "Overton Park";
   if (inRect(SHELBY, x, z, 1)) return "Shelby Farms";

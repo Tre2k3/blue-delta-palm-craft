@@ -343,7 +343,7 @@ export class Things {
   private read(m: (typeof MARKERS)[number]) {
     const g = this.g;
     g.sound.ui();
-    g.say(m.title, m.text);
+    g.readMarker({ ...m, kind: "cast" }, "#2a5a3a");
     const key = `plaque_${m.id}`;
     if (g.save.flags[key]) return;
     g.save.flags[key] = true;

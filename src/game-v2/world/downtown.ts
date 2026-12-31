@@ -1,3 +1,4 @@
+import { HISTORY, buildMarker } from "./markers";
 import * as THREE from "three";
 import { Batch } from "../gfx/batch";
 import { leafMat, plume } from "../gfx/foliage";
@@ -674,6 +675,7 @@ export function streetPieces(ctx: BuildCtx) {
     f.wall(0.96, 0.68, 0, Y0 + 1.72, -0.04, mat, ctx.flat, Math.PI);
     f.add(new THREE.SphereGeometry(0.07, 10, 8), gold, 0, Y0 + 2.2, 0);
   }
+  for (const m of HISTORY) if (m.set !== "palace" && m.set !== "forum") buildMarker(ctx, m);
   // Brass notes let into the walk on Beale.
   NOTES.forEach((n, i) => {
     const at = NOTE_AT[i]!;

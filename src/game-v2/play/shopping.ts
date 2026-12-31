@@ -461,9 +461,11 @@ export class Shopping {
   sitting(moved: boolean) {
     if (!this.rest) return false;
     const g = this.g;
-    if (moved || g.input.hit("interact")) {
+    // Getting up takes the whole press: the seat is still in reach, and he would sit straight back down.
+    const up = g.input.hit("interact");
+    if (moved || up) {
       this.rest = null;
-      return false;
+      return up;
     }
     g.camYaw -= g.input.takeLook();
     g.pitch = clamp(g.pitch - g.input.takeLookY(), -1.2, 1.25);

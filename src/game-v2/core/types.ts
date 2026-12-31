@@ -8,7 +8,7 @@ import type { RadioHud } from "./radio";
 
 export type Facing = "front" | "back" | "left" | "right";
 
-export type Place = "street" | "home" | "hq" | "bowl" | "fun" | "laser" | "club" | "rink" | "mall" | "tower" | "pyramid" | "palace" | "cinema" | "shop";
+export type Place = "street" | "home" | "hq" | "bowl" | "fun" | "laser" | "club" | "rink" | "mall" | "tower" | "pyramid" | "palace" | "cinema" | "shop" | "forum";
 
 export type Solid = {
   minX: number;
@@ -31,6 +31,9 @@ export type Hoop = {
 };
 
 export type Anchor = { x: number; z: number };
+
+/** What is on a marker he is reading. */
+export type MarkerCard = { id: string; kind: "naacp" | "cast" | "board"; title: string; text: string; foot?: string; tint: string };
 
 export type Mode =
   | "title"
@@ -402,6 +405,8 @@ export type HudState = {
   dialogue: Dialogue | null;
   toast: string;
   reveal: Reveal | null;
+  /** A historical marker held up close to be read. */
+  marker: MarkerCard | null;
   /** Photo mode: whether this fit has a pose to strike, and whether he is holding it. */
   pose: { can: boolean; on: boolean };
   /** Filled while the album is open. */

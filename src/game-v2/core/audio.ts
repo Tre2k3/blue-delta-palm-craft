@@ -567,6 +567,18 @@ export class Sound {
   swish() {
     this.one("swish", (t, o) => this.hiss(t, 0.3, 0.02, 0.26, 4200, 0.8, o, "bandpass", 0.4));
   }
+  /** A referee. */
+  whistle() {
+    this.one("whistle", (t, o) => {
+      for (let i = 0; i < 6; i++) this.tone(i % 2 ? 2900 : 2700, "square", t + i * 0.05, 0.035, 0.002, 0.05, o);
+    });
+  }
+  /** The horn at the end of a quarter. */
+  buzzer() {
+    this.one("buzzer", (t, o) => {
+      for (const f of [233, 294, 349]) this.tone(f, "sawtooth", t, 0.09, 0.01, 1.3, o);
+    });
+  }
   release() {
     this.one("release", (t, o) => this.hiss(t, 0.1, 0.01, 0.09, 2400, 1, o, "bandpass", 1.8));
   }

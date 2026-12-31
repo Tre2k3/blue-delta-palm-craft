@@ -4,6 +4,7 @@ import { tex } from "../gfx/tex";
 import { arcadeRestaurant, centralStation, commerceSquare, firstHorizon, insteadOf, lincolnAmerican, northFront, stJude, stax, sterick, streetPieces, sunStudio, trolleyLine } from "./downtown";
 import { garage, house, lotSurface, midrise, shopRow, tower } from "./buildings";
 import { buildRinkExterior } from "./rink";
+import { armyPark, elmwood, graceland, slaveHaven, victorianVillage, wellsPlaza } from "./places";
 import { appletreeCinema, bigStar, cherokeeLanes, enchantedShoe, gibsonsDonuts, imperialLanes, lamarTheatre, mallOfMemphis, mendenhallHouse, seessels, superDIkes, towerOnLamar } from "./lost";
 import { churchPark, clayborn, crosstown, driveIn, masonTemple, soulsvilleCorner } from "./heart";
 import {
@@ -23,7 +24,7 @@ import {
   tree,
   type BuildCtx,
 } from "./kit";
-import {
+import { CAMPUS,
   CURB,
   FAIR,
   LANDMARKS,
@@ -105,6 +106,12 @@ export function buildMemphis(ctx: BuildCtx) {
     "0,6": (L) => insteadOf(ctx, (c) => filler(c, L, 0, 6), () => masonTemple(ctx, L)),
     "1,6": (L) => insteadOf(ctx, (c) => filler(c, L, 1, 6), () => soulsvilleCorner(ctx, L)),
     "9,4": (L) => insteadOf(ctx, (c) => filler(c, L, 9, 4), () => driveIn(ctx, L)),
+    // More of the city, on what were ordinary blocks.
+    "0,3": (L) => insteadOf(ctx, (c) => filler(c, L, 0, 3), () => graceland(ctx, L)),
+    "8,5": (L) => insteadOf(ctx, (c) => filler(c, L, 8, 5), () => victorianVillage(ctx, L)),
+    "9,2": (L) => insteadOf(ctx, (c) => filler(c, L, 9, 2), () => slaveHaven(ctx, L)),
+    "1,5": (L) => insteadOf(ctx, (c) => filler(c, L, 1, 5), () => elmwood(ctx, L)),
+    "3,5": (L) => insteadOf(ctx, (c) => filler(c, L, 3, 5), () => wellsPlaza(ctx, L)),
     // Memphis parks.
     "8,8": (L) => insteadOf(ctx, (c) => filler(c, L, 8, 8), () => buildShell(ctx, L)),
     "9,5": (L) => insteadOf(ctx, (c) => filler(c, L, 9, 5), () => buildShelby(ctx, L)),
@@ -282,6 +289,8 @@ function beyond(ctx: BuildCtx) {
     // At the foot of South Main: the station, and the Arcade across the street from it.
     if (r === 1) insteadOf(ctx, edge, () => centralStation(ctx, rect(south - 22, south, a, b)));
     else if (r === 2) insteadOf(ctx, edge, () => arcadeRestaurant(ctx, rect(south - 22, south, a, b)));
+    // Army Park, on the corner where the 1866 marker is.
+    else if (r === 3) insteadOf(ctx, edge, () => armyPark(ctx));
     else edge(ctx);
     // The Pinch: low brick and a few lots between Poplar and the Pyramid.
     const P = rect(north, WORLD.maxX + 12, a, b);
@@ -314,6 +323,12 @@ function beyond(ctx: BuildCtx) {
     // The Fairgrounds have that stretch.
     if (x > FAIR.minX - 9 && x < FAIR.maxX + 9) {
       k++;
+      continue;
+    }
+    // So has the university.
+    if (x < CAMPUS.maxX + 6) {
+      const n = k++;
+      insteadOf(ctx, (c) => house(c, x, z, YAW.north, n), () => {});
       continue;
     }
     // So have the zoo, and the Pink Palace past it.

@@ -4,6 +4,7 @@ import { tex } from "../gfx/tex";
 import { statue } from "./animals";
 import { Frame, MAT, YAW, bench, emissiveMat, globeLamp, makeCtx, planter, sign, std } from "./kit";
 import { ROOM } from "./map";
+import { HISTORY, buildMarker } from "./markers";
 import { finish, light, shell, type Room } from "./rooms";
 
 type Spot = { x: number; z: number };
@@ -245,6 +246,7 @@ export function buildPalaceRoom(): PalaceRoom {
   f.wall(1.5, 3.4, -0.8, 1.75, D / 2 - 0.24, std(0x8a5a34, 0.5), ctx.flat, Math.PI);
   f.wall(1.5, 3.4, 0.8, 1.75, D / 2 - 0.24, std(0x8a5a34, 0.5), ctx.flat, Math.PI);
   f.wall(1.6, 0.4, 0, 4.4, D / 2 - 0.14, sign("CENTRAL AVE", "#ffffff", "#2a5a3a", { w: 256, h: 64 }), ctx.flat, Math.PI);
+  for (const m of HISTORY) if (m.set === "palace") buildMarker(ctx, m, 0);
   finish(ctx, group);
 
   let left = 0;

@@ -43,6 +43,7 @@ import type {
   Place,
   Results,
   Reveal,
+  MarkerCard,
   Save,
   Solid,
 } from "./core/types";
@@ -85,6 +86,8 @@ import {
   TalentShow,
   type RideKind,
 } from "./play/fair";
+import { HISTORY, readSpot } from "./world/markers";
+import { buildForumRoom, type ForumRoom } from "./world/forumroom";
 import { buildPalaceRoom, type PalaceRoom } from "./world/palaceroom";
 import { PARK_STOPS } from "./world/parks";
 import { GROUND_EPSILON, standHeight } from "./world/ground";
@@ -164,6 +167,10 @@ import {
   nearestStreet,
   SITES,
   SITE_LIST,
+  CAMPUS,
+  CAMPUS_TOM,
+  FORUM_DOOR,
+  TIGERS,
   SKATE_PLAZA,
   DECKS,
   PYRAMID_DOOR,
@@ -458,6 +465,7 @@ export class Game {
     palace: PalaceRoom;
     cinema: CinemaRoom;
     shop: ShopRoom;
+    forum: ForumRoom;
   };
   readonly live: Live = {
     fp: {
@@ -603,6 +611,8 @@ export class Game {
   private toastLeft = 0;
   private revealNow: Reveal | null = null;
   private revealLeft = 0;
+  /** The marker he is reading, and where he stood when he started. */
+  private reading: { card: MarkerCard; x: number; z: number } | null = null;
   /** Seconds his fist stays up after something worth it. */
   private fistLeft = 0;
   /** Photo mode: he holds the pose until the lens is put away. */
@@ -746,6 +756,7 @@ export class Game {
   private fairFolk!: Troupe;
   private zooFolk!: Troupe;
   private parkFolk!: Troupe;
+  private campusFolk!: Troupe;
   /** People in the middle of something: bikes, dogs, ropes, kites, a grill. */
   doings!: Doings;
   private shellBand!: StageBand;
@@ -849,6 +860,7 @@ export class Game {
       palace: buildPalaceRoom(),
       cinema: buildCinemaRoom(),
       shop: buildShopRoom(),
+      forum: buildForumRoom(),
     };
     for (const r of Object.values(this.rooms)) this.scene.add(r.group);
 
@@ -1716,6 +1728,27 @@ export class Game {
       const w = pick();
       pf.roam(w.art, w.height, lawn);
     }
+    // The Forum: courtside, the benches, the lobby and whoever is behind the counter.
+    const arena = this.rooms.forum;
+    const fr = (this.troupes.forum = new Troupe(arena.group, arena.solids, 0.02, 181));
+    arena.sat.forEach((p, i) => {
+      if (few && i % 2) return;
+      const w = SITTERS[(i * 3 + 1) % SITTERS.length]!;
+      fr.post(w.art, w.height, at(p.x, p.z, p.x, ROOM.forum.z, "sit"));
+    });
+    fr.post(PEDS[9]!.art, PEDS[9]!.height, at(arena.keeper.x, arena.keeper.z, arena.stand.x, arena.stand.z, "serve"));
+    const lobby = fr.stops(arena.lobby.map((p) => at(p.x, p.z, p.fx, p.fz, "watch", { stay: [10, 26] })));
+    for (let i = 0; i < (few ? 2 : 4); i++) {
+      const w = pick();
+      fr.roam(w.art, w.height, lobby);
+    }
+    // The university: students between classes.
+    const cf = (this.campusFolk = new Troupe(this.city.exterior, this.city.solids, null, 171));
+    const quad = cf.stops(this.city.campus.stops.map((st) => at(st.x, st.z, st.fx, st.fz, st.act, { stay: [7, 22] })));
+    for (let i = 0; i < (few ? 6 : 16); i++) {
+      const w = pick();
+      cf.roam(w.art, w.height, quad);
+    }
     this.shellBand = new StageBand(this.city.exterior, SHELL.cx, SHELL.stageZ + 4.6, Math.PI, SHELL.top + 0.03, SHELL.w - 5, 6, 1.12);
     const pal = this.rooms.palace;
     const pr = (this.troupes.palace = new Troupe(pal.group, pal.solids, pal.floorY + 0.03, 163));
@@ -2009,6 +2042,9 @@ export class Game {
 
     this.zooSpots();
     this.parkSpots();
+    this.historySpots();
+    this.campusSpots();
+    this.forumSpots();
 
     // Adventure River.
     const wp = this.city.waterpark;
@@ -2955,7 +2991,7 @@ export class Game {
     const up = this.deck;
     if (up) return this.deckFolk[up.id].nearest(x, z, r, `deck-${up.id}-`, done);
     const a = this.people.nearest(x, z, r, done);
-    const b = this.street.nearest(x, z, r, "t", done) ?? this.zooFolk.nearest(x, z, r, "zoo-", done) ?? this.fairFolk.nearest(x, z, r, "fair-", done) ?? this.parkFolk.nearest(x, z, r, "park-", done) ?? this.doings.nearest(x, z, r + 0.5, done);
+    const b = this.street.nearest(x, z, r, "t", done) ?? this.zooFolk.nearest(x, z, r, "zoo-", done) ?? this.fairFolk.nearest(x, z, r, "fair-", done) ?? this.parkFolk.nearest(x, z, r, "park-", done) ?? this.campusFolk.nearest(x, z, r, "campus-", done) ?? this.doings.nearest(x, z, r + 0.5, done);
     if (a && b) return Math.hypot(a.x - x, a.z - z) <= Math.hypot(b.x - x, b.z - z) ? a : b;
     return a ?? b;
   }
@@ -4817,6 +4853,134 @@ export class Game {
     this.push();
   }
 
+  /** Hold a marker up to read, or put it down again if it is up already. */
+  readMarker(m: Omit<MarkerCard, "tint">, tint = "#d8b45a") {
+    if (this.reading?.card.id === m.id) return this.closeMarker();
+    this.sound.ui();
+    this.reading = { card: { id: m.id, kind: m.kind, title: m.title, text: m.text, foot: m.foot, tint }, x: this.pos.x, z: this.pos.z };
+    this.push();
+  }
+
+  closeMarker() {
+    if (!this.reading) return;
+    this.reading = null;
+    this.push();
+  }
+
+  /** Game night at the Forum: find a seat, get something to eat, make some noise. */
+  private forumSpots() {
+    const F = this.rooms.forum;
+    this.spot("street", FORUM_DOOR.x, FORUM_DOOR.z, 2.6, "Go in to the Grizzlies game", () => this.enter("forum"));
+    this.spot("forum", F.exit.x, F.exit.z, 1.6, "Back out to Beale Street", () => this.leave(FORUM_DOOR.x + 1.6, FORUM_DOOR.z, Math.PI / 2));
+    for (const s of F.seats)
+      this.spot("forum", s.x, s.z, 1.3, s.label, () => {
+        this.shopping.rest = { ...s.at };
+        this.camYaw = s.look;
+        this.pitch = s.at.y > 2 ? -0.2 : -0.02;
+        this.sound.ui();
+        this.toast("Look around as long as you like. Walk to get up.", 3.5);
+        if (this.once("forum_seat")) this.earn(0, 3, { quiet: true });
+      });
+    this.spot("forum", F.noise.x, F.noise.z, 1.7, "Make some noise!", () => {
+      F.game.shout();
+      this.sound.cheer();
+      this.troupes.forum?.cheer(F.noise.x, F.noise.z, 40, 2.4);
+      if (F.game.noise > 0.95 && this.once("forum_loud")) {
+        this.earn(40, 8, { quiet: true });
+        this.toast("You got the whole building up! +$40", 4);
+      }
+    });
+    this.spot("forum", F.stand.x, F.stand.z, 1.7, "Nachos and a soda · $4", () => {
+      if (!this.spend(4)) return;
+      this.feed(120);
+      this.troupes.forum?.serveAt(F.stand.x, F.stand.z);
+      this.toast("Extra cheese. Now go find a seat.", 3);
+    });
+    const near = () => this.place === "forum";
+    F.onEvent = (e) => {
+      if (!near()) return;
+      const S = this.sound;
+      if (e === "bounce") S.bounce(0.3);
+      else if (e === "rim") S.rim();
+      else if (e === "swish") S.swish();
+      else if (e === "whistle" || e === "tip") S.whistle();
+      else if (e === "score" || e === "dunk") {
+        if (e === "dunk") S.rim();
+        if (e === "dunk" || F.game.noise > 0.5) S.cheer();
+        this.troupes.forum?.cheer(F.noise.x, F.noise.z, 40, 1.6);
+      } else if (e === "buzzer") {
+        S.buzzer();
+        const [us, them] = F.game.score;
+        const over = F.game.quarter === 4;
+        this.toast(over ? (us > them ? `Grizzlies win, ${us} to ${them}!` : `Final: ${them} to ${us}. We'll get them next time.`) : `End of the ${["first", "second", "third"][F.game.quarter - 1]} quarter · Grizzlies ${us}, Visitors ${them}`, 5);
+        if (over && us > them) {
+          S.fanfare();
+          if (this.once("forum_win")) this.earn(50, 10, { quiet: true });
+        }
+      }
+    };
+  }
+
+  /** The painted tigers, each to be found, and the bronze one to have a word with. */
+  private campusSpots() {
+    TIGERS.forEach((t, i) => {
+      const side = t.x < CAMPUS.cx ? 1 : -1;
+      this.spot("street", t.x + side * 2.1, t.z, 1.7, `Look at the tiger: ${t.name}`, () => {
+        this.say(t.name, t.say, null);
+        if (!this.once(`tiger_${i}`)) return;
+        const got = TIGERS.filter((_, k) => this.save.flags[`tiger_${k}`]).length;
+        this.earn(0, 2, { quiet: true });
+        if (got === TIGERS.length) {
+          const paid = this.earn(150, 10, { quiet: true });
+          this.toast(`All ${got} painted tigers found · +$${paid.dollars}`, 5);
+          this.sound.cheer();
+        } else this.toast(`Painted tigers · ${got} of ${TIGERS.length}`, 3);
+        this.persist();
+      });
+    });
+    this.spot("street", CAMPUS_TOM.x, CAMPUS_TOM.z - 5, 2.4, "Rub TOM's paw for luck", () => {
+      this.say("TOM", this.once("tom_paw") ? "Bronze, and warm from the sun. The paw is worn shiny where everybody rubs it. Go Tigers go." : "Go Tigers go.", null);
+      this.campusFolk.cheer(CAMPUS_TOM.x, CAMPUS_TOM.z, 16, 4);
+      this.sound.roar();
+      this.earn(0, 1, { quiet: true });
+      this.persist();
+    });
+  }
+
+  /** Every marker and board there is to read, each set with its own count. */
+  private historySpots() {
+    const SETS = {
+      city: { name: "Memphis history", tint: "#d8b45a", pay: 400 },
+      campus: { name: "Campus history", tint: "#1c4a9a", pay: 100 },
+      zoo: { name: "Zoo boards", tint: "#2e6a3a", pay: 60 },
+      garden: { name: "Garden boards", tint: "#4a3a7a", pay: 40 },
+      palace: { name: "Museum boards", tint: "#8a3a48", pay: 40 },
+      forum: { name: "Arena boards", tint: "#14264f", pay: 20 },
+    } as const;
+    for (const m of HISTORY) {
+      const at = readSpot(m);
+      const set = SETS[m.set];
+      const flag = `read_${m.id}`;
+      this.spot(m.set === "palace" || m.set === "forum" ? m.set : "street", at.x, at.z, 1.5, () => (this.reading?.card.id === m.id ? "Done reading" : `Read the ${m.kind === "board" ? "board" : "marker"}: ${m.title}`), () => {
+        const opening = this.reading?.card.id !== m.id;
+        this.readMarker(m, set.tint);
+        if (!opening) return;
+        // Turned to it.
+        this.heading = this.camYaw = m.yaw + Math.PI;
+        if (this.save.flags[flag]) return;
+        this.save.flags[flag] = true;
+        const all = HISTORY.filter((q) => q.set === m.set);
+        const got = all.filter((q) => this.save.flags[`read_${q.id}`]).length;
+        this.earn(0, 2, { quiet: true });
+        if (got === all.length) {
+          const paid = this.earn(set.pay, 15, { quiet: true });
+          this.toast(`${set.name}: all ${got} read · +$${paid.dollars}`, 5);
+        } else this.toast(`${set.name} · ${got} of ${all.length} read`, 3);
+        this.persist();
+      });
+    }
+  }
+
   /** The album: postcards, the fish book and the names he has earned. */
   openAlbum() {
     this.open("album");
@@ -5770,6 +5934,7 @@ export class Game {
         this.rooms.cinema.pulse(this.time, dt);
       }
       if (this.place === "shop") this.shopping.update(dt);
+      if (this.place === "forum") this.rooms.forum.pulse(dt, this.time);
       if (this.place === "hq") this.reflect(dt, cam);
       if (this.place === "mall") {
         this.iceCrowd.update(dt, cam, this.tint);
@@ -5914,6 +6079,7 @@ export class Game {
         this.zooFolk.update(dt, cam, this.tint, afoot, this.time, -1, reach, wheels);
         this.zooSounds(dt);
         this.parkFolk.update(dt, cam, this.tint, afoot, this.time, -1, reach, wheels);
+        this.campusFolk.update(dt, cam, this.tint, afoot, this.time, -1, reach, wheels);
         this.doings.when = this.sky.part === "morning" ? "day" : this.sky.part;
         this.doings.update(dt, cam, this.tint, this.pos, reach, wheels);
         const atShell = Math.hypot(cam.x - SHELL.cx, cam.z - SHELL.stageZ) < reach;
@@ -6005,6 +6171,8 @@ export class Game {
         this.push();
       }
     }
+    // Walked away from a marker: it is put down.
+    if (this.reading && Math.hypot(this.pos.x - this.reading.x, this.pos.z - this.reading.z) > 1.6) this.closeMarker();
     if (this.revealLeft > 0) {
       this.revealLeft -= dt;
       if (this.revealLeft <= 0) {
@@ -6160,6 +6328,7 @@ export class Game {
             palace: "Pink Palace Mansion",
             cinema: SITES[this.house].name,
             shop: this.shopping.at.name,
+            forum: "FedExForum",
           }[this.room.id as Exclude<Place, "street">]
         : districtAt(this.pos.x, this.pos.z),
       street: this.room || this.deck ? "" : nearestStreet(this.pos.x, this.pos.z),
@@ -6213,6 +6382,7 @@ export class Game {
       dialogue: d ? { who: d.who, text: d.text, portrait: d.portrait } : null,
       toast: this.toastText,
       reveal: this.revealNow,
+      marker: this.reading?.card ?? null,
       pose: { can: this.benji.has("cheer"), on: this.posing },
       album: this.overlay === "album" ? this.albumHud() : null,
       buff:
