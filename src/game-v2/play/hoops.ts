@@ -278,6 +278,7 @@ export class Hoops implements Activity {
       const art = BALLERS[r.tier]!;
       if (!r.card) {
         r.card = new Card(art, who.height);
+        r.card.preload();
         g.city.exterior.add(r.card.group);
       } else r.card.setArt(art);
       r.card.height = who.height;

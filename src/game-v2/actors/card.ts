@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { drawing } from "./toned";
-import { later } from "../core/later";
+import { cityUp, later } from "../core/later";
 import { lean } from "../gfx/tex";
 import { wrapAngle } from "../core/util";
 import { GROUND_EPSILON, standHeight } from "../world/ground";
@@ -300,7 +300,8 @@ export class Card {
     this.shadow.renderOrder = 1;
     this.group.add(this.shadow, this.mesh);
     this.idle = Math.random() * 10;
-    if (!art.lazy) this.preload(true);
+    // Somebody brought on once the city is up is there to play: all their moves, now.
+    if (!art.lazy) this.preload(lean.on || !cityUp());
   }
 
   /** Been near enough to talk to. */

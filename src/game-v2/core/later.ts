@@ -18,6 +18,9 @@ export function later(job: () => void) {
   if (open && turn === undefined) turn = setInterval(serve, 90);
 }
 
+/** Is the city up yet? */
+export const cityUp = () => open;
+
 /** The city is up: start on what was put off. */
 export function letLater() {
   open = true;

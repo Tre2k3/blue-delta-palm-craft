@@ -2538,6 +2538,8 @@ try {
     g.begin(g.hoops, "hoops");
     g.hoops.start("versus");
     const h = g.hoops;
+    // The rival's moves come in while he walks on.
+    await new Promise((r) => setTimeout(r, 2500));
     for (let i = 0; i < 400 && h.turn !== "rival"; i++) g.tick(1 / 30, false);
     h.rival.wait = 9;
     run(70);
