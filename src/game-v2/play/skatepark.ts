@@ -8,11 +8,13 @@ import { SKATE_PLAZA, inRect } from "../world/map";
 
 /** A run at the plaza, seconds. */
 const RUN = 60;
-const CRUISE = 5;
-const TOP = 10.5;
+const CRUISE = 7;
+const TOP = 11;
 const TURN = 2.5;
 const ROLL = 0.22;
 const GRAVITY = 15;
+/** What the ramps pull back with: a little under true, so a good push carries him to the coping. */
+const SLOPE_PULL = 9;
 const POP = 5.2;
 /** The deck rides this high over whatever is under the wheels. */
 const DECK = 0.12;
@@ -62,9 +64,11 @@ function onRail(r: SkateRail, x: number, z: number) {
 
 /**
  * A run at the skate plaza beside the Tower on Lamar. W pushes, A and D carve, Space pops an
- * ollie, E flips the board while he is in the air. Ramps throw him up; the quarter pipes at the
- * ends send him straight up and back down the way he came; land on the rail or the ledge and he
- * grinds it. A minute, then the tally.
+ * ollie, E flips the board while he is in the air. He rides up the ramps and down them again,
+ * slower going up and quicker coming down: with the speed he goes up a quarter pipe and out over
+ * the coping, turns in the air and drops back in; without it he rolls up as far as it takes him,
+ * swings the board round and rides down. Land on the rail or the ledge and he grinds it. A
+ * minute, then the tally.
  */
 export class SkatePark implements Activity {
   hints: [string, string][] = [
@@ -81,6 +85,16 @@ export class SkatePark implements Activity {
   private vy = 0;
   private air = false;
   private airTime = 0;
+  /** How steep it is under the board the way he is going: nose up is above 0. */
+  private pitch = 0;
+  /** How long the air off a quarter pipe lasts, and the turn he makes in it, or at the top of a roll that ran out. */
+  private hang = 1;
+  private turnLeft = 0;
+  /** Foot down, pushing: until he is up to speed. */
+  private pushing = false;
+  /** The lens swings out to the side on a ramp, to see him go up it. */
+  private swing = 0;
+  private nose = 0;
   private flip = 0;
   private flipped = false;
   /** Up a quarter pipe and over the coping: straight up and down, turned round on the way. */
@@ -115,14 +129,17 @@ export class SkatePark implements Activity {
     this.air = this.vert = false;
     this.grind = null;
     this.points = this.tricks = this.best = this.bails = 0;
-    g.pos.x = (P.minX + P.maxX) / 2 - 8;
-    g.pos.z = P.minZ + 4;
+    this.pitch = this.turnLeft = this.swing = 0;
+    this.pushing = false;
+    // Lined up with the far quarter pipe, with a clear run at it.
+    g.pos.x = P.minX + 9;
+    g.pos.z = (P.minZ + P.maxZ) / 2 - 6;
     this.heading = Math.PI / 2;
     g.heading = this.heading;
     g.camYaw = this.heading;
     g.benji.pose = null;
     this.deck.visible = true;
-    this.say("Push with W. Space to ollie. Hit the ramps.", 3);
+    this.say("Hold W and ride up the ramp", 3);
     this.frame(0, true);
     g.push();
   }
@@ -203,47 +220,81 @@ export class SkatePark implements Activity {
     } else {
       if (!this.air) {
         this.heading = wrapAngle(this.heading - m.x * TURN * dt * (0.6 + 0.4 * clamp(this.speed / TOP, 0, 1)));
-        if (m.y > 0.2 && this.speed < CRUISE) this.speed = Math.min(CRUISE, this.speed + 4 * dt);
+        // Pushing is for the flat: on a ramp he rides what he has.
+        if (m.y < 0.2 || Math.abs(this.pitch) > 0.1 || this.speed >= CRUISE - 0.12) this.pushing = false;
+        else if (this.speed < CRUISE - 0.4) this.pushing = true;
+        if (this.pushing) this.speed = Math.min(CRUISE, this.speed + 4.6 * dt);
         if (m.y < -0.2) this.speed = Math.max(0, this.speed - 6 * dt);
-        this.speed = Math.max(0, this.speed - this.speed * ROLL * dt);
+        // Leaning into it he holds the pace a quarter pipe needs; let go and he rolls to a stop.
+        if (m.y < 0.2 || this.speed > CRUISE) this.speed = Math.max(0, this.speed - this.speed * ROLL * dt);
       } else if (!this.vert) this.heading = wrapAngle(this.heading - m.x * TURN * 0.4 * dt);
       const before = skateHeight(ramps, g.pos.x, g.pos.z);
+      const x0 = g.pos.x;
+      const z0 = g.pos.z;
       if (!this.vert) {
-        g.pos.x += Math.sin(this.heading) * this.speed * dt;
-        g.pos.z += Math.cos(this.heading) * this.speed * dt;
+        // Along the slope, so the steeper it is the less ground he covers.
+        const flat = this.air ? 1 : Math.cos(this.pitch);
+        g.pos.x += Math.sin(this.heading) * this.speed * flat * dt;
+        g.pos.z += Math.cos(this.heading) * this.speed * flat * dt;
       }
       // The edge of the plaza.
-      if (!inRect(P, g.pos.x, g.pos.z, -0.4)) {
+      const onQuarter = ramps.some((r) => r.kind === "quarter" && inRect(r, g.pos.x, g.pos.z));
+      if (!onQuarter && !inRect(P, g.pos.x, g.pos.z, -0.4)) {
         g.pos.x = clamp(g.pos.x, P.minX + 0.4, P.maxX - 0.4);
         g.pos.z = clamp(g.pos.z, P.minZ + 0.4, P.maxZ - 0.4);
         this.heading = wrapAngle(this.heading + Math.PI);
         this.speed *= 0.4;
       }
-      const under = skateHeight(ramps, g.pos.x, g.pos.z);
+      let under = skateHeight(ramps, g.pos.x, g.pos.z);
       if (!this.air) {
-        // Up a ramp the slope takes speed off him; down one it gives it back.
+        if (under - before > 0.3) {
+          // The back or the side of a ramp: a wall, not a way up.
+          g.pos.x = x0;
+          g.pos.z = z0;
+          under = before;
+          this.heading = wrapAngle(this.heading + Math.PI);
+          if (this.speed > 3) {
+            g.sound.crash(0.2);
+            g.buzz(20);
+          }
+          this.speed *= 0.35;
+        }
+        // Up a ramp the climb takes speed off him; down one it gives it all back.
         const rise = under - before;
-        this.speed = Math.max(0, this.speed - rise * 9);
         const q = ramps.find((r) => r.kind === "quarter" && inRect(r, g.pos.x, g.pos.z));
-        if (q && under > q.h * 0.92 && this.speed > 2.5) {
-          // Over the coping: straight up.
+        const drop = before - under > 0.25;
+        const left = this.speed * this.speed - (drop ? 0 : 2 * SLOPE_PULL * rise);
+        if (q && under > q.h * 0.9 && this.pitch > 0.3 && left > 1) {
+          // Out over the coping: up, round, and back in.
+          this.speed = Math.sqrt(left);
           this.air = this.vert = true;
-          this.vy = this.speed * 0.95;
+          this.vy = 2.4 + this.speed * 0.75;
+          this.hang = (2 * this.vy) / GRAVITY;
           this.airTime = 0;
           this.flipped = false;
           this.y = under;
-        } else if (q && this.speed < 0.4 && under > 0.2) {
-          // Not enough to make it: back down the way he came.
+          g.sound.whoosh();
+        } else if (left <= 0.04 && this.pitch > 0.1) {
+          // As far up as it takes him: the board comes round and he rides back down.
+          g.pos.x = x0;
+          g.pos.z = z0;
           this.heading = wrapAngle(this.heading + Math.PI);
-          this.speed = 1.5;
-        } else if (before - under > 0.25 && this.speed > 2) {
+          this.pitch = -this.pitch;
+          this.turnLeft = 0.45;
+          this.speed = 0.5;
+          this.y = before;
+          if (q && before > 0.8) this.score("KICKTURN", 40);
+        } else if (drop && this.speed > 2) {
           // Off the lip of a kicker: launched.
           this.air = true;
-          this.vy = 2 + this.speed * 0.45;
+          this.vy = 2 + this.speed * 0.36;
           this.airTime = 0;
           this.flipped = false;
           this.y = before;
-        } else this.y = under;
+        } else {
+          this.speed = Math.min(TOP, Math.sqrt(Math.max(0, left)));
+          this.y = under;
+        }
       }
       if (this.air) {
         this.airTime += dt;
@@ -286,17 +337,47 @@ export class SkatePark implements Activity {
     }
     this.flip = Math.max(0, this.flip - dt);
 
+    // The board lies along whatever is under it.
+    const E = 0.22;
+    const sx = Math.sin(this.heading) * E;
+    const sz = Math.cos(this.heading) * E;
+    const here = skateHeight(ramps, g.pos.x, g.pos.z);
+    const ahead = skateHeight(ramps, g.pos.x + sx, g.pos.z + sz);
+    const behind = skateHeight(ramps, g.pos.x - sx, g.pos.z - sz);
+    // At the lip of a kicker one side drops away: go by the side that is still ramp.
+    const up = Math.abs(ahead - here) > 0.5 ? 0 : ahead - here;
+    const down = Math.abs(here - behind) > 0.5 ? 0 : here - behind;
+    const slope = this.grind ? 0 : Math.atan2(Math.abs(up) > Math.abs(down) ? up : down, E);
+    let nose = slope;
+    let face = this.heading;
+    if (this.vert) {
+      // Nose to the sky on the way up, level and side on at the top, nose down coming back.
+      const u = clamp(this.airTime / this.hang, 0, 1);
+      nose = Math.cos(u * Math.PI) * 1.25;
+      face = this.heading + Math.PI * u * u * (3 - 2 * u);
+    } else if (this.air) nose = clamp(this.vy * 0.09, -0.25, 0.4);
+    else if (this.turnLeft > 0) {
+      const u = 1 - this.turnLeft / 0.45;
+      face = this.heading - Math.PI * (1 - u);
+      nose = slope * (2 * u - 1);
+    }
+    this.turnLeft = Math.max(0, this.turnLeft - dt);
+    if (!this.air) this.pitch = slope;
+    this.nose += (nose - this.nose) * (this.vert || this.turnLeft > 0 ? 1 : damp(18, dt));
+
     // Where he stands, and the board under him.
     const base = standHeight(g.pos.x, g.pos.z);
-    g.heading = this.heading;
+    // Side on to the board as anybody rides one; round to the front to push.
+    g.heading = this.pushing ? face : face - Math.PI / 2;
     g.benji.lift = this.y + DECK;
-    g.benji.speed = this.air ? 0 : this.speed * 0.25;
-    g.benji.tilt = clamp(-m.x * this.speed * 0.03, -0.2, 0.2);
+    g.benji.speed = this.pushing ? 2.2 : 0;
+    // He leans with the board: back going up, forward coming down, as seen from where the lens is.
+    const lens = Math.atan2(g.camera.position.x - g.pos.x, g.camera.position.z - g.pos.z);
+    g.benji.tilt = clamp(-m.x * this.speed * 0.03, -0.2, 0.2) * Math.abs(Math.cos(face - lens)) + this.nose * 0.8 * Math.sin(face - lens);
     g.benji.pose = this.air && this.airTime > 0.15 && g.benji.has("cheer") ? "cheer" : null;
     this.deck.position.set(g.pos.x, base + this.y, g.pos.z);
-    this.deck.rotation.set(0, this.heading, 0);
+    this.deck.rotation.set(-this.nose, face, 0, "YXZ");
     if (this.flip > 0) this.deck.rotation.z = (1 - this.flip / 0.42) * Math.PI * 2;
-    if (this.vert) this.deck.rotation.x = -0.9;
     g.live.meter = clamp(this.speed / TOP, 0, 1);
     g.live.sweetLo = 0.6;
     g.live.sweetHi = 1;
@@ -320,7 +401,8 @@ export class SkatePark implements Activity {
     if (this.vert) {
       this.vert = false;
       this.heading = wrapAngle(this.heading + Math.PI);
-      this.speed = Math.max(this.speed * 0.85, 3);
+      this.pitch = -0.9;
+      this.speed = Math.max(this.speed, 1.5);
       this.score(this.flipped ? "KICKFLIP AIR" : "AIR", Math.round(100 + t * 120 + (this.flipped ? 150 : 0)));
       return;
     }
@@ -330,12 +412,17 @@ export class SkatePark implements Activity {
 
   private frame(dt: number, snap: boolean) {
     const g = this.g;
-    if (!this.vert) g.camYaw = snap ? this.heading : g.camYaw + wrapAngle(this.heading - g.camYaw) * damp(3, dt);
-    const fx = Math.sin(g.camYaw);
-    const fz = Math.cos(g.camYaw);
+    // Up on a ramp the lens stays out on the flat, looking at it, until he has ridden back down.
+    if (!this.vert && Math.abs(this.pitch) < 0.12) g.camYaw = snap ? this.heading : g.camYaw + wrapAngle(this.heading - g.camYaw) * damp(3, dt);
+    const out = this.vert || (Math.abs(this.pitch) > 0.12 && !this.air) ? 0.95 : 0;
+    this.swing = snap ? 0 : this.swing + (out - this.swing) * damp(out ? 4 : 1.6, dt);
+    const yaw = g.camYaw + this.swing;
+    const fx = Math.sin(yaw);
+    const fz = Math.cos(yaw);
     const base = standHeight(g.pos.x, g.pos.z);
     _eye.set(g.pos.x - fx * 5.6, base + 2.8 + this.y * 0.5, g.pos.z - fz * 5.6);
-    _at.set(g.pos.x + fx * 3, base + 1 + this.y * 0.8, g.pos.z + fz * 3);
+    const lead = 3 * (1 - this.swing * 0.8);
+    _at.set(g.pos.x + fx * lead, base + 1 + this.y * 0.8, g.pos.z + fz * lead);
     const k = snap ? 1 : damp(6, dt);
     g.camera.position.lerp(_eye, k);
     this.look.lerp(_at, k);
@@ -410,6 +497,6 @@ export class SkatePark implements Activity {
 
   /** For the tests. */
   get state() {
-    return { on: this.on, speed: this.speed, y: this.y, air: this.air, grind: !!this.grind, points: this.points, tricks: this.tricks, left: this.left };
+    return { on: this.on, speed: this.speed, y: this.y, pitch: this.pitch, vert: this.vert, air: this.air, grind: !!this.grind, points: this.points, tricks: this.tricks, left: this.left };
   }
 }

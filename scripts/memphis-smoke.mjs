@@ -6030,6 +6030,32 @@ try {
     g.skate.quit();
     run(1);
     out.skateOff = { mode: g.mode, place: g.place };
+    out.boots = { off: g.benji.lift === 0 && g.benji.sink === 0 && g.benji.glide === null };
+    // The skate plaza: a push at the quarter pipe takes him up it, over the coping, and back down to the flat.
+    g.leave(-345, 124, 0);
+    run(2);
+    g.skatePlaza();
+    run(1.5);
+    const was = g.input.move;
+    g.input.move = () => ({ x: 0, y: 1 });
+    const ride = { top: 0, steep: 0, over: false, down: false, nan: false };
+    for (let i = 0; i < 110; i++) {
+      run(0.1);
+      const s = g.park.state;
+      ride.top = Math.max(ride.top, s.y);
+      ride.steep = Math.max(ride.steep, s.pitch);
+      ride.over ||= s.vert;
+      if (ride.over && !s.vert && s.pitch < -0.2) ride.down = true;
+      ride.nan ||= !Number.isFinite(g.pos.x + g.pos.z + s.speed + s.y);
+      if (ride.down && s.y === 0) {
+        ride.back = +s.speed.toFixed(2);
+        break;
+      }
+    }
+    g.input.move = was;
+    g.park.quit();
+    run(1);
+    out.ramp = ride;
     g.leave(-345, 124, Math.PI);
     run(2);
     // Geronimo: off the top, tucked all the way, and the pool says how fast.
@@ -6156,6 +6182,12 @@ try {
       added.skateOff.mode === "walk",
     "Crystal Palace: in off Third Street, skates for $5, pushes carry him faster, and off the floor again",
     { ...added.rinkIn, ...added.skate, off: added.skateOff },
+  );
+  check(added.boots.off, "Off the rink floor he is back in his own shoes", added.boots);
+  check(
+    added.ramp.top > 2 && added.ramp.steep > 0.7 && added.ramp.over && added.ramp.down && added.ramp.back > 3 && !added.ramp.nan,
+    "Skate plaza: he rides up the quarter pipe, out over the coping, and back down it",
+    added.ramp,
   );
   check(
     added.top.phase === "top" &&

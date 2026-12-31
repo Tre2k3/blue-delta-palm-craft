@@ -1369,6 +1369,25 @@ function towerSkin() {
   });
 }
 
+/** What the tower gives off at night: floodlight up the concrete from its foot and down from the crown, and a lamp on in one window in three. */
+function towerLights() {
+  return tex(256, 512, (g, w, h) => {
+    const wash = g.createLinearGradient(0, 0, 0, h);
+    wash.addColorStop(0, "#8a6a40");
+    wash.addColorStop(0.3, "#4a3822");
+    wash.addColorStop(0.7, "#5a4428");
+    wash.addColorStop(1, "#c8965a");
+    g.fillStyle = wash;
+    g.fillRect(0, 0, w, h);
+    const r = rng(52);
+    for (let row = 0; row < 12; row++)
+      for (let c = 0; c < 4; c++) {
+        g.fillStyle = r() < 0.36 ? "#ffd890" : "#0a0806";
+        g.fillRect(24 + c * 60, 20 + row * 41, 18, 22);
+      }
+  });
+}
+
 /** The corrugated shed roofs: red and white bands, with rust coming through. */
 function corrugated() {
   return tex(256, 256, (g, w, h) => {
@@ -1505,6 +1524,13 @@ export function skateLayout(P: Rect) {
   return { ramps, rails };
 }
 
+/** The curve of a quarter pipe, 0 at the foot to 1 at the coping: flat to start with and steep by the top, like the arc it is. */
+export function transition(t: number, run = 4, h = 2.2) {
+  const R = (run * run + h * h) / (2 * h);
+  const x = Math.min(1, Math.max(0, t)) * run;
+  return (R - Math.sqrt(R * R - x * x)) / h;
+}
+
 /** How high the plaza's surface is at a point. */
 export function skateHeight(ramps: SkateRamp[], x: number, z: number) {
   let y = 0;
@@ -1515,7 +1541,7 @@ export function skateHeight(ramps: SkateRamp[], x: number, z: number) {
     else if (r.up === "-x") t = (r.maxX - x) / (r.maxX - r.minX);
     else if (r.up === "+z") t = (z - r.minZ) / (r.maxZ - r.minZ);
     else if (r.up === "-z") t = (r.maxZ - z) / (r.maxZ - r.minZ);
-    y = Math.max(y, r.h * (r.kind === "quarter" ? t * t : t));
+    y = Math.max(y, r.h * (r.kind === "quarter" ? transition(t) : t));
   }
   return y;
 }
@@ -1547,13 +1573,13 @@ function skatePlaza(ctx: BuildCtx, f: Frame, P: Rect) {
       continue;
     }
     // A wedge (or a curve) across the rect, rising toward `up`.
-    const steps = r.kind === "quarter" ? 8 : 1;
+    const steps = r.kind === "quarter" ? 24 : 1;
     const s = new THREE.Shape();
     s.moveTo(0, 0);
     s.lineTo(1, 0);
     for (let i = steps; i >= 0; i--) {
       const t = i / steps;
-      s.lineTo(t, r.kind === "quarter" ? t * t : t);
+      s.lineTo(t, r.kind === "quarter" ? transition(t) : t);
     }
     const geo = new THREE.ExtrudeGeometry(s, { depth: 1, bevelEnabled: false });
     // Shape x is the run (0 low to 1 high), y the rise, z across: scale to the rect.
@@ -1607,13 +1633,35 @@ export function towerOnLamar(ctx: BuildCtx, L: Rect, plaza: Rect) {
   const s = SITES.tower;
   const f = frameOf(ctx, s);
   const T = TOWER_YARD.tower;
-  const skin = new THREE.MeshStandardMaterial({ map: towerSkin(), roughness: 0.95 });
+  const skin = new THREE.MeshStandardMaterial({ map: towerSkin(), roughness: 0.95, emissive: 0xffffff, emissiveMap: towerLights() });
+  ctx.glow.emissive(skin, 0, 0.85);
   const tw = T.half * 2;
   f.box(tw, T.height, tw, T.lx, Y0 + T.height / 2, T.lz, skin);
   f.box(tw + 0.5, 1.6, tw + 0.5, T.lx, Y0 + T.height - 3.2, T.lz, std(0xe4dcc8, 0.8));
   f.box(tw + 0.8, 0.6, tw + 0.8, T.lx, Y0 + T.height + 0.3, T.lz, std(0x8a7a62, 0.9));
   f.box(4, 3.4, 4, T.lx + 2, Y0 + T.height + 2, T.lz - 2, std(0xb0a080, 0.9));
-  const ue = new THREE.MeshStandardMaterial({ map: unitedEquipment(), roughness: 0.9 });
+  // The painted sign, floodlit after dark: it is what everybody knows the place by.
+  const paint = unitedEquipment();
+  const ue = new THREE.MeshStandardMaterial({ map: paint, roughness: 0.9, emissive: 0xffffff, emissiveMap: paint });
+  ctx.glow.emissive(ue, 0.12, 0.95);
+  const bulb = new THREE.MeshBasicMaterial({ color: 0xffe2a8, toneMapped: false });
+  ctx.glow.basic(bulb, 0.7, 1.8);
+  // Floodlights on brackets under both of them, a line of light round the crown, and the red lamp on the roof.
+  for (const u of [-4.2, -1.4, 1.4, 4.2]) {
+    f.box(0.12, 0.12, 1.5, T.lx + u, Y0 + 16.4, T.lz + T.half + 0.75, MAT.black());
+    f.box(0.7, 0.3, 0.4, T.lx + u, Y0 + 16.6, T.lz + T.half + 1.5, bulb, ctx.flat);
+    f.box(1.5, 0.12, 0.12, T.lx - T.half - 0.75, Y0 + 16.4, T.lz + u, MAT.black());
+    f.box(0.4, 0.3, 0.7, T.lx - T.half - 1.5, Y0 + 16.6, T.lz + u, bulb, ctx.flat);
+  }
+  const rim = T.half + 0.44;
+  for (const e of [-1, 1]) {
+    f.box(rim * 2, 0.16, 0.08, T.lx, Y0 + T.height + 0.5, T.lz + e * rim, bulb, ctx.flat);
+    f.box(0.08, 0.16, rim * 2, T.lx + e * rim, Y0 + T.height + 0.5, T.lz, bulb, ctx.flat);
+  }
+  const red = new THREE.MeshBasicMaterial({ color: 0xff3a24, toneMapped: false });
+  ctx.glow.basic(red, 0.8, 2.2);
+  f.box(0.16, 3, 0.16, T.lx + 2, Y0 + T.height + 5.2, T.lz - 2, MAT.black());
+  f.box(0.42, 0.42, 0.42, T.lx + 2, Y0 + T.height + 6.8, T.lz - 2, red, ctx.flat);
   f.wall(tw - 0.6, 13.6, T.lx, Y0 + 24, T.lz + T.half + 0.05, ue, ctx.solid);
   f.wall(tw - 0.6, 13.6, T.lx - T.half - 0.05, Y0 + 24, T.lz, ue, ctx.solid, -Math.PI / 2);
   f.solid(T.lx - T.half, T.lx + T.half, T.lz - T.half, T.lz + T.half);

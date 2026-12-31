@@ -73,6 +73,50 @@ export function cutout(src: string) {
   return t;
 }
 
+const spans = new Map<string, [number, number]>();
+let strip: CanvasRenderingContext2D | null = null;
+/** Where the two legs of a drawing are, `at` of the way up it: across it from the middle, as parts of its width. */
+function legsOf(src: string, t: THREE.Texture | null, at: number): [number, number] {
+  const known = spans.get(src);
+  if (known) return known;
+  const img = t?.image as (CanvasImageSource & { width: number; height: number }) | undefined;
+  const guess: [number, number] = [-0.13, 0.13];
+  // Not here yet, or only the blank that stands in for it.
+  if (!t || !img?.width || "data" in img) return guess;
+  const N = 128;
+  if (!strip) {
+    const c = document.createElement("canvas");
+    c.width = N;
+    c.height = 1;
+    strip = c.getContext("2d", { willReadFrequently: true });
+  }
+  if (!strip) return guess;
+  const flip = t.repeat.x < 0;
+  const w = Math.abs(t.repeat.x) * img.width;
+  const x = (flip ? t.offset.x + t.repeat.x : t.offset.x) * img.width;
+  const y = (1 - t.offset.y - t.repeat.y * at) * img.height;
+  strip.clearRect(0, 0, N, 1);
+  strip.drawImage(img, x, y, w, 1, 0, 0, N, 1);
+  const px = strip.getImageData(0, 0, N, 1).data;
+  const runs: [number, number][] = [];
+  for (let i = 0, from = -1; i <= N; i++) {
+    const on = i < N && px[i * 4 + 3]! > 110;
+    if (on && from < 0) from = i;
+    if (!on && from >= 0) {
+      if (i - from > 5) runs.push([from, i]);
+      from = -1;
+    }
+  }
+  runs.sort((a, b) => b[1] - b[0] - (a[1] - a[0]));
+  let two: number[] = [0.5 + guess[0], 0.5 + guess[1]];
+  if (runs.length > 1) two = runs.slice(0, 2).map(([a, b]) => (a + b) / 2 / N);
+  // Together: half the width each.
+  else if (runs[0]) two = [0.27, 0.73].map((k) => (runs[0]![0] + (runs[0]![1] - runs[0]![0]) * k) / N);
+  const out = two.map((u) => (flip ? 0.5 - u : u - 0.5)).sort((a, b) => a - b) as [number, number];
+  spans.set(src, out);
+  return out;
+}
+
 /** How a sheet of one person's drawings is laid out: see scripts/art/residents.py. */
 export const SHEET = { across: 8, aspect: 196 / 344, tall: 344 / 330 };
 const sheets = new Map<string, THREE.Texture>();
@@ -191,6 +235,9 @@ const _world = new THREE.Vector3();
  * where they are heading. Origin is the soles. Walking adds a step bounce and a lean so a
  * single drawing still reads as a walk.
  */
+const GLIDE_SIDE = [2, 2, 1, 7, 7, 7, 7, 1, 2, 2];
+const GLIDE_ON = [2, 1, 0, 0, 7, 6, 5, 4, 4, 3];
+
 export class Card {
   readonly group = new THREE.Group();
   readonly mesh: THREE.Mesh;
@@ -211,6 +258,8 @@ export class Card {
   pedal: number | null = null;
   /** Lean of the whole drawing about the soles, radians, as the lens sees it: on a swing, down a slide. */
   tilt = 0;
+  /** On skates: how far through a stroke, in turns. The legs go out and in, and nothing bounces. */
+  glide: number | null = null;
   /** Seconds into a song playing nearby, or -1. Standing still, the character bops to it. */
   groove = -1;
   visible = true;
@@ -283,6 +332,22 @@ export class Card {
   /** The drawing of them from in front: what a talk card shows of them. */
   get face() {
     return this.art.portrait ?? this.art.front;
+  }
+
+  /** Which way the drawing is turned to face the lens. */
+  get facing() {
+    return this.mesh.rotation.y + this.group.rotation.y;
+  }
+
+  /** Is there anything of them to see? */
+  get drawn() {
+    return this.group.visible && this.mesh.visible;
+  }
+
+  /** Where the legs of the drawing showing are, in metres to the right of its middle as the lens sees it. */
+  legs(at: number): [number, number] {
+    const [a, b] = legsOf(this.current, this.mat.map, at);
+    return [a * this.mesh.scale.x, b * this.mesh.scale.x];
   }
 
   /** How tall a pose's drawing stands, in metres. */
@@ -360,7 +425,12 @@ export class Card {
       const n = Math.round(((this.pedal! + near) / (Math.PI * 2)) * ride.length);
       src = ride[((n % ride.length) + ride.length) % ride.length]!;
     } else if (posed) src = posed;
-    else if ((moving || this.airborne) && cycle?.length) {
+    else if (this.glide !== null && cycle?.length === 8) {
+      // Out and back in again. From the side only the drawings with both feet down will do.
+      const u = this.glide - Math.floor(this.glide);
+      const list = view === "left" || view === "right" ? GLIDE_SIDE : GLIDE_ON;
+      src = cycle[list[Math.floor(u * list.length)]!]!;
+    } else if ((moving || this.airborne) && cycle?.length) {
       const n = this.airborne ? 0 : Math.floor((this.phase / 2) * cycle.length + 0.5);
       src = cycle[n % cycle.length]!;
     }
@@ -381,7 +451,7 @@ export class Card {
     // Nothing to draw yet: nobody there, rather than a black card.
     this.mesh.visible = !!img?.width;
     const aspect = (this.mat.map?.userData.aspect as number | undefined) ?? (img?.width && img?.height ? img.width / img.height : 0.4);
-    const step = moving && !ride && !this.airborne ? Math.abs(Math.sin(this.phase * Math.PI)) : 0;
+    const step = moving && !ride && !this.airborne && this.glide === null ? Math.abs(Math.sin(this.phase * Math.PI)) : 0;
     const breathe = moving || ride ? 0 : Math.sin(this.idle * 1.6) * 0.006;
     // About 95 beats a minute: dip on the beat, sway across two.
     const bop =
@@ -393,11 +463,11 @@ export class Card {
     const h =
       this.height * (this.art.scale?.[src] ?? 1) * (1 + breathe - step * 0.012 - bop * 0.035);
     this.mesh.scale.set(h * aspect * (1 + this.squash * 0.7), h * (1 - this.squash), 1);
-    this.mesh.position.y = this.lift + step * 0.055;
+    this.mesh.position.y = this.lift + step * (cycle ? 0.012 : 0.055);
     this.mesh.rotation.set(
       0,
       toCam - g.rotation.y,
-      (ride ? 0 : moving && !this.airborne ? Math.sin(this.phase * Math.PI) * (cycle ? 0.014 : 0.035) : Math.sin(this.idle * 1.3) * 0.008 + sway) +
+      (ride ? 0 : moving && !this.airborne && this.glide === null ? Math.sin(this.phase * Math.PI) * (cycle ? 0.014 : 0.035) : Math.sin(this.idle * 1.3) * 0.008 + sway) +
         this.tilt,
     );
     // Pull the card a touch toward the lens so a curb never clips the shoes.
@@ -412,7 +482,7 @@ export class Card {
       this.mat.needsUpdate = true;
     }
     // Only the ankles gone, on skates: still stood on the floor, so still a shadow.
-    this.shadow.visible = !sunk || (this.sink < 0.25 && !this.side && !this.pose);
+    this.shadow.visible = !sunk || this.glide !== null;
     const s = 1 - Math.min(0.6, Math.max(0, this.lift) * 0.25);
     this.shadow.scale.set(this.height * 0.5 * s, 1, this.height * 0.32 * s);
     this.shadow.position.y = 0.02;

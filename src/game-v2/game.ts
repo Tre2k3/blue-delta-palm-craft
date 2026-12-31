@@ -72,7 +72,8 @@ import { Things } from "./play/things";
 import { Trolleys } from "./play/trolley";
 import { Streetball } from "./play/streetball";
 import { raise, type Skill } from "./play/ratings";
-import { RinkCrowd, Skate, bladePair } from "./play/skate";
+import { bladePair } from "./play/boots";
+import { RinkCrowd, Skate } from "./play/skate";
 import { Floaters, Geronimo, HighDive, LazyRiver, RaftRide, Twister } from "./play/waterslide";
 import { Pickup, type PickupCourt } from "./play/pickup";
 import {
@@ -5982,6 +5983,7 @@ export class Game {
       this.benji.airborne = false;
     }
     this.benji.update(paused ? 0 : dt, cam, this.tint, this.floorY);
+    if (this.benji.glide !== null) (this.activity === this.ice ? this.ice : this.skate).lace();
     // Through his own eyes, he is not in the picture.
     if (this.eyes) this.benji.group.visible = false;
     this.puffs.update(paused ? 0 : dt, this.tint, this.stage.renderer.domElement.height);

@@ -2,8 +2,9 @@ import * as THREE from "three";
 import { SHOP_DOORS, type ShopId } from "../play/shops";
 import { damp } from "../core/util";
 import { Batch } from "../gfx/batch";
+import { tex } from "../gfx/tex";
 import { standHeight } from "./ground";
-import { Frame, MAT, YAW, emissiveMat, neon, once, sign, std, type BuildCtx } from "./kit";
+import { Frame, MAT, YAW, emissiveMat, once, sign, std, type BuildCtx } from "./kit";
 import { CINEMA_DOORS, MALL_DOOR } from "./lost";
 import { FAIR, FORUM_DOOR, FUN, GARDEN, MEMPHIAN, NEW_DAISY, PALACE_DOOR, PYRAMID_DOOR, RINK, SITES, TOWER_DOOR, WATERPARK, ZOO, sitePoint } from "./map";
 
@@ -13,9 +14,10 @@ import { FAIR, FORUM_DOOR, FUN, GARDEN, MEMPHIAN, NEW_DAISY, PALACE_DOOR, PYRAMI
  * `own` has a door of its own already and only needs pointing out; `free` stands on its own, with
  * no wall behind; `gate` is the way into somewhere with no roof on it. `gold` is for the places
  * where green neon would be wrong; `w, h` the size of the glass; `step` how far out the mat is laid,
- * clear of any steps.
+ * clear of any steps; `arch` how far out the lit arch over the way in stands, for the places whose own
+ * front does not say which way to go.
  */
-type Way = { x: number; z: number; out: number; wall: number; side?: number; own?: boolean; free?: boolean; gate?: boolean; gold?: boolean; w?: number; h?: number; step?: number };
+type Way = { x: number; z: number; out: number; wall: number; side?: number; own?: boolean; free?: boolean; gate?: boolean; gold?: boolean; w?: number; h?: number; step?: number; arch?: number };
 
 const { south, north, east, west } = YAW;
 const shop = (id: ShopId, out: number, wall: number, more: Partial<Way> = {}): Way => ({ x: SHOP_DOORS[id].x, z: SHOP_DOORS[id].z, out, wall, ...more });
@@ -23,8 +25,8 @@ const cinema = (id: "appletree" | "lamar") => sitePoint(SITES[id], CINEMA_DOORS[
 
 /** Every door in the city he can go in by. The home and HQ doors are given their places by the city. */
 export const waysIn = (a: { hqDoor: { x: number; z: number }; homeDoor: { x: number; z: number }; bowlDoor: { x: number; z: number } }): Way[] => [
-  { ...a.hqDoor, out: south, wall: 1.13, own: true },
-  { ...a.homeDoor, out: north, wall: 0.72, own: true },
+  { ...a.hqDoor, out: south, wall: 1.13, own: true, arch: 3 },
+  { ...a.homeDoor, out: north, wall: 0.72, own: true, arch: 3.6 },
   { ...a.bowlDoor, out: south, wall: 1.14 },
   { x: FUN.doorX, z: FUN.frontZ - 1.3, out: north, wall: 0.93 },
   { x: MEMPHIAN.x, z: MEMPHIAN.z + 1.3, out: south, wall: 1.24 },
@@ -32,8 +34,8 @@ export const waysIn = (a: { hqDoor: { x: number; z: number }; homeDoor: { x: num
   { x: RINK.doorX, z: RINK.frontZ - 1.4, out: north, wall: 4.51 },
   { ...sitePoint(SITES.mall, MALL_DOOR.lx, MALL_DOOR.lz), out: north, wall: 0.25 },
   { ...TOWER_DOOR, out: north, wall: 1.01 },
-  { ...PYRAMID_DOOR, out: west, wall: 1.04, own: true },
-  { ...PALACE_DOOR, out: north, wall: 2.45, own: true, gold: true },
+  { ...PYRAMID_DOOR, out: west, wall: 1.04, own: true, arch: 3.4 },
+  { ...PALACE_DOOR, out: north, wall: 2.45, own: true, gold: true, arch: 3.2 },
   { ...FORUM_DOOR, out: east, wall: 1.62 },
   { ...cinema("appletree"), out: south, wall: 1.36 },
   { ...cinema("lamar"), out: north, wall: 1.52 },
@@ -47,23 +49,23 @@ export const waysIn = (a: { hqDoor: { x: number; z: number }; homeDoor: { x: num
   shop("cherokee", north, 1.6),
   shop("imperial", south, 1.26),
   shop("crosstown", south, 2, { free: true }),
-  shop("clayborn", north, 2.39, { gold: true, w: 2.5, h: 4.9, step: 2.2 }),
-  shop("mason", south, 2.25, { gold: true, w: 2.7, h: 3.85, step: 2.2 }),
-  shop("museum", north, 3, { gold: true }),
+  shop("clayborn", north, 2.39, { gold: true, w: 2.5, h: 4.9, step: 2.2, arch: 5 }),
+  shop("mason", south, 2.25, { gold: true, w: 2.7, h: 3.85, step: 2.2, arch: 5 }),
+  shop("museum", north, 3, { gold: true, arch: 3 }),
   shop("sun", west, 2.55),
   shop("stax", north, 2.95, { side: -0.3 }),
   shop("royal", south, 3.1, { side: 0.45 }),
   shop("peabody", east, 2.75, { gold: true }),
   shop("shoe", north, 1.4),
-  shop("mendenhall", south, 1.48, { own: true, gold: true }),
-  shop("graceland", south, 6.6, { own: true, gold: true }),
-  shop("woodruff", east, 3.18, { own: true, gold: true, step: 2.4 }),
-  shop("slavehaven", south, 4.98, { own: true, gold: true }),
+  shop("mendenhall", south, 1.48, { own: true, gold: true, arch: 3.4 }),
+  shop("graceland", south, 6.6, { own: true, gold: true, arch: 3.4 }),
+  shop("woodruff", east, 3.18, { own: true, gold: true, step: 2.4, arch: 5.2 }),
+  shop("slavehaven", south, 4.98, { own: true, gold: true, arch: 3.4 }),
   // The ones with a fence round them, or no walls at all.
-  { x: ZOO.gate.x, z: ZOO.gate.z, out: north, wall: 0, gate: true, gold: true },
-  { ...FAIR.gate, out: north, wall: 0, gate: true },
-  { ...WATERPARK.gate, out: north, wall: 0, gate: true },
-  { x: GARDEN.cx, z: GARDEN.minZ, out: north, wall: 0, gate: true, gold: true },
+  { x: ZOO.gate.x, z: ZOO.gate.z, out: north, wall: 0, gate: true, gold: true, arch: 3 },
+  { ...FAIR.gate, out: north, wall: 0, gate: true, arch: 3 },
+  { ...WATERPARK.gate, out: north, wall: 0, gate: true, arch: 3 },
+  { x: GARDEN.cx, z: GARDEN.minZ, out: north, wall: 0, gate: true, gold: true, arch: 3 },
 ];
 
 const GREEN = 0x39ff14;
@@ -101,6 +103,7 @@ export class Doorways {
     for (const w of ways) {
       this.mat(ctx, w);
       if (!w.gate) this.door(ctx, w);
+      if (w.arch) this.arch(ctx, w, w.arch);
     }
     solid.build(root, { cast: false, receive: true, name: "doorways", chunk: 160 });
     flat.build(root, { cast: false, receive: false, name: "doorways-lit", chunk: 160 });
@@ -110,10 +113,10 @@ export class Doorways {
     this.arrows.name = "doorway-arrows";
     ways.forEach((w, i) => {
       // Out in front of any awning, where it can be seen from along the street.
-      const d = w.gate ? 0 : 2.7;
+      const d = w.arch ?? 2.7;
       const x = w.x + Math.sin(w.out) * d;
       const z = w.z + Math.cos(w.out) * d;
-      this.at.push({ x, y: standHeight(x, z) + (w.gate ? 3 : 3.3), z, size: 0 });
+      this.at.push({ x, y: standHeight(x, z) + (w.arch ? 4.75 : 3.5), z, size: 0 });
       this.arrows.setColorAt(i, new THREE.Color(w.gold ? GOLD : GREEN));
     });
     root.add(this.arrows);
@@ -123,6 +126,27 @@ export class Doorways {
     return once(`doorway:trim:${!!w.gold}`, () => {
       const mat = new THREE.MeshBasicMaterial({ color: w.gold ? GOLD : GREEN, toneMapped: false });
       ctx.glow.basic(mat, 0.85, 1.4);
+      return mat;
+    });
+  }
+
+  /** The word itself: a lit board, dark letters on the light, so it reads from the other side of the street by day as well. */
+  private board(ctx: BuildCtx, w: Way) {
+    return once(`doorway:board:${!!w.gold}`, () => {
+      const map = tex(640, 128, (g, W, H) => {
+        g.fillStyle = w.gold ? "#ffc861" : "#39ff14";
+        g.fillRect(0, 0, W, H);
+        g.strokeStyle = "#0b120a";
+        g.lineWidth = 5;
+        g.strokeRect(9, 9, W - 18, H - 18);
+        g.fillStyle = "#0b120a";
+        g.textAlign = "center";
+        g.textBaseline = "middle";
+        g.font = "900 96px Arial, Helvetica, sans-serif";
+        g.fillText("ENTRANCE", W / 2, H / 2 + 6, W - 56);
+      }, { repeat: false });
+      const mat = new THREE.MeshBasicMaterial({ map, toneMapped: false });
+      ctx.glow.basic(mat, 0.92, 1.12);
       return mat;
     });
   }
@@ -148,7 +172,30 @@ export class Doorways {
     // Light all the way round it.
     for (const s of [-1, 1]) f.box(0.07, H + 0.04, 0.07, s * (W / 2 + 0.09), y + H / 2, 0.09, trim, ctx.flat);
     f.box(W + 0.25, 0.07, 0.07, 0, y + H + 0.04, 0.09, trim, ctx.flat);
-    f.wall(W + 0.1, 0.46, 0, y + H + 0.36, 0.09, neon(ctx, "ENTRANCE", w.gold ? "#ffd98a" : "#7dff5e", { w: 512, h: 104, border: false }), ctx.flat);
+    f.box(W + 0.95, 0.74, 0.1, 0, y + H + 0.47, 0.06, dark);
+    f.wall(W + 0.8, 0.62, 0, y + H + 0.47, 0.12, this.board(ctx, w), ctx.flat);
+  }
+
+  /** Out on the walk where it can be seen from the street: two lit posts and the word across the top, both sides. */
+  private arch(ctx: BuildCtx, w: Way, out: number) {
+    const f = new Frame(ctx, w.x + Math.sin(w.out) * out, w.z + Math.cos(w.out) * out, w.out);
+    const half = w.gate ? 2.5 : 1.85;
+    const dark = std(0x14161a, 0.5, 0.4);
+    const trim = this.trim(ctx, w);
+    const y = standHeight(f.wx(0, 0), f.wz(0, 0));
+    for (const s of [-1, 1]) {
+      const foot = standHeight(f.wx(s * half, 0), f.wz(s * half, 0));
+      f.box(0.42, 0.14, 0.42, s * half, foot + 0.07, 0, dark);
+      f.box(0.17, y + 3.2 - foot, 0.17, s * half, (y + 3.2 + foot) / 2, 0, dark);
+      for (const e of [-1, 1]) f.box(0.07, y + 2.95 - foot - 0.2, 0.03, s * half, (y + 2.95 + foot + 0.2) / 2, e * 0.1, trim, ctx.flat);
+    }
+    const wide = half * 2 + 0.5;
+    f.box(wide, 0.98, 0.16, 0, y + 3.36, 0, dark);
+    const word = this.board(ctx, w);
+    for (const e of [-1, 1]) {
+      f.wall(wide - 0.3, 0.8, 0, y + 3.36, e * 0.09, word, ctx.flat, e > 0 ? 0 : Math.PI);
+      for (const v of [-0.47, 0.47]) f.box(wide, 0.05, 0.03, 0, y + 3.36 + v, e * 0.09, trim, ctx.flat);
+    }
   }
 
   /** On the ground where he stands, and leading up to it. */

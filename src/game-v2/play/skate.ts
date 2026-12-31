@@ -5,6 +5,7 @@ import type { HudState } from "../core/types";
 import { clamp, damp, rng, wrapAngle } from "../core/util";
 import type { Activity, Game } from "../game";
 import type { RinkFloor } from "../world/rink";
+import { laceUp, offSkates, onSkates, skatePair } from "./boots";
 
 /** A session on the floor, seconds. */
 const SESSION = 60;
@@ -52,80 +53,6 @@ export function loopAt(f: RinkFloor, a: number, inset: number) {
     x: f.x + (f.halfX - inset) * Math.sign(c) * Math.pow(Math.abs(c), k),
     z: f.z - (f.halfZ - inset) * Math.sign(s) * Math.pow(Math.abs(s), k),
   };
-}
-
-/**
- * A pair of quad skates: boots, toe stops, four wheels each in rink colours. Built facing +Z, to
- * sit under a card's feet.
- */
-export function skatePair(boot = 0xf4f1ea, wheel = 0xff4fd8) {
-  const g = new THREE.Group();
-  const bootMat = new THREE.MeshStandardMaterial({ color: boot, roughness: 0.5 });
-  const plate = new THREE.MeshStandardMaterial({ color: 0x9aa3ad, metalness: 0.7, roughness: 0.3 });
-  const wheels = new THREE.MeshStandardMaterial({
-    color: wheel,
-    roughness: 0.4,
-    emissive: wheel,
-    emissiveIntensity: 0.25,
-  });
-  const stop = new THREE.MeshStandardMaterial({ color: 0x1a1a1a, roughness: 0.8 });
-  const wheelGeo = new THREE.CylinderGeometry(0.045, 0.045, 0.035, 10);
-  wheelGeo.rotateZ(Math.PI / 2);
-  for (const side of [-0.11, 0.11]) {
-    // A high-top boot the leg goes down into: the foot, and the cuff up past the ankle.
-    const foot = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.14, 0.29), bootMat);
-    foot.position.set(side, 0.15, 0.01);
-    const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.075, 0.17, 12), bootMat);
-    cuff.position.set(side, 0.255, -0.04);
-    const lace = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.012, 0.16), stop);
-    lace.position.set(side, 0.226, 0.07);
-    g.add(lace);
-    const p = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.025, 0.27), plate);
-    p.position.set(side, 0.07, 0.01);
-    const toe = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.035, 0.06, 8), stop);
-    toe.position.set(side, 0.05, 0.17);
-    g.add(foot, cuff, p, toe);
-    for (const dz of [-0.09, 0.11])
-      for (const dx of [-0.055, 0.055]) {
-        const w = new THREE.Mesh(wheelGeo, wheels);
-        w.position.set(side + dx, 0.045, dz);
-        g.add(w);
-      }
-  }
-  return g;
-}
-
-/**
- * A pair of figure skates for the ice: white boots, a steel blade under each with its toe pick.
- * Same shape of call as `skatePair`, so a crowd can be laced into either.
- */
-export function bladePair(boot = 0xf4f1ea, trim = 0x5ae0ff) {
-  const g = new THREE.Group();
-  const bootMat = new THREE.MeshStandardMaterial({ color: boot, roughness: 0.5 });
-  const steel = new THREE.MeshStandardMaterial({ color: 0xd8dee6, metalness: 0.9, roughness: 0.2 });
-  const band = new THREE.MeshStandardMaterial({ color: trim, roughness: 0.5, emissive: trim, emissiveIntensity: 0.15 });
-  for (const side of [-0.11, 0.11]) {
-    const foot = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.13, 0.28), bootMat);
-    foot.position.set(side, 0.15, 0.01);
-    const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.07, 0.2, 12), bootMat);
-    cuff.position.set(side, 0.27, -0.04);
-    const top = new THREE.Mesh(new THREE.CylinderGeometry(0.078, 0.078, 0.03, 12), band);
-    top.position.set(side, 0.37, -0.04);
-    const blade = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.07, 0.34), steel);
-    blade.position.set(side, 0.05, 0.02);
-    const pick = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.04, 0.03), steel);
-    pick.position.set(side, 0.03, 0.2);
-    g.add(foot, cuff, top, blade, pick);
-  }
-  return g;
-}
-
-/** On wheels: the soles on the plate, and the drawing gone below the ankle so the legs go down into the boots. */
-const SOLE = 0.1;
-const ANKLE = 0.105;
-export function onSkates(card: Card) {
-  card.lift = SOLE;
-  card.sink = card.height * ANKLE;
 }
 
 type Skater = {
@@ -189,14 +116,14 @@ export class RinkCrowd {
       if (s.spin <= 0 && Math.sin(this.time * 0.21 + s.wobble * 3) > 0.995) s.spin = 0.9;
       s.spin = Math.max(0, s.spin - dt);
       s.card.heading = heading + (s.spin > 0 ? (1 - s.spin / 0.9) * Math.PI * 2 : 0);
-      // A glide: the legs move slower than the floor goes by.
-      s.card.speed = s.speed * 0.42;
+      // Long strokes, longer the faster they go.
+      s.card.speed = s.speed;
+      s.card.glide = this.time * (0.32 + s.speed * 0.05) + s.wobble;
       s.card.tilt = Math.sin(this.time * 2.2 + s.wobble) * 0.05;
       s.card.place(p.x, p.z);
       onSkates(s.card);
       s.card.update(dt, camera, tint, 0);
-      s.skates.position.set(p.x, 0, p.z);
-      s.skates.rotation.y = heading;
+      laceUp(s.card, s.skates, s.card.heading);
     }
   }
 
@@ -261,6 +188,7 @@ export class Skate implements Activity {
   private callLeft = 0;
   private look = new THREE.Vector3();
   private pushLeft = 0;
+  private stroke = 0;
 
   /** Benji's own pair, laced on at the rental counter. */
   private skates: THREE.Group;
@@ -429,16 +357,22 @@ export class Skate implements Activity {
     this.spin = Math.max(0, this.spin - dt);
     const show = this.heading + (this.spin > 0 ? (1 - this.spin / 0.75) * Math.PI * 2 : 0);
     g.heading = show;
-    g.benji.speed = this.pushLeft > 0 ? this.speed * 0.7 : this.speed * 0.32;
+    // A push drives the stroke on; between pushes he rides it out.
+    g.benji.speed = this.speed;
+    this.stroke += dt * (this.speed < 0.4 ? 0 : this.pushLeft > 0 ? 1.7 : 0.25 + this.speed * 0.05);
+    g.benji.glide = this.stroke;
     g.benji.tilt = clamp(-m.x * this.speed * 0.025, -0.18, 0.18);
     g.benji.pose = this.spin > 0.2 && g.benji.has("cheer") ? "cheer" : null;
     onSkates(g.benji);
-    this.skates.position.set(g.pos.x, 0, g.pos.z);
-    this.skates.rotation.y = this.heading;
     g.live.meter = clamp(this.speed / TOP, 0, 1);
     g.live.sweetLo = 0.75;
     g.live.sweetHi = 1;
     this.frame(dt, false);
+  }
+
+  /** His boots under his legs, once this frame's drawing of him is picked. */
+  lace() {
+    laceUp(this.g.benji, this.skates, this.g.heading);
   }
 
   get score() {
@@ -468,8 +402,7 @@ export class Skate implements Activity {
     const g = this.g;
     this.on = false;
     this.skates.visible = false;
-    g.benji.lift = 0;
-    g.benji.sink = 0;
+    offSkates(g.benji);
     const score = Math.max(0, this.score);
     const best = g.save.best[this.rink.best] ?? 0;
     const record = score > best;
@@ -510,8 +443,7 @@ export class Skate implements Activity {
     const g = this.g;
     this.on = false;
     this.skates.visible = false;
-    g.benji.lift = 0;
-    g.benji.sink = 0;
+    offSkates(g.benji);
     g.benji.pose = null;
     g.benji.tilt = 0;
     g.live.meter = 0;
