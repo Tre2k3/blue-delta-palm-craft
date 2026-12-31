@@ -334,8 +334,53 @@ def cropped(leg):
     return foot[:, x : x + 3].any(1).sum() > 24
 
 
+def ease(track, f):
+    """A joint's angle at a point in the step, from its keys, run smoothly round the loop."""
+    n = len(track)
+    k = f * n
+    a, t = int(k) % n, k - int(k)
+    p = [track[(a + d) % n] for d in (-1, 0, 1, 2)]
+    return p[1] + 0.5 * t * (p[2] - p[0] + t * (2 * p[0] - 5 * p[1] + 4 * p[2] - p[3] + t * (3 * (p[1] - p[2]) + p[3] - p[0])))
+
+
+# One step of one leg in eight: heel down, flat, under him, behind, toe off, coming through twice, reaching.
+THIGH = (22, 15, 3, -10, -20, -3, 17, 25)
+KNEE = (3, 8, 4, 2, 12, 46, 42, 13)
+# The sole's tilt on the ground, toe up above zero. Never far from square to the shin: that is what an ankle does.
+SOLE = (13, 2, 0, -4, -20, -24, -10, 9)
+
+
+def unshod(leg, low):
+    """
+    A leg facing left as two pieces: the trouser down to the edge of its cuff, and the shoe, which goes
+    up out of sight under it. He has the one pair of shoes, so the cuff meets them in the same place in
+    every fit; `low` is how much further down it hangs.
+    """
+    ys, xs = np.nonzero(leg[..., 3] > 0.3)
+    g = ys.max()
+    toe = xs[ys > g - 40].min()
+    h, w = leg.shape[:2]
+    x, y = np.arange(w), np.arange(h)[:, None]
+    line = g - 76 + low + np.clip(x - toe - 58, -20, 70) * 0.36  # the edge of the cuff, sloping back to the heel
+    cloth = leg * step(1.5, -0.5, y - line)[..., None]
+    shoe = leg * step(-1, 1, y - line - 1)[..., None]
+    # Carried on up behind the cuff, so that a tilted foot never shows daylight at the ankle.
+    top = np.clip(np.round(line + 4), 0, h - 1).astype(int)
+    up = (y <= top) & (y > top - 11)
+    up &= x > toe + 80
+    shoe = np.where(up[..., None], leg[top, x][None], shoe)
+    return cloth, shoe.astype(np.float32), (toe + 92, g - 64 + low)
+
+
+DROPS = []  # how far the body rode down in each frame side_on drew last
+
+
 def side_on(path, flip=False):
-    """Eight frames walking to the left, three-quarters to the lens. The leg on the right of the drawing is the near one."""
+    """
+    Eight frames walking to the left, three-quarters to the lens. The leg on the right of the drawing
+    is the near one. Each leg swings from the hip as it was drawn, nearly straight while it carries
+    him; the body rides up and down so that a sole is always on the ground.
+    """
     i = stand(path, flip)
     rest, legs, cut = take_apart(i)
     belt_line = hips(legs, cut)
@@ -344,47 +389,72 @@ def side_on(path, flip=False):
     legs = same_way(legs, cut)
     size = (i.shape[1], i.shape[0])
     out = []
-    pins = []
-    # The far leg sits in shade, coming on gradually below the belt.
-    dim = legs[0].copy()
-    dim[..., :3] *= (1 - 0.18 * step(cut - 8, cut + 40, np.arange(len(i))))[:, None, None]
-    for leg in legs:
+    pins, cloths, shod, shoes, floor = [], [], [], [], []
+    DROPS.clear()
+    for n, leg in enumerate(legs):
         ys, xs = np.nonzero(leg[..., 3] > 0.3)
         g = ys.max()
         mid = lambda y: xs[(ys > y - 4) & (ys < y + 4)].mean()
-        hip = (mid(cut + 14), cut + 12)
-        kn, an = cut + (g - cut) * 0.38, cut + (g - cut) * 0.74
-        toe = xs[ys > an].min() + 12
-        pins.append([hip, (mid(kn), kn), (mid(an), an), (toe, g - 14)])
+        kn = cut + (g - cut) * 0.36
+        cloth, shoe, an = unshod(leg, 9 if "/claw/" in path else 0)
+        pins.append([(mid(cut + 14), cut + 12), (mid(kn), kn), an])
+        ys, xs = np.nonzero(shoe[..., 3] > 0.5)
+        low = (ys > an[1] + 10) & (ys % 3 == 0) & (xs % 3 == 0)
+        shoes.append(np.stack([xs[low], ys[low]], -1) - an)
+        floor.append(g)
+        if not n:
+            # The far leg sits in shade, coming on gradually below the belt.
+            dim = (1 - 0.18 * step(cut - 8, cut + 40, np.arange(len(i))))[:, None, None]
+            cloth[..., :3] *= dim
+            shoe[..., :3] *= dim
+        cloths.append(cloth)
+        shod.append(shoe)
     cx = (pins[0][0][0] + pins[1][0][0]) / 2
+
+    def turn(v, deg):
+        """Turned toward the way he walks by so many degrees."""
+        c, s = math.cos(math.radians(deg)), math.sin(math.radians(deg))
+        return np.array([v[0] * c - v[1] * s, v[0] * s + v[1] * c])
+
+    def leg_at(n, f, bend=None):
+        """Leg `n` at `f` of its step: hip, knee, ankle, the tilt of its shoe, and how far its shoe is below the floor it stands on."""
+        hip, kn, an = (np.array(p, float) for p in pins[n])
+        # He was drawn with his feet apart: they come in under him to walk.
+        thigh = ease(THIGH, f) + math.degrees(math.atan2((hip[0] - cx) * 0.35 + (an[0] - hip[0]), an[1] - hip[1]))
+        sole = ease(SOLE, f)
+        knee = hip + turn(kn - hip, thigh)
+        foot = knee + turn(an - kn, thigh - (ease(KNEE, f) if bend is None else bend))
+        c, s = math.cos(math.radians(sole)), math.sin(math.radians(sole))
+        return [hip, knee, foot], sole, foot[1] + (shoes[n][:, 0] * s + shoes[n][:, 1] * c).max() - floor[n]
+
+    # The planted leg carries him: the body is as high as that leg makes it.
+    ride = [min(16, max(-6, -leg_at(n, k / 8)[2])) for n in (0, 1) for k in range(4)]
+    ride = [ride[k] * 0.7 + (ride[k - 1] + ride[(k + 1) % 8]) * 0.15 for k in range(8)]
     for k in range(FRAMES):
-        can = np.zeros_like(i)
         fw = [0, 0]
-        for n in (0, 1):  # the far leg first
+        put = []
+        drop = ride[k]
+        for n in (0, 1):
             f = (k / FRAMES + n * 0.5) % 1
-            hip, kn, an, toe = pins[n]
-            if f < 0.5:
-                fwd, lift = 1 - 4 * f, 0
-            else:
-                fwd, lift = -math.cos((f - 0.5) * 2 * math.pi), math.sin((f - 0.5) * 2 * math.pi)
-            fw[n] = fwd
-            l1, l2 = math.dist(hip, kn), math.dist(kn, an)
-            home = cx + (an[0] - cx) * 0.45
-            foot = (home - fwd * 38, an[1] - lift * 20 - (6 if fwd < -0.6 else 0))
-            knee, foot = ik(hip, foot, l1, l2, -1)
-            tilt = math.radians(-14 * max(0, fwd) * (1 if lift < 0.5 else 0.4) + 24 * max(0, -fwd))
-            v = np.subtract(toe, an)
-            c, s = math.cos(-tilt), math.sin(-tilt)
-            # As the heel peels up the toe stays on the ground: the ankle rises by what the toe would have sunk.
-            sunk = max(0, foot[1] + s * v[0] + c * v[1] - toe[1])
-            knee, foot = ik(hip, (foot[0], foot[1] - sunk), l1, l2, -1)
-            t = (foot[0] + c * v[0] - s * v[1], foot[1] + s * v[0] + c * v[1])
-            belt = (hip[0], hip[1] - 40)  # the cloth above the cut stays with the belt
-            piece = limb(size, legs[n] if n else dim, [belt, *pins[n]], [belt, hip, knee, foot, t], soft=(1, 16, 18, 10))
-            can = over(can, piece)
+            fw[n] = math.cos(f * 2 * math.pi)
+            bend = ease(KNEE, f)
+            at, sole, sunk = leg_at(n, f)
+            # Whatever would go through the floor is taken up at the knee, as anybody does.
+            while bend < 85 and sunk + drop > (0.5 if f < 0.5 else -3):
+                bend += 0.5
+                at, sole, sunk = leg_at(n, f, bend)
+            hip = pins[n][0]
+            put.append((n, sole, [(hip[0], hip[1] - 40), *pins[n]], [(hip[0], hip[1] - 40), *at]))
+        can = np.zeros((size[1] + 60, size[0], 4), np.float32)
+        for n, sole, src, dst in put:  # the far leg first
+            m = cv2.getRotationMatrix2D((0, 0), -sole, 1)
+            m[:, 2] = np.asarray(dst[-1]) - m[:, :2] @ np.asarray(src[-1], float)
+            can = over(can, cv2.warpAffine(shod[n], m, (size[0], size[1] + 60), flags=cv2.INTER_LINEAR))
+            can = over(can, limb((size[0], size[1] + 60), cloths[n], src, dst, soft=(1, 16, 16)))
         top = swing(rest, fw[1], fw[0], belt_line, 9, 13)
-        can = over(can, top if DARK else loose_ink(top, 6, belt_line, PAD_Y + H * 0.58, PAD_Y + H * 0.8))
-        out.append(can)
+        can[: size[1]] = over(can[: size[1]], top if DARK else loose_ink(top, 6, belt_line, PAD_Y + H * 0.58, PAD_Y + H * 0.8))
+        DROPS.append(drop)
+        out.append(cv2.warpAffine(can, np.float32([[1, 0, 0], [0, 1, drop]]), size, flags=cv2.INTER_LINEAR))
     return out
 
 

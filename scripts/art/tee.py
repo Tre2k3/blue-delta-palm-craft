@@ -1,5 +1,6 @@
 """The green tee: his drawn walking tops, over the same stepping legs as every other fit (he wears the one pair of jeans)."""
 from ride import *
+import walk as steps
 
 FITS = "/home/user/blue-delta-palm-craft/public/game-v2/characters/benji-fits"
 # Everything below the hem comes off: outline of what goes, in the drawing's own pixels, and where the middle of the hem is.
@@ -120,7 +121,11 @@ def tee_walk(view, turn=False):
         g = (k / FRAMES + 0.5) % 1
         fwd = 1 - 4 * g if g < 0.5 else -math.cos((g - 0.5) * 2 * math.pi)
         lead = -fwd if view == "back" else fwd
-        out.append(over(f, a if lead > 0 or (lead == 0 and g > 0.5) else b))
+        t = a if lead > 0 or (lead == 0 and g > 0.5) else b
+        if view == "left":
+            # The body rides up and down with the step.
+            t = cv2.warpAffine(t, np.float32([[1, 0, 0], [0, 1, steps.DROPS[k]]]), (t.shape[1], t.shape[0]), flags=cv2.INTER_LINEAR)
+        out.append(over(f, t))
     return out
 
 
