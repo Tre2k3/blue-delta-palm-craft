@@ -50,7 +50,7 @@ import type {
 } from "./core/types";
 import { TAU, clamp, damp, dampAngle, pick, wrapAngle } from "./core/util";
 import { lean } from "./gfx/tex";
-import { makeStage, pickQuality, qualityIsChosen, tooMuch, wasTooMuch, type Quality, type Stage } from "./gfx/render";
+import { makeStage, pickQuality, qualityIsChosen, smallTouch, tooMuch, wasTooMuch, type Quality, type Stage } from "./gfx/render";
 import { Lite } from "./gfx/lite";
 import { Sacks } from "./play/sacks";
 import { PHASES, Sky, type Phase } from "./gfx/sky";
@@ -292,16 +292,19 @@ const RUNGS: { quality: Quality; scale: number }[] = [
   { quality: "low", scale: 0.66 },
   { quality: "low", scale: 0.55 },
 ];
-const RUNG_KEY = "sack-v2-auto-2";
+const RUNG_KEY = "sack-v2-auto-3";
+/** How long a level that was too slow is left alone before it gets another chance. */
+const GRUDGE = 3 * 864e5;
 
 function loadRung() {
   try {
     const v = JSON.parse(localStorage.getItem(RUNG_KEY) ?? "null") as {
       rung?: number;
       tooSlow?: number;
+      at?: number;
     } | null;
     if (v && Number.isInteger(v.rung) && v.rung! >= 0 && v.rung! < RUNGS.length)
-      return { rung: v.rung!, tooSlow: Number.isInteger(v.tooSlow) ? v.tooSlow! : -1 };
+      return { rung: v.rung!, tooSlow: Number.isInteger(v.tooSlow) && Date.now() - (v.at ?? 0) < GRUDGE ? v.tooSlow! : -1 };
   } catch {
     /* private mode */
   }
@@ -310,7 +313,7 @@ function loadRung() {
 
 function saveRung(rung: number, tooSlow: number) {
   try {
-    localStorage.setItem(RUNG_KEY, JSON.stringify({ rung, tooSlow }));
+    localStorage.setItem(RUNG_KEY, JSON.stringify({ rung, tooSlow, at: Date.now() }));
   } catch {
     /* private mode */
   }
@@ -741,6 +744,9 @@ export class Game {
   private gFast = 0;
   private gBefore = 0;
   private gStuck = 0;
+  /** The level before the last step down, and the one before the first step down that bought nothing. */
+  private gWas = 0;
+  private gFrom = 0;
   private gLocked = false;
   /** Frame rate before the last climb, and how many seconds are left to match it. */
   private gProbe = 0;
@@ -860,7 +866,7 @@ export class Game {
     // Before anything is painted: a phone, or a machine set to low, keeps its big pictures small.
     lean.on =
       pickQuality() === "low" ||
-      (window.matchMedia("(pointer: coarse)").matches && Math.min(window.screen.width, window.screen.height) < 600);
+      smallTouch();
     lean.tight = wasTooMuch();
     this.city = buildCity();
     this.skyShow = buildSkyShow();
@@ -4197,12 +4203,15 @@ export class Game {
 
     if (this.gBefore > 0) {
       // First full second after a drop: did it buy anything?
-      this.gStuck = fps > 24 && fps < this.gBefore * 1.12 ? this.gStuck + 1 : 0;
+      const no = fps < this.gBefore * 1.12;
+      if (no && !this.gStuck) this.gFrom = this.gWas;
+      this.gStuck = no ? this.gStuck + 1 : 0;
       this.gBefore = 0;
       if (this.gStuck >= 2) {
         this.gLocked = true;
         this.tooSlow = -1;
-        this.setRung(this.rung - 2);
+        // A blurrier picture that is no faster is no use: back to where that began.
+        this.setRung(this.gFrom);
         return;
       }
     }
@@ -4230,6 +4239,7 @@ export class Game {
     if (this.gSlow >= 2 && this.rung < RUNGS.length - 1) {
       this.tooSlow = Math.max(this.tooSlow, this.rung);
       this.gBefore = fps;
+      this.gWas = this.rung;
       this.gSlow = 0;
       this.gHold = 1.2;
       // Far off the pace: take two steps at once.

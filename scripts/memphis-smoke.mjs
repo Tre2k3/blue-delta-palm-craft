@@ -7520,7 +7520,7 @@ try {
   await xrPage.close();
 
   // A phone held upright: the mission says itself in full, folds out of the way, and opens again at a tap.
-  const upright = await browser.newPage({ viewport: { width: 360, height: 680 }, hasTouch: true, isMobile: true });
+  const upright = await browser.newPage({ viewport: { width: 360, height: 680 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2.5 });
   upright.on("pageerror", (e) => errors.push(`upright: ${e.message}`));
   await upright.goto(new URL("/?intro=0", page.url()).href, { waitUntil: "commit" });
   await upright.waitForSelector("[data-loading].opacity-0", { state: "attached", timeout: 180000 });
@@ -7531,6 +7531,28 @@ try {
     g.play(true);
     for (let i = 0; i < 20; i++) g.tick(1 / 30, false);
   });
+  const pace = await upright.evaluate(() => {
+    const g = window.__GAME__;
+    const was = { rung: g.rung, tooSlow: g.tooSlow, auto: g.auto };
+    // So many frames a second whatever the level, and then a machine that is faster the less it draws.
+    const play = (fps) => {
+      Object.assign(g, { auto: true, gLocked: false, gHold: 0, gSlow: 0, gFast: 0, gStuck: 0, gBefore: 0, gProbeLeft: 0, gClock: 0, gFrames: 0, tooSlow: -1 });
+      g.mode = "walk";
+      g.live.fade = 0;
+      g.setRung(1);
+      for (let t = 0; t < 40; ) {
+        const real = 1 / fps(g.rung);
+        t += real;
+        g.govern(real);
+      }
+      return { rung: g.rung, locked: g.gLocked };
+    };
+    const out = { chip: play(() => 20), picture: play((r) => [12, 18, 24, 32, 40, 50, 60][r]) };
+    g.setRung(was.rung);
+    Object.assign(g, { tooSlow: was.tooSlow, auto: was.auto, gLocked: false, gBefore: 0, gStuck: 0, gHold: 2 });
+    return out;
+  });
+  check(pace.chip.rung === 1 && pace.chip.locked && pace.picture.rung === 5, "a phone's picture is only made lighter when that makes it faster", pace);
   const said = await upright.waitForSelector("[data-mission=open]", { timeout: 60000 }).then(() => true, () => false);
   const folded = await upright.waitForSelector("[data-mission=folded]", { timeout: 60000 }).then(() => true, () => false);
   const clear = await upright.evaluate(() => {
@@ -7538,6 +7560,15 @@ try {
     const [map, row, card] = [box("[data-mini]"), box("[data-crew-chip]"), box("[data-mission]")];
     return { map: map?.top, row: row?.bottom, tall: card?.height };
   });
+  const fine = await upright.evaluate(() => {
+    const g = window.__GAME__;
+    const gl = g.stage.renderer.getContext();
+    const was = g.rung;
+    const out = [1, 3, 6].map((r) => (g.setRung(r), gl.drawingBufferWidth / 360));
+    g.setRung(was);
+    return out;
+  });
+  check(fine[0] >= 1.7 && fine[1] >= 1.95 && fine[2] >= 1, "on a phone the picture is drawn fine enough for its screen, on every level", fine);
   await upright.tap("[data-mission]");
   const again = await upright.waitForSelector("[data-mission=open]", { timeout: 30000 }).then(() => true, () => false);
   check(said && folded && again && clear.map >= clear.row && clear.tall < 50, "on a phone the mission folds to one line, and the buttons stay off the map", { said, folded, again, ...clear });

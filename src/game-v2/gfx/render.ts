@@ -103,11 +103,26 @@ export function pickQuality(): Quality {
   return "medium";
 }
 
+/** A phone, by its own screen and not the window. */
+export const smallTouch = () => window.matchMedia("(pointer: coarse)").matches && Math.min(window.screen.width, window.screen.height) < 600;
+
+/**
+ * How finely each level draws: dots to the point, at the least and at the most, and how many dots
+ * in all it aims for between the two. A phone has a third of a laptop's picture to fill, so it gets
+ * there at twice the sharpness for the same work.
+ */
+const DOTS: Record<Quality, { least: number; most: number; budget: number }> = {
+  high: { least: 1.5, most: 2, budget: 1.1e6 },
+  medium: { least: 1.1, most: 1.75, budget: 0.85e6 },
+  low: { least: 1, most: 2, budget: 1.1e6 },
+};
+
 export function makeStage(canvas: HTMLCanvasElement, scene: THREE.Scene, start: Quality): Stage {
   const renderer = new THREE.WebGLRenderer({
     canvas,
-    // On a headset the picture goes straight to the glass, an inch from his eye.
-    antialias: /OculusBrowser|Quest|Pico|Wolvic/i.test(navigator.userAgent),
+    // On a headset the picture goes straight to the glass, an inch from his eye. A phone's chip
+    // smooths edges for next to nothing, and its lightest level has nothing else to do it with.
+    antialias: /OculusBrowser|Quest|Pico|Wolvic/i.test(navigator.userAgent) || (smallTouch() && !wasTooMuch()),
     powerPreference: "high-performance",
   });
   renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -129,12 +144,13 @@ export function makeStage(canvas: HTMLCanvasElement, scene: THREE.Scene, start: 
   let h = 0;
 
   let scale = 1;
-  const ratio = () =>
-    (quality === "high"
-      ? Math.min(window.devicePixelRatio, 1.5)
-      : quality === "medium"
-        ? Math.min(window.devicePixelRatio, 1.1)
-        : 1) * scale;
+  /** Dots drawn for each point of the page: as many as the level can afford, which is more on a small screen. */
+  const ratio = () => {
+    const d = DOTS[quality];
+    const room = Math.max(1, (canvas.clientWidth || window.innerWidth) * (canvas.clientHeight || window.innerHeight));
+    const most = wasTooMuch() ? Math.min(d.most, 1.5) : d.most;
+    return Math.min(window.devicePixelRatio, Math.max(d.least, Math.min(most, Math.sqrt(d.budget / room)))) * scale;
+  };
 
   const build = () => {
     renderer.setPixelRatio(ratio());
@@ -198,8 +214,6 @@ export function makeStage(canvas: HTMLCanvasElement, scene: THREE.Scene, start: 
       const next = Math.max(0.5, Math.min(1, k));
       if (next === scale) return;
       scale = next;
-      renderer.setPixelRatio(ratio());
-      composer.setPixelRatio(ratio());
       w = 0;
       stage.resize();
     },
@@ -274,6 +288,8 @@ export function makeStage(canvas: HTMLCanvasElement, scene: THREE.Scene, start: 
       if (cw === w && ch === h) return;
       w = cw;
       h = ch;
+      renderer.setPixelRatio(ratio());
+      composer.setPixelRatio(ratio());
       renderer.setSize(cw, ch, false);
       composer.setSize(cw, ch);
       camera.aspect = cw / Math.max(1, ch);
