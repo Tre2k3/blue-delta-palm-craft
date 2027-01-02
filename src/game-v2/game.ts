@@ -2646,6 +2646,11 @@ export class Game {
     else this.roam.stop();
   }
 
+  /** Where a link may set somebody down. */
+  get places() {
+    return POIS.map((p) => p.id);
+  }
+
   /** Into Free Roam from the title: at one of the places on the map, to play or to watch. */
   freeRoam(poi: string, watch: boolean) {
     if (this.mode !== "title" || this.afterFade) return;

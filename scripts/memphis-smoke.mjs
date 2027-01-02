@@ -7574,6 +7574,70 @@ try {
   check(said && folded && again && clear.map >= clear.row && clear.tall < 50, "on a phone the mission folds to one line, and the buttons stay off the map", { said, folded, again, ...clear });
   await upright.close();
 
+  // Block Lab: a lesson is taken from start to finish, copied, broken, mended and sent in a link.
+  {
+    const lab = await browser.newPage({ viewport: { width: 1280, height: 760 } });
+    lab.on("pageerror", (e) => errors.push(`lab: ${e.message}`));
+    await lab.goto(new URL("/plan", page.url()).href, { waitUntil: "commit" });
+    const drawn = await lab.waitForFunction(() => window.__PLAN__?.drawn.calls > 20, null, { timeout: 120000 }).then(() => true, () => false);
+    const tap = (q) => lab.locator(q).first().click({ timeout: 60000 });
+    await tap("[data-play=build-up-your-block]");
+    await tap("text=Start the lesson");
+    for (let i = 0; i < 3; i++) await tap("[data-next]");
+    const held = await lab.locator("[data-next]").isDisabled();
+    await tap("[data-option='0']");
+    await tap("[data-next]");
+    await tap("[data-next]");
+    for (const k of ["0-0", "1-1", "2-2"]) await tap(`[data-sort='${k}']`);
+    await tap("[data-check]");
+    await tap("[data-next]");
+    const goals = () => lab.locator("[data-goal=met]").count();
+    const goalsBefore = await goals();
+    for (const [lot, use] of [[1, "mixed"], [2, "park"], [3, "grocery"]]) {
+      await tap(`[data-lot='${lot}']`);
+      await tap(`[data-use=${use}]`);
+    }
+    for (const k of ["trees", "crossing", "bus"]) await tap(`[data-street=${k}]`);
+    const street = await lab.evaluate(() => window.__PLAN__.drawn.lots);
+    const moods = await lab.locator("[data-mood]").count();
+    const goalsAfter = await goals();
+    check(drawn && held && goalsBefore === 0 && goalsAfter === 4 && moods === 5 && street.join() === "house,mixed,park,grocery,house", "Block Lab: building the street meets the lesson's goals, and five neighbors answer", { drawn, held, goalsBefore, goalsAfter, moods, street });
+    await lab.screenshot({ path: `${out}/block-lab.png` });
+    await tap("[data-next]");
+    await tap("[data-option='4']");
+    for (let i = 0; i < 3; i++) await tap("[data-next]");
+    const kept = await lab.evaluate(() => JSON.parse(localStorage.getItem("plan-results")).at(-1));
+    check(kept.end > 0 && kept.answers.length === 4 && kept.answers.every((a) => a.score === null || a.score === 1), "Block Lab: a finished lesson is kept with its scores", kept.answers?.map((a) => [a.kind, a.score]));
+    await tap("button:text-is('Finish')");
+    await tap("text=Make my own version");
+    await tap("[data-step-row='6']");
+    await lab.fill("[data-goal-value='0']", "190");
+    const fault = await lab.locator("[data-faults]").textContent({ timeout: 30000 });
+    await lab.fill("[data-goal-value='0']", "20");
+    const mended = await lab.locator("[data-faults]").count();
+    await tap("button:has-text('Share')");
+    await lab.waitForFunction(() => document.querySelector("[data-share] input")?.value.includes("#s="), null, { timeout: 30000 });
+    const link = await lab.locator("[data-share] input").inputValue();
+    const friend = await browser.newPage({ viewport: { width: 390, height: 760 }, hasTouch: true, isMobile: true });
+    friend.on("pageerror", (e) => errors.push(`lab phone: ${e.message}`));
+    await friend.goto(link, { waitUntil: "commit" });
+    await friend.waitForSelector("[data-step=start]", { timeout: 120000 });
+    const got = await friend.locator("[data-step=start] h2").textContent();
+    const wide = await friend.evaluate(() => document.documentElement.scrollWidth);
+    check(/cannot all be met/.test(fault) && mended === 0 && /my version/.test(got) && wide <= 390, "Block Lab: the editor catches goals nobody can meet, and a link carries the lesson to a phone", { fault, mended, got, wide, link: link.length });
+    await friend.goto(new URL("/plan#s=broken", page.url()).href, { waitUntil: "commit" });
+    await friend.reload({ waitUntil: "commit" });
+    const sorry = await friend.locator("[role=alert]").textContent({ timeout: 60000 });
+    check(/cut short/.test(sorry), "Block Lab: a broken link says so in words", sorry);
+    await friend.close();
+    await lab.goto(new URL("/?visit=crosstown&q=low&calm=1", page.url()).href, { waitUntil: "commit" });
+    const there = await lab.waitForFunction(() => window.__GAME__?.mode === "walk" && window.__GAME__.free && { x: Math.round(window.__GAME__.pos.x), z: Math.round(window.__GAME__.pos.z) }, null, { timeout: 240000 }).then((h) => h.jsonValue(), () => null);
+    const known = await lab.evaluate(() => window.__GAME__.places);
+    const asked = ["crosstown", "bealestage", "tomlee", "churchpark", "fourway", "shelby", "campus", "trolley", "stax", "zoo"];
+    check(there && asked.every((p) => known.includes(p)), "Block Lab: a lesson can set people down at a place in the city", { there, missing: asked.filter((p) => !known.includes(p)) });
+    await lab.close();
+  }
+
   check(errors.length === 0, "no page errors", errors);
   console.log("Memphis smoke passed.");
 } finally {

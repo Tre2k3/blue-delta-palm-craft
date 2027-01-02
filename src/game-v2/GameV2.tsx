@@ -104,6 +104,9 @@ export function GameV2() {
       clearInterval(look);
       game.covered = false;
       letLater();
+      // A planning lesson sent somebody to look at a place: straight there, no story.
+      const to = new URLSearchParams(window.location.search).get("visit");
+      if (to && game.places.includes(to)) game.freeRoam(to, false);
       // Up, and still up a good while later: it can be trusted to start this way again.
       settled = setTimeout(() => note(false), 15000);
       setCover("going");
