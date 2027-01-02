@@ -7576,6 +7576,12 @@ try {
 
   // Block Lab: a lesson is taken from start to finish, copied, broken, mended and sent in a link.
   {
+    // The city behind has done its part: hold it still, so a small machine can give this page its time.
+    await page.evaluate(() => {
+      const g = window.__GAME__;
+      cancelAnimationFrame(g.raf);
+      g.raf = 0;
+    });
     const lab = await browser.newPage({ viewport: { width: 1280, height: 760 } });
     lab.on("pageerror", (e) => errors.push(`lab: ${e.message}`));
     await lab.goto(new URL("/plan", page.url()).href, { waitUntil: "commit" });

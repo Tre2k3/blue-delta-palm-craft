@@ -5,20 +5,21 @@ import type { PlanScene } from "./scene";
 
 /** The 3D street with its five lots named underneath. The names are buttons, so it works without touching the picture. */
 export function Street({ block, lot, onLot, tag }: { block: Block; lot: number | null; onLot?: (i: number) => void; tag?: string }) {
-  const canvas = useRef<HTMLCanvasElement>(null);
+  const frame = useRef<HTMLDivElement>(null);
   const [scene, setScene] = useState<PlanScene | null>(null);
   const [fault, setFault] = useState(false);
   const pick = useRef(onLot);
   pick.current = onLot;
 
   useEffect(() => {
-    let made: PlanScene | null = null;
     let gone = false;
     const letters = Promise.race([Promise.all(['400 40px "Bebas Neue"', '700 20px "DM Sans"'].map((f) => document.fonts.load(f))), new Promise((r) => setTimeout(r, 1500))]).catch(() => null);
     void Promise.all([import("./scene"), letters])
-      .then(([{ PlanScene }]) => {
-        if (gone || !canvas.current) return;
-        made = new PlanScene(canvas.current);
+      .then(([{ theStreet }]) => {
+        if (gone || !frame.current) return;
+        const made = theStreet();
+        made.canvas.className = "absolute inset-0 h-full w-full cursor-grab touch-pan-y active:cursor-grabbing";
+        made.hang(frame.current);
         made.onPick = (i) => pick.current?.(i);
         (window as unknown as { __PLAN__?: PlanScene }).__PLAN__ = made;
         setScene(made);
@@ -26,7 +27,6 @@ export function Street({ block, lot, onLot, tag }: { block: Block; lot: number |
       .catch(() => setFault(true));
     return () => {
       gone = true;
-      made?.dispose();
     };
   }, []);
 
@@ -40,7 +40,7 @@ export function Street({ block, lot, onLot, tag }: { block: Block; lot: number |
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="relative min-h-0 flex-1 overflow-hidden bg-[#bcd6e4]">
-        <canvas ref={canvas} role="img" aria-label={words} className="absolute inset-0 h-full w-full cursor-grab touch-pan-y active:cursor-grabbing" />
+        <div ref={frame} role="img" aria-label={words} className="absolute inset-0" />
         {!scene && <div className="absolute inset-0 grid place-items-center p-6 text-center text-sm font-semibold text-[#23404f]">{fault ? "The 3D view cannot run here. Everything else still works: use the lot buttons below." : "Building the street…"}</div>}
         {tag && <div className="absolute left-3 top-3 rounded-md bg-[#14202a]/85 px-3 py-1.5 text-sm font-semibold text-white">{tag}</div>}
         {scene && (

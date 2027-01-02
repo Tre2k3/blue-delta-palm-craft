@@ -265,7 +265,6 @@ export class PlanScene {
   private raf = 0;
   private last = 0;
   private stir = 0;
-  private dead = false;
   private seen = true;
   private calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
   private yaw = 0;
@@ -280,7 +279,12 @@ export class PlanScene {
   private eyes: IntersectionObserver;
   onPick: (lot: number) => void = () => {};
 
-  constructor(private canvas: HTMLCanvasElement) {
+  readonly canvas = document.createElement("canvas");
+  private slow = 0;
+  private dots = Math.min(devicePixelRatio || 1, 2);
+
+  constructor() {
+    const canvas = this.canvas;
     MARK.value = 0;
     const r = (this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "low-power" }));
     r.toneMapping = THREE.ACESFilmicToneMapping;
@@ -320,7 +324,6 @@ export class PlanScene {
     this.ring.visible = false;
     this.scene.add(this.dressing, this.people, this.ring);
     this.watch = new ResizeObserver(() => this.size());
-    this.watch.observe(canvas.parentElement!);
     this.eyes = new IntersectionObserver((e) => {
       this.seen = e.some((x) => x.isIntersecting);
       this.wake(0.1);
@@ -330,9 +333,18 @@ export class PlanScene {
     canvas.addEventListener("pointermove", this.move);
     canvas.addEventListener("pointerup", this.up);
     canvas.addEventListener("pointercancel", this.up);
-    this.size();
     // Painted materials come in over the first seconds.
     this.wake(6);
+  }
+
+  /** Hangs the one street in whichever page is showing it. It is built once and carried along. */
+  hang(into: HTMLElement) {
+    this.watch.disconnect();
+    into.append(this.canvas);
+    this.watch.observe(into);
+    this.zoom = 1;
+    this.yaw = this.lift = this.at = 0;
+    this.size();
   }
 
   private sky() {
@@ -502,9 +514,9 @@ export class PlanScene {
   }
 
   private size() {
-    const box = this.canvas.parentElement!.getBoundingClientRect();
-    if (!box.width || !box.height) return;
-    this.renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
+    const box = this.canvas.parentElement?.getBoundingClientRect();
+    if (!box?.width || !box.height) return;
+    this.renderer.setPixelRatio(this.dots);
     this.renderer.setSize(box.width, box.height, false);
     this.camera.aspect = box.width / box.height;
     this.camera.updateProjectionMatrix();
@@ -514,13 +526,27 @@ export class PlanScene {
   /** Keep drawing for this many seconds. */
   private wake(s: number) {
     this.stir = Math.max(this.stir, performance.now() + s * 1000);
-    if (!this.raf && !this.dead) this.raf = requestAnimationFrame(this.frame);
+    if (!this.raf) this.raf = requestAnimationFrame(this.frame);
   }
 
   private frame = (now: number) => {
     this.raf = 0;
-    if (this.dead || !this.seen) return;
-    const dt = Math.min(0.1, (now - this.last) / 1000);
+    if (!this.seen) return;
+    const gap = now - this.last;
+    // A machine that struggles gets a softer picture, and then a street that holds still.
+    this.slow = gap < 1000 && gap > 90 ? this.slow + 1 : Math.max(0, this.slow - 0.5);
+    if (this.slow > 5 && this.dots > 0.7) {
+      this.slow = 0;
+      this.dots = this.dots > 1 ? 1 : 0.7;
+      this.calm = true;
+      for (const l of this.lots) {
+        l.born = 0;
+        l.group.scale.y = 1;
+      }
+      this.renderer.setPixelRatio(this.dots);
+      this.stir = Math.min(this.stir, now + 400);
+    }
+    const dt = Math.min(0.1, gap / 1000);
     this.last = now;
     for (const l of this.lots) {
       if (!l.born) continue;
@@ -599,18 +625,11 @@ export class PlanScene {
   get drawn() {
     return { lots: this.lots.map((l) => l.use), calls: this.renderer.info.render.calls, triangles: this.renderer.info.render.triangles, still: !this.raf };
   }
-
-  dispose() {
-    this.dead = true;
-    cancelAnimationFrame(this.raf);
-    this.watch.disconnect();
-    this.eyes.disconnect();
-    for (const [n, f] of [["pointerdown", this.down], ["pointermove", this.move], ["pointerup", this.up], ["pointercancel", this.up]] as const) this.canvas.removeEventListener(n, f);
-    this.scene.traverse((o) => (o as THREE.Mesh).geometry?.dispose());
-    this.renderer.dispose();
-    MARK.value = 1;
-  }
 }
+
+let made: PlanScene | null = null;
+/** The street, built the first time it is asked for. */
+export const theStreet = () => (made ??= new PlanScene());
 
 const faces = new Map<string, THREE.Texture>();
 export const HIS = new Set(["flatcap_grandpa", "glasses_backpack_student", "mechanic_coverall_man", "suit_briefcase_man", "denim_photographer", "sunday_suit_elder"]);
