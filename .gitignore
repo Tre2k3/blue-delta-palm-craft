@@ -8,3 +8,6 @@ artifacts/
 .vercel/
 dist/
 
+
+production-reference/
+scripts/art/__pycache__/
